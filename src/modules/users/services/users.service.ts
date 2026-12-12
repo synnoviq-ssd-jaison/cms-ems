@@ -68,45 +68,30 @@ export async function inviteEmployee(
 ): Promise<{ userId: string }> {
   assertDirectorAccess(actorRole)
 
-  const endpoint =
-    (import.meta.env.VITE_ADMIN_INVITE_ENDPOINT as string | undefined) ?? '/api/admin/users/invite'
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    credentials: 'include',
-    body: JSON.stringify({
+  const { data, error } = await supabase.functions.invoke<{
+    user?: { id: string }
+    error?: { code: string; message: string }
+  }>('admin-invite-user', {
+    body: {
       email: input.email.trim(),
       full_name: input.full_name.trim(),
       role: input.role,
       department_id: input.department_id,
       daily_capacity_hours: input.daily_capacity_hours,
-    }),
+      is_active: true,
+      redirect_to:
+        typeof window !== 'undefined' ? `${window.location.origin}/accept-invite` : undefined,
+    },
   })
 
-  if (!response.ok) {
-    const message = await response.text()
-    throw new UsersModuleError('INVITE_ERROR', message || 'Failed to invite employee.')
+  if (error || !data?.user?.id) {
+    throw new UsersModuleError(
+      'INVITE_ERROR',
+      error?.message ?? data?.error?.message ?? 'Failed to invite employee.',
+    )
   }
 
-  const payload = (await response.json()) as { userId: string }
-
-  const { error: rpcError } = await supabase.rpc('create_user_profile', {
-    p_user_id: payload.userId,
-    p_email: input.email.trim(),
-    p_full_name: input.full_name.trim(),
-    p_role: input.role,
-    p_department_id: input.department_id,
-    p_daily_capacity_hours: input.daily_capacity_hours,
-  })
-
-  if (rpcError) {
-    throw new UsersModuleError('RPC_ERROR', rpcError.message)
-  }
-
-  return { userId: payload.userId }
+  return { userId: data.user.id }
 }
 
 export async function updateEmployeeProfile(

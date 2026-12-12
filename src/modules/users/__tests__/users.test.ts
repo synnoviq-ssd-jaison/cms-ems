@@ -17,10 +17,14 @@ const mockRpc = vi.fn()
 const mockOrder = vi.fn()
 const mockEq = vi.fn()
 const mockSelect = vi.fn()
+const mockFunctionsInvoke = vi.fn()
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     rpc: (...args: unknown[]) => mockRpc(...args),
+    functions: {
+      invoke: (...args: unknown[]) => mockFunctionsInvoke(...args),
+    },
     from: () => ({
       select: (...args: unknown[]) => {
         mockSelect(...args)
@@ -129,12 +133,11 @@ describe('users module', () => {
     expect(result[0].email).toBe('alice@example.test')
   })
 
-  it('invites employee via protected server endpoint and create_user_profile RPC', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ userId: 'invited-123' }),
+  it('invites employee via admin-invite-user Edge Function', async () => {
+    mockFunctionsInvoke.mockResolvedValue({
+      data: { user: { id: 'invited-123' } },
+      error: null,
     })
-    vi.stubGlobal('fetch', fetchMock)
 
     const res = await inviteEmployee('director', {
       email: 'invited@example.test',
@@ -145,23 +148,16 @@ describe('users module', () => {
     })
 
     expect(res.userId).toBe('invited-123')
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/admin/users/invite',
-      expect.objectContaining({
-        method: 'POST',
-        credentials: 'include',
+    expect(mockFunctionsInvoke).toHaveBeenCalledWith('admin-invite-user', {
+      body: expect.objectContaining({
+        email: 'invited@example.test',
+        full_name: 'Invited User',
+        role: 'employee',
+        department_id: 'dept-eng',
+        daily_capacity_hours: 8,
+        is_active: true,
       }),
-    )
-    expect(mockRpc).toHaveBeenCalledWith('create_user_profile', {
-      p_user_id: 'invited-123',
-      p_email: 'invited@example.test',
-      p_full_name: 'Invited User',
-      p_role: 'employee',
-      p_department_id: 'dept-eng',
-      p_daily_capacity_hours: 8,
     })
-
-    vi.unstubAllGlobals()
   })
 
   it('updates employee profile, assigns role, and toggles active status via RPC', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth, type UserRole } from '@/modules/auth'
@@ -7,9 +7,9 @@ import { EmployeeFiltersBar } from '@/modules/users/components/EmployeeFiltersBa
 import { EmployeeTable } from '@/modules/users/components/EmployeeTable'
 import { InviteEmployeeModal } from '@/modules/users/components/InviteEmployeeModal'
 import {
-  useDepartments,
   useEmployees,
   useInviteEmployeeMutation,
+  useResendInviteMutation,
   useSetUserRoleMutation,
   useToggleEmployeeActiveMutation,
   useUpdateEmployeeMutation,
@@ -24,19 +24,29 @@ export function UsersPage() {
   const { user } = useAuth()
   const [filters, setFilters] = useState<EmployeeFilters>({
     search: '',
-    departmentId: 'all',
+    department: 'all',
     status: 'all',
   })
   const [inviteOpen, setInviteOpen] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState<EmployeeRecord | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [resendingId, setResendingId] = useState<string | null>(null)
+  const [resendCooldowns, setResendCooldowns] = useState<Record<string, number>>({})
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
-  const departmentsQuery = useDepartments()
   const employeesQuery = useEmployees(filters)
   const inviteMutation = useInviteEmployeeMutation()
   const updateMutation = useUpdateEmployeeMutation()
   const roleMutation = useSetUserRoleMutation()
   const toggleActiveMutation = useToggleEmployeeActiveMutation()
+  const resendInviteMutation = useResendInviteMutation()
+
+  const employees = employeesQuery.data ?? []
+  const departments = useMemo(
+    () => Array.from(new Set(employees.map((e) => e.department).filter(Boolean))).sort(),
+    [employees],
+  )
 
   if (user?.role !== 'director') {
     return (
@@ -61,8 +71,8 @@ export function UsersPage() {
     await updateMutation.mutateAsync({
       id: employeeId,
       full_name: values.full_name,
-      department_id: values.department_id,
-      daily_capacity_hours: values.daily_capacity_hours,
+      department: values.department,
+      daily_capacity_hrs: values.daily_capacity_hrs,
       is_active: values.is_active,
     })
 
@@ -88,8 +98,27 @@ export function UsersPage() {
     }
   }
 
-  const departments = departmentsQuery.data ?? []
-  const employees = employeesQuery.data ?? []
+  const handleResendInvite = async (employee: EmployeeRecord) => {
+    const cooldownUntil = resendCooldowns[employee.id] ?? 0
+    if (Date.now() < cooldownUntil) {
+      setActionError('Please wait before resending another invitation email.')
+      return
+    }
+    setActionNotice(null)
+    setActionError(null)
+    setResendingId(employee.id)
+    try {
+      await resendInviteMutation.mutateAsync(employee.email)
+      setResendCooldowns((prev) => ({ ...prev, [employee.id]: Date.now() + 60_000 }))
+      setActionNotice(`Password setup link sent to ${employee.email}.`)
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to send password setup link.',
+      )
+    } finally {
+      setResendingId(null)
+    }
+  }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
@@ -113,6 +142,18 @@ export function UsersPage() {
         onChange={setFilters}
       />
 
+      {actionNotice ? (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
+          {actionNotice}
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          {actionError}
+        </div>
+      ) : null}
+
       {employeesQuery.isLoading ? (
         <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
           Loading employees...
@@ -126,16 +167,16 @@ export function UsersPage() {
       ) : (
         <EmployeeTable
           employees={employees}
-          departments={departments}
           isTogglingId={togglingId}
+          isResendingId={resendingId}
           onEdit={setEditingEmployee}
           onToggleActive={handleToggleActive}
+          onResendInvite={handleResendInvite}
         />
       )}
 
       <InviteEmployeeModal
         open={inviteOpen}
-        departments={departments}
         isSubmitting={inviteMutation.isPending}
         errorMessage={
           inviteMutation.error instanceof Error ? inviteMutation.error.message : null
@@ -146,7 +187,6 @@ export function UsersPage() {
 
       <EditEmployeeModal
         employee={editingEmployee}
-        departments={departments}
         isSubmitting={updateMutation.isPending || roleMutation.isPending}
         errorMessage={
           updateMutation.error instanceof Error

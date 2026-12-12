@@ -2,12 +2,13 @@ import { createBrowserRouter, Link } from 'react-router-dom'
 import { ApplicationLayout } from '@/components/layout/ApplicationLayout'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ProtectedRoute, RoleGuard } from '@/modules/auth'
+import { AcceptInvitePage } from '@/modules/auth/pages/AcceptInvitePage'
 import { LoginPage } from '@/modules/auth/pages/LoginPage'
+import { ResetPasswordPage } from '@/modules/auth/pages/ResetPasswordPage'
 import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
 import { UsersPage } from '@/modules/users'
-import { EmployeeDirectoryPage } from '@/modules/users/pages/EmployeeDirectoryPage'
 
 export const router = createBrowserRouter([
   {
@@ -26,23 +27,11 @@ export const router = createBrowserRouter([
   },
   {
     path: '/reset-password',
-    element: (
-      <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div data-testid="reset-password-page" className="text-sm text-muted-foreground">
-          Reset password page placeholder
-        </div>
-      </main>
-    ),
+    element: <ResetPasswordPage />,
   },
   {
     path: '/accept-invite',
-    element: (
-      <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div data-testid="accept-invite-page" className="text-sm text-muted-foreground">
-          Accept invite page placeholder
-        </div>
-      </main>
-    ),
+    element: <AcceptInvitePage />,
   },
   {
     element: <ProtectedRoute />,
@@ -65,7 +54,47 @@ export const router = createBrowserRouter([
           },
           {
             path: 'employees',
-            element: <EmployeeDirectoryPage />,
+            element: <UsersPage />,
+          },
+          {
+            element: <RoleGuard allowedRoles={['director']} />,
+            children: [
+              {
+                path: 'director',
+                element: <DashboardPage />,
+              },
+              {
+                path: 'director/users',
+                element: <UsersPage />,
+              },
+            ],
+          },
+          {
+            element: <RoleGuard allowedRoles={['system_manager']} />,
+            children: [
+              {
+                path: 'system-manager',
+                element: <DashboardPage />,
+              },
+            ],
+          },
+          {
+            element: <RoleGuard allowedRoles={['dept_lead']} />,
+            children: [
+              {
+                path: 'dept-lead',
+                element: <DashboardPage />,
+              },
+            ],
+          },
+          {
+            element: <RoleGuard allowedRoles={['employee']} />,
+            children: [
+              {
+                path: 'employee',
+                element: <DashboardPage />,
+              },
+            ],
           },
           {
             path: '*',
@@ -83,46 +112,6 @@ export const router = createBrowserRouter([
                 }
               />
             ),
-          },
-        ],
-      },
-      {
-        element: <RoleGuard allowedRoles={['director']} />,
-        children: [
-          {
-            path: '/director',
-            element: <DashboardPage />,
-          },
-          {
-            path: '/director/users',
-            element: <UsersPage />,
-          },
-        ],
-      },
-      {
-        element: <RoleGuard allowedRoles={['system_manager']} />,
-        children: [
-          {
-            path: '/system-manager',
-            element: <DashboardPage />,
-          },
-        ],
-      },
-      {
-        element: <RoleGuard allowedRoles={['dept_lead']} />,
-        children: [
-          {
-            path: '/dept-lead',
-            element: <DashboardPage />,
-          },
-        ],
-      },
-      {
-        element: <RoleGuard allowedRoles={['employee']} />,
-        children: [
-          {
-            path: '/employee',
-            element: <DashboardPage />,
           },
         ],
       },

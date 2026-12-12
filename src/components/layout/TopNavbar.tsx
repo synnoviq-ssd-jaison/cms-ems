@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
   ChevronRight,
-  LogIn,
+  LogOut,
   Menu,
   PanelRight,
   PanelRightClose,
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { INITIAL_MOCK_NOTIFICATIONS } from '@/modules/dashboard/services/dashboard.mock'
 import type { AppNotification } from '@/modules/dashboard/types/dashboard.types'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { useAuth } from '@/modules/auth'
 import { cn } from '@/lib/utils'
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -35,6 +36,7 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
 
   const [quickSearch, setQuickSearch] = useState('')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const { user, signOut } = useAuth()
   const [profileOpen, setProfileOpen] = useState(false)
   const [notifications, setNotifications] = useState<AppNotification[]>(() => [
     ...INITIAL_MOCK_NOTIFICATIONS,
@@ -246,7 +248,7 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
             <span className="flex size-5 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground">
               <User aria-hidden="true" className="size-3.5" />
             </span>
-            <span className="hidden text-xs sm:inline">Preview User</span>
+            <span className="hidden text-xs sm:inline">{user?.full_name ?? 'Account'}</span>
           </Button>
 
           {profileOpen ? (
@@ -256,21 +258,28 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
               className="absolute right-0 mt-2 w-64 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
             >
               <div className="border-b border-border pb-2.5">
-                <p className="text-xs font-semibold">Workspace Preview</p>
-                <p className="text-[11px] text-muted-foreground">
-                  No active auth session (UI only)
-                </p>
+                <p className="text-xs font-semibold">{user?.full_name ?? 'Authenticated User'}</p>
+                <p className="text-[11px] text-muted-foreground">{user?.email ?? ''}</p>
+                {user?.role ? (
+                  <p className="mt-0.5 text-[11px] capitalize text-muted-foreground">
+                    {user.role.replace('_', ' ')}
+                  </p>
+                ) : null}
               </div>
               <div className="pt-2">
-                <Link
-                  to="/login"
-                  onClick={() => setProfileOpen(false)}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setProfileOpen(false)
+                    await signOut()
+                    navigate('/login', { replace: true })
+                  }}
                   role="menuitem"
-                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <LogIn aria-hidden="true" className="size-3.5" />
-                  <span>Open Sign-In Page</span>
-                </Link>
+                  <LogOut aria-hidden="true" className="size-3.5" />
+                  <span>Sign Out</span>
+                </button>
               </div>
             </div>
           ) : null}

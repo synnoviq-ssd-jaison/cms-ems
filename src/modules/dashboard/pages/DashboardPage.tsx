@@ -102,7 +102,7 @@ export function DashboardPage() {
             </div>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Sample blocker record for UI demonstration. Project workflow actions
+            Project workflow actions
             will connect once the Projects module is integrated.
           </p>
         </div>

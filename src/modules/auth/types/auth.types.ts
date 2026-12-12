@@ -6,7 +6,8 @@ export interface UserProfile {
   full_name: string
   role: UserRole
   is_active: boolean
-  department_id?: string | null
+  department: string
+  daily_capacity_hrs: number
   created_at?: string
   updated_at?: string
 }

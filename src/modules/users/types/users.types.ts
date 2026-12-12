@@ -1,17 +1,12 @@
 import type { UserRole } from '@/modules/auth'
 
-export interface Department {
-  id: string
-  name: string
-}
-
 export interface EmployeeRecord {
   id: string
   email: string
   full_name: string
   role: UserRole
-  department_id: string | null
-  daily_capacity_hours: number
+  department: string
+  daily_capacity_hrs: number
   is_active: boolean
   created_at?: string
   updated_at?: string
@@ -19,7 +14,7 @@ export interface EmployeeRecord {
 
 export interface EmployeeFilters {
   search?: string
-  departmentId?: string
+  department?: string
   status?: 'all' | 'active' | 'inactive'
 }
 
@@ -27,15 +22,15 @@ export interface InviteEmployeeInput {
   email: string
   full_name: string
   role: UserRole
-  department_id: string | null
-  daily_capacity_hours: number
+  department: string
+  daily_capacity_hrs: number
 }
 
 export interface UpdateEmployeeInput {
   id: string
   full_name: string
-  department_id: string | null
-  daily_capacity_hours: number
+  department: string
+  daily_capacity_hrs: number
   is_active: boolean
 }
 

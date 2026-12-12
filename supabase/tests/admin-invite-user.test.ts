@@ -8,8 +8,8 @@ describe('admin-invite-user validation and helpers', () => {
       email: 'New.Employee@Example.Test',
       full_name: 'Synthetic Employee',
       role: 'employee',
-      department_id: '550e8400-e29b-41d4-a716-446655440000',
-      daily_capacity_hours: 8,
+      department: 'Engineering',
+      daily_capacity_hrs: 8,
       is_active: true,
     })
 
@@ -17,17 +17,18 @@ describe('admin-invite-user validation and helpers', () => {
     if (result.ok) {
       expect(result.data.email).toBe('new.employee@example.test')
       expect(result.data.role).toBe('employee')
+      expect(result.data.department).toBe('Engineering')
     }
   })
 
-  it('rejects invalid email, invalid role, invalid department, and invalid daily capacity', () => {
+  it('rejects invalid email, invalid role, empty department, and invalid daily capacity', () => {
     expect(
       validateInviteRequest({
         email: 'not-an-email',
         full_name: 'Test',
         role: 'employee',
-        department_id: null,
-        daily_capacity_hours: 8,
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
       }).ok,
     ).toBe(false)
 
@@ -36,8 +37,8 @@ describe('admin-invite-user validation and helpers', () => {
         email: 'user@example.test',
         full_name: 'Test',
         role: 'superadmin',
-        department_id: null,
-        daily_capacity_hours: 8,
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
       }).ok,
     ).toBe(false)
 
@@ -46,8 +47,8 @@ describe('admin-invite-user validation and helpers', () => {
         email: 'user@example.test',
         full_name: 'Test',
         role: 'employee',
-        department_id: 'not-a-uuid',
-        daily_capacity_hours: 8,
+        department: '',
+        daily_capacity_hrs: 8,
       }).ok,
     ).toBe(false)
 
@@ -56,8 +57,8 @@ describe('admin-invite-user validation and helpers', () => {
         email: 'user@example.test',
         full_name: 'Test',
         role: 'employee',
-        department_id: null,
-        daily_capacity_hours: 25,
+        department: 'Engineering',
+        daily_capacity_hrs: 25,
       }).ok,
     ).toBe(false)
   })

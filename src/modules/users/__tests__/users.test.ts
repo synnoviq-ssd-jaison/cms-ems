@@ -42,8 +42,8 @@ const syntheticEmployees: EmployeeRecord[] = [
     email: 'alice@example.test',
     full_name: 'Alice Synthetic',
     role: 'employee',
-    department_id: 'dept-eng',
-    daily_capacity_hours: 8,
+    department: 'Engineering',
+    daily_capacity_hrs: 8,
     is_active: true,
   },
   {
@@ -51,8 +51,8 @@ const syntheticEmployees: EmployeeRecord[] = [
     email: 'bob@example.test',
     full_name: 'Bob Synthetic',
     role: 'dept_lead',
-    department_id: 'dept-design',
-    daily_capacity_hours: 6,
+    department: 'Design',
+    daily_capacity_hrs: 6,
     is_active: false,
   },
 ]
@@ -71,8 +71,8 @@ describe('users module', () => {
         email: 'new@example.test',
         full_name: 'New Employee',
         role: 'employee',
-        department_id: 'dept-1',
-        daily_capacity_hours: 8,
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
       }).success,
     ).toBe(true)
 
@@ -81,16 +81,16 @@ describe('users module', () => {
         email: 'invalid',
         full_name: 'A',
         role: 'employee',
-        department_id: null,
-        daily_capacity_hours: 30,
+        department: '',
+        daily_capacity_hrs: 30,
       }).success,
     ).toBe(false)
 
     expect(
       updateEmployeeSchema.safeParse({
         full_name: 'Updated Name',
-        department_id: null,
-        daily_capacity_hours: 7,
+        department: 'Design',
+        daily_capacity_hrs: 7,
         is_active: true,
       }).success,
     ).toBe(true)
@@ -109,16 +109,16 @@ describe('users module', () => {
         email: 'x@example.test',
         full_name: 'X User',
         role: 'employee',
-        department_id: null,
-        daily_capacity_hours: 8,
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(
       updateEmployeeProfile('system_manager', {
         id: 'emp-1',
         full_name: 'Alice',
-        department_id: null,
-        daily_capacity_hours: 8,
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
         is_active: true,
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
@@ -143,8 +143,8 @@ describe('users module', () => {
       email: 'invited@example.test',
       full_name: 'Invited User',
       role: 'employee',
-      department_id: 'dept-eng',
-      daily_capacity_hours: 8,
+      department: 'Engineering',
+      daily_capacity_hrs: 8,
     })
 
     expect(res.userId).toBe('invited-123')
@@ -153,8 +153,8 @@ describe('users module', () => {
         email: 'invited@example.test',
         full_name: 'Invited User',
         role: 'employee',
-        department_id: 'dept-eng',
-        daily_capacity_hours: 8,
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
         is_active: true,
       }),
     })
@@ -164,32 +164,32 @@ describe('users module', () => {
     await updateEmployeeProfile('director', {
       id: 'emp-1',
       full_name: 'Alice Updated',
-      department_id: 'dept-design',
-      daily_capacity_hours: 6,
+      department: 'Design',
+      daily_capacity_hrs: 6,
       is_active: true,
     })
 
     expect(mockRpc).toHaveBeenCalledWith('update_user_profile', {
-      p_user_id: 'emp-1',
-      p_full_name: 'Alice Updated',
-      p_department_id: 'dept-design',
-      p_daily_capacity_hours: 6,
-      p_is_active: true,
+      target: 'emp-1',
+      profile_name: 'Alice Updated',
+      profile_department: 'Design',
+      capacity: 6,
+      active: true,
     })
 
     await setUserRole('director', { userId: 'emp-1', role: 'dept_lead' })
     expect(mockRpc).toHaveBeenCalledWith('set_user_role', {
-      p_user_id: 'emp-1',
-      p_role: 'dept_lead',
+      target: 'emp-1',
+      new_role: 'dept_lead',
     })
 
     await toggleEmployeeActive('director', syntheticEmployees[0], false)
     expect(mockRpc).toHaveBeenCalledWith('update_user_profile', {
-      p_user_id: 'emp-1',
-      p_full_name: 'Alice Synthetic',
-      p_department_id: 'dept-eng',
-      p_daily_capacity_hours: 8,
-      p_is_active: false,
+      target: 'emp-1',
+      profile_name: 'Alice Synthetic',
+      profile_department: 'Engineering',
+      capacity: 8,
+      active: false,
     })
   })
 })

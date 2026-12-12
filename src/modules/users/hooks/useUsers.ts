@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/modules/auth'
 import {
   inviteEmployee,
-  listDepartments,
   listEmployees,
+  resendEmployeeInvite,
   setUserRole,
   toggleEmployeeActive,
   updateEmployeeProfile,
@@ -17,14 +17,6 @@ import type {
 } from '@/modules/users/types/users.types'
 
 const USERS_QUERY_KEY = ['users'] as const
-const DEPARTMENTS_QUERY_KEY = ['departments'] as const
-
-export function useDepartments() {
-  return useQuery({
-    queryKey: DEPARTMENTS_QUERY_KEY,
-    queryFn: listDepartments,
-  })
-}
 
 export function useEmployees(filters: EmployeeFilters) {
   const { user } = useAuth()
@@ -82,5 +74,14 @@ export function useToggleEmployeeActiveMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
     },
+  })
+}
+
+export function useResendInviteMutation() {
+  const { user } = useAuth()
+
+  return useMutation({
+    mutationFn: (email: string) => resendEmployeeInvite(user?.role, email),
+    retry: false,
   })
 }

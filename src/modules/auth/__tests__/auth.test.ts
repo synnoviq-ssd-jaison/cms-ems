@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import acceptInvitePageSource from '@/modules/auth/pages/AcceptInvitePage.tsx?raw'
+import loginPageSource from '@/modules/auth/pages/LoginPage.tsx?raw'
+import resetPasswordPageSource from '@/modules/auth/pages/ResetPasswordPage.tsx?raw'
+import routerSource from '@/app/router.tsx?raw'
 import {
   AuthModuleError,
   EIGHT_HOURS_MS,
@@ -171,5 +175,26 @@ describe('auth module', () => {
 
     await logout()
     expect(mockSignOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('ensures LoginPage uses real authentication and has no mock auth placeholders', () => {
+    expect(loginPageSource).toContain('useLoginMutation')
+    expect(loginPageSource).not.toContain('mockLoginSubmit')
+    expect(loginPageSource).not.toContain('Mock Validation Check')
+    expect(loginPageSource).not.toContain('Open Dashboard UI')
+  })
+
+  it('nests role-based dashboard routes inside ApplicationLayout and ProtectedRoute', () => {
+    expect(routerSource).toContain('element: <ProtectedRoute />')
+    expect(routerSource).toContain('element: <ApplicationLayout />')
+    expect(routerSource).toContain("path: 'director'")
+    expect(routerSource).toContain("path: 'director/users'")
+    expect(routerSource).toContain("path: 'system-manager'")
+    expect(routerSource).toContain("path: 'dept-lead'")
+    expect(routerSource).toContain("path: 'employee'")
+    expect(routerSource).toContain('element: <AcceptInvitePage />')
+    expect(routerSource).toContain('element: <ResetPasswordPage />')
+    expect(acceptInvitePageSource).toContain('supabase.auth.updateUser')
+    expect(resetPasswordPageSource).toContain('supabase.auth.updateUser')
   })
 })

@@ -7,11 +7,10 @@ import {
   updateEmployeeSchema,
   type UpdateEmployeeFormValues,
 } from '@/modules/users/schemas/users.schemas'
-import type { Department, EmployeeRecord } from '@/modules/users/types/users.types'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 interface EditEmployeeModalProps {
   employee: EmployeeRecord | null
-  departments: Department[]
   isSubmitting: boolean
   errorMessage: string | null
   onClose: () => void
@@ -24,7 +23,6 @@ interface EditEmployeeModalProps {
 
 export function EditEmployeeModal({
   employee,
-  departments,
   isSubmitting,
   errorMessage,
   onClose,
@@ -45,8 +43,8 @@ export function EditEmployeeModal({
     if (employee) {
       reset({
         full_name: employee.full_name,
-        department_id: employee.department_id ?? '',
-        daily_capacity_hours: employee.daily_capacity_hours,
+        department: employee.department,
+        daily_capacity_hrs: employee.daily_capacity_hrs,
         is_active: employee.is_active,
       })
       setSelectedRole(employee.role)
@@ -58,14 +56,7 @@ export function EditEmployeeModal({
   }
 
   const handleFormSubmit = async (values: UpdateEmployeeFormValues) => {
-    await onSubmit(
-      employee.id,
-      {
-        ...values,
-        department_id: values.department_id || null,
-      },
-      selectedRole,
-    )
+    await onSubmit(employee.id, values, selectedRole)
   }
 
   return (
@@ -108,12 +99,12 @@ export function EditEmployeeModal({
                 type="number"
                 min={1}
                 max={24}
-                {...register('daily_capacity_hours', { valueAsNumber: true })}
+                {...register('daily_capacity_hrs', { valueAsNumber: true })}
                 className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               />
-              {errors.daily_capacity_hours && (
+              {errors.daily_capacity_hrs && (
                 <p className="mt-1 text-xs text-destructive">
-                  {errors.daily_capacity_hours.message}
+                  {errors.daily_capacity_hrs.message}
                 </p>
               )}
             </div>
@@ -121,17 +112,14 @@ export function EditEmployeeModal({
 
           <div>
             <label className="block text-sm font-medium">Department</label>
-            <select
-              {...register('department_id')}
+            <input
+              type="text"
+              {...register('department')}
               className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Unassigned</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
+            />
+            {errors.department && (
+              <p className="mt-1 text-xs text-destructive">{errors.department.message}</p>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-sm">

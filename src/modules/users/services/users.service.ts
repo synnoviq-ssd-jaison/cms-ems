@@ -2,7 +2,6 @@ import { supabase } from '@/lib/supabase'
 import type { UserRole } from '@/modules/auth'
 import {
   UsersModuleError,
-  type Department,
   type EmployeeFilters,
   type EmployeeRecord,
   type InviteEmployeeInput,
@@ -16,14 +15,6 @@ export function assertDirectorAccess(actorRole: UserRole | undefined | null): vo
   }
 }
 
-export async function listDepartments(): Promise<Department[]> {
-  const { data, error } = await supabase.from('departments').select('id, name').order('name')
-  if (error) {
-    throw new UsersModuleError('RPC_ERROR', error.message)
-  }
-  return (data ?? []) as Department[]
-}
-
 export async function listEmployees(
   actorRole: UserRole | undefined | null,
   filters: EmployeeFilters = {},
@@ -32,11 +23,11 @@ export async function listEmployees(
 
   let query = supabase
     .from('users')
-    .select('id, email, full_name, role, department_id, daily_capacity_hours, is_active, created_at, updated_at')
+    .select('id, email, full_name, role, department, daily_capacity_hrs, is_active, created_at, updated_at')
     .order('full_name')
 
-  if (filters.departmentId && filters.departmentId !== 'all') {
-    query = query.eq('department_id', filters.departmentId)
+  if (filters.department && filters.department !== 'all') {
+    query = query.eq('department', filters.department)
   }
 
   if (filters.status === 'active') {
@@ -76,18 +67,33 @@ export async function inviteEmployee(
       email: input.email.trim(),
       full_name: input.full_name.trim(),
       role: input.role,
-      department_id: input.department_id,
-      daily_capacity_hours: input.daily_capacity_hours,
+      department: input.department.trim(),
+      daily_capacity_hrs: input.daily_capacity_hrs,
       is_active: true,
       redirect_to:
         typeof window !== 'undefined' ? `${window.location.origin}/accept-invite` : undefined,
     },
   })
 
-  if (error || !data?.user?.id) {
+  if (error) {
+    let detailedMessage = error.message
+    const context = (error as { context?: Response }).context
+    if (context && typeof context.json === 'function') {
+      try {
+        const body = (await context.json()) as { error?: { message?: string } }
+        if (body?.error?.message) {
+          detailedMessage = body.error.message
+        }
+      } catch {
+      }
+    }
+    throw new UsersModuleError('INVITE_ERROR', detailedMessage)
+  }
+
+  if (!data?.user?.id) {
     throw new UsersModuleError(
       'INVITE_ERROR',
-      error?.message ?? data?.error?.message ?? 'Failed to invite employee.',
+      data?.error?.message ?? 'Failed to invite employee.',
     )
   }
 
@@ -101,11 +107,11 @@ export async function updateEmployeeProfile(
   assertDirectorAccess(actorRole)
 
   const { error } = await supabase.rpc('update_user_profile', {
-    p_user_id: input.id,
-    p_full_name: input.full_name.trim(),
-    p_department_id: input.department_id,
-    p_daily_capacity_hours: input.daily_capacity_hours,
-    p_is_active: input.is_active,
+    target: input.id,
+    profile_name: input.full_name.trim(),
+    profile_department: input.department.trim(),
+    capacity: input.daily_capacity_hrs,
+    active: input.is_active,
   })
 
   if (error) {
@@ -120,8 +126,8 @@ export async function setUserRole(
   assertDirectorAccess(actorRole)
 
   const { error } = await supabase.rpc('set_user_role', {
-    p_user_id: input.userId,
-    p_role: input.role,
+    target: input.userId,
+    new_role: input.role,
   })
 
   if (error) {
@@ -137,8 +143,33 @@ export async function toggleEmployeeActive(
   await updateEmployeeProfile(actorRole, {
     id: employee.id,
     full_name: employee.full_name,
-    department_id: employee.department_id,
-    daily_capacity_hours: employee.daily_capacity_hours,
+    department: employee.department,
+    daily_capacity_hrs: employee.daily_capacity_hrs,
     is_active: isActive,
   })
+}
+
+export async function resendEmployeeInvite(
+  actorRole: UserRole | undefined | null,
+  email: string,
+): Promise<void> {
+  assertDirectorAccess(actorRole)
+
+  const redirectTo =
+    typeof window !== 'undefined' ? `${window.location.origin}/accept-invite` : undefined
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo,
+  })
+
+  if (error) {
+    const isRateLimited =
+      error.status === 429 || error.message.toLowerCase().includes('rate limit')
+    throw new UsersModuleError(
+      'INVITE_ERROR',
+      isRateLimited
+        ? 'Email rate limit reached. Please wait a few minutes before sending another invitation email.'
+        : error.message,
+    )
+  }
 }

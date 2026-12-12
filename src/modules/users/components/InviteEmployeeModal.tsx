@@ -5,11 +5,9 @@ import {
   inviteEmployeeSchema,
   type InviteEmployeeFormValues,
 } from '@/modules/users/schemas/users.schemas'
-import type { Department } from '@/modules/users/types/users.types'
 
 interface InviteEmployeeModalProps {
   open: boolean
-  departments: Department[]
   isSubmitting: boolean
   errorMessage: string | null
   onClose: () => void
@@ -18,7 +16,6 @@ interface InviteEmployeeModalProps {
 
 export function InviteEmployeeModal({
   open,
-  departments,
   isSubmitting,
   errorMessage,
   onClose,
@@ -35,8 +32,8 @@ export function InviteEmployeeModal({
       email: '',
       full_name: '',
       role: 'employee',
-      department_id: null,
-      daily_capacity_hours: 8,
+      department: '',
+      daily_capacity_hrs: 8,
     },
   })
 
@@ -45,10 +42,7 @@ export function InviteEmployeeModal({
   }
 
   const handleFormSubmit = async (values: InviteEmployeeFormValues) => {
-    await onSubmit({
-      ...values,
-      department_id: values.department_id || null,
-    })
+    await onSubmit(values)
     reset()
   }
 
@@ -105,12 +99,12 @@ export function InviteEmployeeModal({
                 type="number"
                 min={1}
                 max={24}
-                {...register('daily_capacity_hours', { valueAsNumber: true })}
+                {...register('daily_capacity_hrs', { valueAsNumber: true })}
                 className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               />
-              {errors.daily_capacity_hours && (
+              {errors.daily_capacity_hrs && (
                 <p className="mt-1 text-xs text-destructive">
-                  {errors.daily_capacity_hours.message}
+                  {errors.daily_capacity_hrs.message}
                 </p>
               )}
             </div>
@@ -118,17 +112,15 @@ export function InviteEmployeeModal({
 
           <div>
             <label className="block text-sm font-medium">Department</label>
-            <select
-              {...register('department_id')}
+            <input
+              type="text"
+              {...register('department')}
+              placeholder="e.g. Engineering"
               className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="">Unassigned</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
+            />
+            {errors.department && (
+              <p className="mt-1 text-xs text-destructive">{errors.department.message}</p>
+            )}
           </div>
 
           {errorMessage && <p className="text-sm text-destructive">{errorMessage}</p>}

@@ -1,15 +1,17 @@
-import { useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
   Building2,
   LayoutDashboard,
-  LogIn,
+  LogOut,
   Target,
   UserCheck,
   Users,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { queryClient } from '@/lib/query-client'
+import { useAuth } from '@/modules/auth'
 
 interface NavItem {
   label: string
@@ -31,6 +33,28 @@ export interface SidebarProps {
 }
 
 function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
+  const navigate = useNavigate()
+  const { signOut } = useAuth()
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+
+  const handleLogout = async () => {
+    if (isLoggingOut) {
+      return
+    }
+    setLogoutError(null)
+    setIsLoggingOut(true)
+    try {
+      await signOut()
+      queryClient.clear()
+      onNavigate?.()
+      navigate('/login', { replace: true })
+    } catch (err) {
+      setLogoutError(err instanceof Error ? err.message : 'Unable to sign out.')
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
@@ -73,19 +97,19 @@ function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
-      <div className="space-y-2 border-t border-sidebar-border p-3">
-        <div className="rounded-lg border border-sidebar-border bg-background/70 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-          <span className="font-medium text-foreground">Synthetic Data Mode:</span>{' '}
-          Local UI state only. No backend persistence.
-        </div>
-        <NavLink
-          to="/login"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
+      <div className="border-t border-sidebar-border p-3">
+        {logoutError ? (
+          <p className="mb-2 text-xs text-destructive">{logoutError}</p>
+        ) : null}
+        <button
+          type="button"
+          disabled={isLoggingOut}
+          onClick={handleLogout}
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none disabled:opacity-50"
         >
-          <LogIn aria-hidden="true" className="size-3.5" />
-          <span>View Login UI</span>
-        </NavLink>
+          <LogOut aria-hidden="true" className="size-3.5" />
+          <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
+        </button>
       </div>
     </div>
   )

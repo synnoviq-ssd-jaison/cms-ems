@@ -1,24 +1,24 @@
-import { Pencil, UserCheck, UserX } from 'lucide-react'
+import { Mail, Pencil, UserCheck, UserX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { Department, EmployeeRecord } from '@/modules/users/types/users.types'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 interface EmployeeTableProps {
   employees: EmployeeRecord[]
-  departments: Department[]
   isTogglingId: string | null
+  isResendingId: string | null
   onEdit: (employee: EmployeeRecord) => void
   onToggleActive: (employee: EmployeeRecord) => void
+  onResendInvite: (employee: EmployeeRecord) => void
 }
 
 export function EmployeeTable({
   employees,
-  departments,
   isTogglingId,
+  isResendingId,
   onEdit,
   onToggleActive,
+  onResendInvite,
 }: EmployeeTableProps) {
-  const departmentMap = new Map(departments.map((d) => [d.id, d.name]))
-
   if (employees.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
@@ -48,12 +48,8 @@ export function EmployeeTable({
                 <div className="text-xs text-muted-foreground">{employee.email}</div>
               </td>
               <td className="px-4 py-3 capitalize">{employee.role.replace('_', ' ')}</td>
-              <td className="px-4 py-3">
-                {employee.department_id
-                  ? departmentMap.get(employee.department_id) ?? 'Unassigned'
-                  : 'Unassigned'}
-              </td>
-              <td className="px-4 py-3">{employee.daily_capacity_hours}h / day</td>
+              <td className="px-4 py-3">{employee.department || 'Unassigned'}</td>
+              <td className="px-4 py-3">{employee.daily_capacity_hrs}h / day</td>
               <td className="px-4 py-3">
                 <span
                   className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -67,6 +63,16 @@ export function EmployeeTable({
               </td>
               <td className="px-4 py-3 text-right">
                 <div className="inline-flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isResendingId === employee.id}
+                    onClick={() => onResendInvite(employee)}
+                  >
+                    <Mail className="mr-1.5 h-3.5 w-3.5" />
+                    {isResendingId === employee.id ? 'Sending...' : 'Resend Invite'}
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"

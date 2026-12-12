@@ -1,9 +1,9 @@
 import { Search } from 'lucide-react'
-import type { Department, EmployeeFilters } from '@/modules/users/types/users.types'
+import type { EmployeeFilters } from '@/modules/users/types/users.types'
 
 interface EmployeeFiltersBarProps {
   filters: EmployeeFilters
-  departments: Department[]
+  departments: string[]
   onChange: (next: EmployeeFilters) => void
 }
 
@@ -22,14 +22,14 @@ export function EmployeeFiltersBar({ filters, departments, onChange }: EmployeeF
       </div>
 
       <select
-        value={filters.departmentId ?? 'all'}
-        onChange={(e) => onChange({ ...filters, departmentId: e.target.value })}
+        value={filters.department ?? 'all'}
+        onChange={(e) => onChange({ ...filters, department: e.target.value })}
         className="h-9 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
       >
         <option value="all">All Departments</option>
         {departments.map((dept) => (
-          <option key={dept.id} value={dept.id}>
-            {dept.name}
+          <option key={dept} value={dept}>
+            {dept}
           </option>
         ))}
       </select>

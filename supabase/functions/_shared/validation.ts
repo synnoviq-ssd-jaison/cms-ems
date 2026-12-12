@@ -4,8 +4,8 @@ export interface InviteUserRequest {
   email: string
   full_name: string
   role: UserRole
-  department_id: string | null
-  daily_capacity_hours: number
+  department: string
+  daily_capacity_hrs: number
   is_active?: boolean
   redirect_to?: string
 }
@@ -18,8 +18,6 @@ const VALID_ROLES: readonly UserRole[] = [
 ]
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export function validateInviteRequest(
   payload: unknown,
@@ -45,23 +43,19 @@ export function validateInviteRequest(
     }
   }
 
-  let departmentId: string | null = null
-  if (body.department_id !== undefined && body.department_id !== null && body.department_id !== '') {
-    if (typeof body.department_id !== 'string' || !UUID_REGEX.test(body.department_id)) {
-      return { ok: false, message: 'department_id must be a valid UUID or null.' }
-    }
-    departmentId = body.department_id
+  if (typeof body.department !== 'string' || body.department.trim().length < 1) {
+    return { ok: false, message: 'department is required and must be a non-empty string.' }
   }
 
   if (
-    typeof body.daily_capacity_hours !== 'number' ||
-    !Number.isFinite(body.daily_capacity_hours) ||
-    body.daily_capacity_hours < 1 ||
-    body.daily_capacity_hours > 24
+    typeof body.daily_capacity_hrs !== 'number' ||
+    !Number.isFinite(body.daily_capacity_hrs) ||
+    body.daily_capacity_hrs < 1 ||
+    body.daily_capacity_hrs > 24
   ) {
     return {
       ok: false,
-      message: 'daily_capacity_hours must be a number between 1 and 24.',
+      message: 'daily_capacity_hrs must be a number between 1 and 24.',
     }
   }
 
@@ -81,8 +75,8 @@ export function validateInviteRequest(
       email: body.email.trim().toLowerCase(),
       full_name: body.full_name.trim(),
       role: body.role as UserRole,
-      department_id: departmentId,
-      daily_capacity_hours: body.daily_capacity_hours,
+      department: body.department.trim(),
+      daily_capacity_hrs: body.daily_capacity_hrs,
       is_active: isActive,
       redirect_to: redirectTo,
     },

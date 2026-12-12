@@ -47,22 +47,6 @@ serve(async (req: Request): Promise<Response> => {
     return errorResponse('DUPLICATE_EMAIL', 'A user with this email already exists.', 409)
   }
 
-  if (input.department_id) {
-    const { data: department, error: deptError } = await adminClient
-      .from('departments')
-      .select('id')
-      .eq('id', input.department_id)
-      .maybeSingle()
-
-    if (deptError) {
-      return errorResponse('DATABASE_ERROR', 'Failed to verify department.', 500)
-    }
-
-    if (!department) {
-      return errorResponse('INVALID_DEPARTMENT', 'The specified department does not exist.', 400)
-    }
-  }
-
   const defaultRedirect = Deno.env.get('SITE_URL')
     ? `${Deno.env.get('SITE_URL')}/accept-invite`
     : undefined
@@ -99,8 +83,8 @@ serve(async (req: Request): Promise<Response> => {
     const { error: updateError } = await userClient.rpc('update_user_profile', {
       target: invitedUserId,
       profile_name: input.full_name,
-      profile_department: input.department_id ?? '',
-      capacity: input.daily_capacity_hours,
+      profile_department: input.department,
+      capacity: input.daily_capacity_hrs,
       active: input.is_active ?? true,
     })
 
@@ -120,8 +104,8 @@ serve(async (req: Request): Promise<Response> => {
     const { error: createError } = await userClient.rpc('create_user_profile', {
       target: invitedUserId,
       profile_name: input.full_name,
-      profile_department: input.department_id ?? '',
-      capacity: input.daily_capacity_hours,
+      profile_department: input.department,
+      capacity: input.daily_capacity_hrs,
       active: input.is_active ?? true,
     })
 
@@ -146,8 +130,8 @@ serve(async (req: Request): Promise<Response> => {
         email: input.email,
         full_name: input.full_name,
         role: input.role,
-        department_id: input.department_id,
-        daily_capacity_hours: input.daily_capacity_hours,
+        department: input.department,
+        daily_capacity_hrs: input.daily_capacity_hrs,
         is_active: input.is_active ?? true,
       },
     },

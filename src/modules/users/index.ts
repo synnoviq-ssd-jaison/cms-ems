@@ -4,7 +4,6 @@ export { EmployeeTable } from '@/modules/users/components/EmployeeTable'
 export { InviteEmployeeModal } from '@/modules/users/components/InviteEmployeeModal'
 export { EditEmployeeModal } from '@/modules/users/components/EditEmployeeModal'
 export {
-  useDepartments,
   useEmployees,
   useInviteEmployeeMutation,
   useSetUserRoleMutation,
@@ -14,7 +13,6 @@ export {
 export {
   assertDirectorAccess,
   inviteEmployee,
-  listDepartments,
   listEmployees,
   setUserRole,
   toggleEmployeeActive,
@@ -28,7 +26,6 @@ export {
 } from '@/modules/users/schemas/users.schemas'
 export { UsersModuleError } from '@/modules/users/types/users.types'
 export type {
-  Department,
   EmployeeFilters,
   EmployeeRecord,
   InviteEmployeeInput,

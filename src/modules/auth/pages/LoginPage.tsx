@@ -1,15 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
-  ArrowRight,
   Building2,
   Eye,
   EyeOff,
-  Info,
   Loader2,
   Lock,
   Mail,
@@ -33,11 +31,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { mockLoginSubmit } from '@/modules/auth/services/auth.mock'
-import type {
-  LoginFormValues,
-  MockAuthSubmitResult,
-} from '@/modules/auth/types/auth.types'
+import {
+  getDashboardPathForRole,
+  useAuth,
+  useForgotPasswordMutation,
+  useLoginMutation,
+} from '@/modules/auth'
+import type { LoginFormValues } from '@/modules/auth/types/auth.types'
 
 const loginSchema = z.object({
   email: z
@@ -52,10 +52,23 @@ const loginSchema = z.object({
 })
 
 export function LoginPage() {
+  const navigate = useNavigate()
+  const { isAuthenticated, user } = useAuth()
+  const loginMutation = useLoginMutation()
+  const forgotPasswordMutation = useForgotPasswordMutation()
+
   const [showPassword, setShowPassword] = useState(false)
   const [forgotOpen, setForgotOpen] = useState(false)
-  const [submitNotice, setSubmitNotice] = useState<MockAuthSubmitResult | null>(null)
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null)
+  const [forgotError, setForgotError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      navigate(getDashboardPathForRole(user.role), { replace: true })
+    }
+  }, [isAuthenticated, user, navigate])
 
   const {
     register,
@@ -78,12 +91,30 @@ export function LoginPage() {
 
   const onSubmit = async (values: LoginFormValues) => {
     setSubmitError(null)
-    setSubmitNotice(null)
     try {
-      const result = await mockLoginSubmit(values)
-      setSubmitNotice(result)
-    } catch {
-      setSubmitError('Unable to run the mock sign-in check. Please try again.')
+      const result = await loginMutation.mutateAsync({
+        email: values.email,
+        password: values.password,
+      })
+      navigate(getDashboardPathForRole(result.user.role), { replace: true })
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : 'Unable to sign in. Please try again.',
+      )
+    }
+  }
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setForgotError(null)
+    setForgotMessage(null)
+    try {
+      await forgotPasswordMutation.mutateAsync({ email: forgotEmail })
+      setForgotMessage('If an account exists for this email, a password reset link has been sent.')
+    } catch (error) {
+      setForgotError(
+        error instanceof Error ? error.message : 'Unable to send password reset email.',
+      )
     }
   }
 
@@ -116,11 +147,10 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-3 rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
-          <p className="font-medium text-foreground">Authentication Boundary</p>
+          <p className="font-medium text-foreground">Invite-Only Access</p>
           <p className="leading-relaxed">
-            This sign-in screen provides UI and client-side validation only. Public
-            self-registration is disabled, and backend identity verification will be
-            connected in a separate phase.
+            Public self-registration is disabled. Access is restricted to active
+            organization accounts provisioned by an administrator.
           </p>
         </div>
       </aside>
@@ -255,22 +285,6 @@ export function LoginPage() {
                   </div>
                 ) : null}
 
-                {submitNotice ? (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/50 dark:text-sky-200"
-                  >
-                    <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    <div className="space-y-1">
-                      <p className="font-medium">
-                        Mock Validation Check ({submitNotice.validatedEmail})
-                      </p>
-                      <p className="leading-relaxed">{submitNotice.message}</p>
-                    </div>
-                  </div>
-                ) : null}
-
                 <Button
                   type="submit"
                   size="lg"
@@ -280,7 +294,7 @@ export function LoginPage() {
                   {isSubmitting ? (
                     <>
                       <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                      <span>Checking form...</span>
+                      <span>Signing in...</span>
                     </>
                   ) : (
                     <span>Sign In</span>
@@ -291,37 +305,48 @@ export function LoginPage() {
 
             <CardFooter className="flex-col items-start gap-2 bg-muted/30 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
               <span>Account provisioning is managed by administrators.</span>
-              <Link
-                to="/"
-                className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <span>Open Dashboard UI</span>
-                <ArrowRight aria-hidden="true" className="size-3.5" />
-              </Link>
             </CardFooter>
           </Card>
         </div>
       </main>
 
-      {/* Forgot password integration-ready modal */}
       <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Password recovery</DialogTitle>
             <DialogDescription>
-              Password reset requests are not connected to an authentication service yet.
+              Enter your work email to receive a password reset link.
             </DialogDescription>
           </DialogHeader>
-          <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground">
-            No recovery email will be sent from this preview. Once identity integration
-            is enabled, this action will route to your organization&apos;s verified
-            password reset flow.
-          </div>
-          <DialogFooter>
-            <Button type="button" onClick={() => setForgotOpen(false)}>
-              Close
-            </Button>
-          </DialogFooter>
+          <form onSubmit={handleForgotSubmit} className="space-y-4">
+            <Input
+              type="email"
+              required
+              value={forgotEmail}
+              onChange={(e) => setForgotEmail(e.target.value)}
+              placeholder="name@company-example.test"
+              disabled={forgotPasswordMutation.isPending}
+            />
+            {forgotError ? (
+              <p className="text-xs font-medium text-destructive">{forgotError}</p>
+            ) : null}
+            {forgotMessage ? (
+              <p className="text-xs font-medium text-emerald-600">{forgotMessage}</p>
+            ) : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setForgotOpen(false)}
+                disabled={forgotPasswordMutation.isPending}
+              >
+                Close
+              </Button>
+              <Button type="submit" disabled={forgotPasswordMutation.isPending}>
+                {forgotPasswordMutation.isPending ? 'Sending...' : 'Send Reset Link'}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

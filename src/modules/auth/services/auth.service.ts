@@ -24,7 +24,7 @@ export interface AuthResult {
 export async function fetchUserProfile(userId: string): Promise<UserProfile> {
   const { data, error } = await supabase
     .from('users')
-    .select('id, email, full_name, role, is_active, department_id, created_at, updated_at')
+    .select('id, email, full_name, role, is_active, department, daily_capacity_hrs, created_at, updated_at')
     .eq('id', userId)
     .maybeSingle()
 
@@ -159,8 +159,10 @@ export async function getCurrentAuthenticatedUser(): Promise<AuthResult | null> 
     return null
   }
 
-  const expiresAt = getSessionExpiresAt()
-  if (isSessionExpired(expiresAt)) {
+  let expiresAt = getSessionExpiresAt()
+  if (expiresAt === null) {
+    expiresAt = recordSessionStart()
+  } else if (isSessionExpired(expiresAt)) {
     await supabase.auth.signOut()
     clearSessionStart()
     throw new AuthModuleError('SESSION_EXPIRED', 'Session expired after 8 hours.')

@@ -1,29 +1,18 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
-import { ProtectedRoute, RoleGuard, useAuth } from '@/modules/auth'
+import { createBrowserRouter, Link } from 'react-router-dom'
+import { ApplicationLayout } from '@/components/layout/ApplicationLayout'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { ProtectedRoute, RoleGuard } from '@/modules/auth'
+import { LoginPage } from '@/modules/auth/pages/LoginPage'
+import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
+import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
+import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
 import { UsersPage } from '@/modules/users'
-
-function RootRedirect() {
-  const { isAuthenticated, isLoading, getDashboardPath } = useAuth()
-  if (isLoading) {
-    return null
-  }
-  return <Navigate to={isAuthenticated ? getDashboardPath() : '/login'} replace />
-}
+import { EmployeeDirectoryPage } from '@/modules/users/pages/EmployeeDirectoryPage'
 
 export const router = createBrowserRouter([
   {
-    path: '/',
-    element: <RootRedirect />,
-  },
-  {
     path: '/login',
-    element: (
-      <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <div data-testid="login-page" className="text-sm text-muted-foreground">
-          Login page placeholder
-        </div>
-      </main>
-    ),
+    element: <LoginPage />,
   },
   {
     path: '/forgot-password',
@@ -59,11 +48,50 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       {
+        path: '/',
+        element: <ApplicationLayout />,
+        children: [
+          {
+            index: true,
+            element: <DashboardPage />,
+          },
+          {
+            path: 'clients',
+            element: <ClientsPage />,
+          },
+          {
+            path: 'leads',
+            element: <LeadsPage />,
+          },
+          {
+            path: 'employees',
+            element: <EmployeeDirectoryPage />,
+          },
+          {
+            path: '*',
+            element: (
+              <EmptyState
+                title="Page not found"
+                description="The requested route does not exist in this UI module."
+                action={
+                  <Link
+                    to="/"
+                    className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  >
+                    Return to Dashboard
+                  </Link>
+                }
+              />
+            ),
+          },
+        ],
+      },
+      {
         element: <RoleGuard allowedRoles={['director']} />,
         children: [
           {
             path: '/director',
-            element: <div data-testid="director-dashboard" />,
+            element: <DashboardPage />,
           },
           {
             path: '/director/users',
@@ -76,7 +104,7 @@ export const router = createBrowserRouter([
         children: [
           {
             path: '/system-manager',
-            element: <div data-testid="system-manager-dashboard" />,
+            element: <DashboardPage />,
           },
         ],
       },
@@ -85,7 +113,7 @@ export const router = createBrowserRouter([
         children: [
           {
             path: '/dept-lead',
-            element: <div data-testid="dept-lead-dashboard" />,
+            element: <DashboardPage />,
           },
         ],
       },
@@ -94,7 +122,7 @@ export const router = createBrowserRouter([
         children: [
           {
             path: '/employee',
-            element: <div data-testid="employee-dashboard" />,
+            element: <DashboardPage />,
           },
         ],
       },

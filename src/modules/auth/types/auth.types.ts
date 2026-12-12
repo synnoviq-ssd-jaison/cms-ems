@@ -29,6 +29,11 @@ export interface LoginCredentials {
   password: string
 }
 
+export interface LoginFormValues {
+  email: string
+  password: string
+}
+
 export interface ForgotPasswordPayload {
   email: string
   redirectTo?: string
@@ -64,4 +69,10 @@ export class AuthModuleError extends Error {
     this.code = code
     this.retryAfterMs = retryAfterMs
   }
+}
+
+export interface MockAuthSubmitResult {
+  status: 'integration_pending'
+  validatedEmail: string
+  message: string
 }

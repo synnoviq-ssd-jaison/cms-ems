@@ -1,0 +1,4 @@
+project_id = "qguixqzsfykvjbmwvpif"
+
+[functions.admin-invite-user]
+verify_jwt = true

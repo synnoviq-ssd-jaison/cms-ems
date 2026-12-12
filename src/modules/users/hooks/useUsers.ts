@@ -1,0 +1,86 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '@/modules/auth'
+import {
+  inviteEmployee,
+  listDepartments,
+  listEmployees,
+  setUserRole,
+  toggleEmployeeActive,
+  updateEmployeeProfile,
+} from '@/modules/users/services/users.service'
+import type {
+  EmployeeFilters,
+  EmployeeRecord,
+  InviteEmployeeInput,
+  SetUserRoleInput,
+  UpdateEmployeeInput,
+} from '@/modules/users/types/users.types'
+
+const USERS_QUERY_KEY = ['users'] as const
+const DEPARTMENTS_QUERY_KEY = ['departments'] as const
+
+export function useDepartments() {
+  return useQuery({
+    queryKey: DEPARTMENTS_QUERY_KEY,
+    queryFn: listDepartments,
+  })
+}
+
+export function useEmployees(filters: EmployeeFilters) {
+  const { user } = useAuth()
+
+  return useQuery({
+    queryKey: [...USERS_QUERY_KEY, filters],
+    queryFn: () => listEmployees(user?.role, filters),
+    enabled: user?.role === 'director',
+  })
+}
+
+export function useInviteEmployeeMutation() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: InviteEmployeeInput) => inviteEmployee(user?.role, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+    },
+  })
+}
+
+export function useUpdateEmployeeMutation() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: UpdateEmployeeInput) => updateEmployeeProfile(user?.role, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+    },
+  })
+}
+
+export function useSetUserRoleMutation() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: SetUserRoleInput) => setUserRole(user?.role, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+    },
+  })
+}
+
+export function useToggleEmployeeActiveMutation() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ employee, isActive }: { employee: EmployeeRecord; isActive: boolean }) =>
+      toggleEmployeeActive(user?.role, employee, isActive),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+    },
+  })
+}

@@ -1,0 +1,381 @@
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Loader2, RotateCcw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { FormField } from '@/components/shared/FormField'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import {
+  LEAD_SOURCE_OPTIONS,
+  LEAD_STAGE_OPTIONS,
+  LEAD_STATUS_OPTIONS,
+} from '@/modules/crm/services/crm.mock'
+import type {
+  Lead,
+  LeadFormInput,
+  LeadStage,
+  LeadStatus,
+} from '@/modules/crm/types/crm.types'
+
+const leadStageSchema = z.enum([
+  'New',
+  'Contacted',
+  'Qualified',
+  'Proposal',
+  'Won',
+  'Lost',
+])
+
+const leadStatusSchema = z.enum(['Open', 'Follow-up Due', 'On Hold', 'Closed'])
+
+const leadFormSchema = z.object({
+  leadName: z.string().trim().min(2, 'Lead contact name is required.'),
+  companyName: z.string().trim().min(2, 'Company name is required.'),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Email is required.')
+    .pipe(z.email('Enter a valid email address.')),
+  phone: z.string().trim().min(7, 'Enter a valid phone number.'),
+  source: z.string().trim().min(1, 'Lead source is required.'),
+  owner: z.string().trim().min(2, 'Lead owner is required.'),
+  stage: leadStageSchema,
+  status: leadStatusSchema,
+  followUpDate: z
+    .string()
+    .min(1, 'Follow-up date is required.')
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format.'),
+  summary: z
+    .string()
+    .trim()
+    .min(4, 'Add a brief summary of the lead inquiry.')
+    .max(500, 'Summary must be 500 characters or fewer.'),
+})
+
+const EMPTY_LEAD_VALUES: LeadFormInput = {
+  leadName: '',
+  companyName: '',
+  email: '',
+  phone: '',
+  source: LEAD_SOURCE_OPTIONS[0],
+  owner: '',
+  stage: 'New',
+  status: 'Open',
+  followUpDate: '2026-12-19',
+  summary: '',
+}
+
+function toFormValues(lead: Lead | null): LeadFormInput {
+  if (!lead) return EMPTY_LEAD_VALUES
+  return {
+    leadName: lead.leadName,
+    companyName: lead.companyName,
+    email: lead.email,
+    phone: lead.phone,
+    source: lead.source,
+    owner: lead.owner,
+    stage: lead.stage,
+    status: lead.status,
+    followUpDate: lead.followUpDate,
+    summary: lead.summary,
+  }
+}
+
+export interface LeadFormDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  editingLead: Lead | null
+  onSave: (values: LeadFormInput, editingLeadId?: string) => void
+}
+
+export function LeadFormDialog({
+  open,
+  onOpenChange,
+  editingLead,
+  onSave,
+}: LeadFormDialogProps) {
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
+  const isEditMode = editingLead !== null
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isDirty, isSubmitting },
+  } = useForm<LeadFormInput>({
+    resolver: zodResolver(leadFormSchema),
+    mode: 'onTouched',
+    defaultValues: toFormValues(editingLead),
+  })
+
+  useEffect(() => {
+    if (open) {
+      reset(toFormValues(editingLead))
+    }
+  }, [open, editingLead, reset])
+
+  const handleCloseAttempt = (nextOpen: boolean) => {
+    if (!nextOpen && isDirty && !isSubmitting) {
+      setDiscardConfirmOpen(true)
+      return
+    }
+    if (!nextOpen) {
+      reset(toFormValues(editingLead))
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const handleReset = () => {
+    reset(toFormValues(editingLead))
+  }
+
+  const onSubmit = async (values: LeadFormInput) => {
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    onSave(values, editingLead?.id)
+    onOpenChange(false)
+  }
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={handleCloseAttempt}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{isEditMode ? 'Edit Lead' : 'Add Lead'}</DialogTitle>
+            <DialogDescription>
+              {isEditMode
+                ? `Update ${editingLead.leadName} (${editingLead.companyName}) in local UI state.`
+                : 'Create a synthetic lead entry in local UI state. No external notifications are sent.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            noValidate
+            className="space-y-4"
+            aria-busy={isSubmitting}
+          >
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField
+                id="lead-name"
+                label="Lead Contact Name"
+                required
+                error={errors.leadName?.message}
+              >
+                <Input
+                  id="lead-name"
+                  placeholder="e.g. Jordan Rivera"
+                  aria-invalid={errors.leadName ? 'true' : 'false'}
+                  {...register('leadName')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-company"
+                label="Company Name"
+                required
+                error={errors.companyName?.message}
+              >
+                <Input
+                  id="lead-company"
+                  placeholder="e.g. Meridian Freight"
+                  aria-invalid={errors.companyName ? 'true' : 'false'}
+                  {...register('companyName')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-email"
+                label="Email"
+                required
+                error={errors.email?.message}
+              >
+                <Input
+                  id="lead-email"
+                  type="email"
+                  placeholder="lead@company-example.test"
+                  aria-invalid={errors.email ? 'true' : 'false'}
+                  {...register('email')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-phone"
+                label="Phone"
+                required
+                error={errors.phone?.message}
+              >
+                <Input
+                  id="lead-phone"
+                  type="tel"
+                  placeholder="+1 (555) 000-0000"
+                  aria-invalid={errors.phone ? 'true' : 'false'}
+                  {...register('phone')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-stage"
+                label="Pipeline Stage"
+                required
+                hint="Tracks progression from New to Won/Lost."
+                error={errors.stage?.message}
+              >
+                <Select
+                  id="lead-stage"
+                  aria-invalid={errors.stage ? 'true' : 'false'}
+                  {...register('stage')}
+                >
+                  {LEAD_STAGE_OPTIONS.map((stage: LeadStage) => (
+                    <option key={stage} value={stage}>
+                      {stage}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <FormField
+                id="lead-status"
+                label="Operational Status"
+                required
+                hint="Distinct from stage; tracks follow-up state."
+                error={errors.status?.message}
+              >
+                <Select
+                  id="lead-status"
+                  aria-invalid={errors.status ? 'true' : 'false'}
+                  {...register('status')}
+                >
+                  {LEAD_STATUS_OPTIONS.map((status: LeadStatus) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <FormField
+                id="lead-follow-up"
+                label="Next Follow-up Date"
+                required
+                error={errors.followUpDate?.message}
+              >
+                <Input
+                  id="lead-follow-up"
+                  type="date"
+                  aria-invalid={errors.followUpDate ? 'true' : 'false'}
+                  {...register('followUpDate')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-owner"
+                label="Assigned Owner"
+                required
+                error={errors.owner?.message}
+              >
+                <Input
+                  id="lead-owner"
+                  placeholder="e.g. Maya Lin"
+                  aria-invalid={errors.owner ? 'true' : 'false'}
+                  {...register('owner')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-source"
+                label="Lead Source"
+                required
+                error={errors.source?.message}
+                className="sm:col-span-2"
+              >
+                <Select
+                  id="lead-source"
+                  aria-invalid={errors.source ? 'true' : 'false'}
+                  {...register('source')}
+                >
+                  {LEAD_SOURCE_OPTIONS.map((source) => (
+                    <option key={source} value={source}>
+                      {source}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            </div>
+
+            <FormField
+              id="lead-summary"
+              label="Lead Summary"
+              required
+              error={errors.summary?.message}
+            >
+              <Textarea
+                id="lead-summary"
+                placeholder="Context on needs, scope, and requested next steps..."
+                aria-invalid={errors.summary ? 'true' : 'false'}
+                {...register('summary')}
+              />
+            </FormField>
+
+            <DialogFooter className="sm:justify-between">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={handleReset}
+                disabled={isSubmitting || !isDirty}
+              >
+                <RotateCcw aria-hidden="true" className="size-3.5" />
+                <span>Reset</span>
+              </Button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleCloseAttempt(false)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                      <span>Saving locally...</span>
+                    </>
+                  ) : (
+                    <span>{isEditMode ? 'Update Lead' : 'Save Lead'}</span>
+                  )}
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={discardConfirmOpen}
+        onOpenChange={setDiscardConfirmOpen}
+        title="Discard lead changes?"
+        description="You have unsaved changes in this lead form. Discard them and close?"
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        destructive
+        onConfirm={() => {
+          reset(toFormValues(editingLead))
+          onOpenChange(false)
+        }}
+      />
+    </>
+  )
+}

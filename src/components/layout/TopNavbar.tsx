@@ -1,0 +1,281 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  Bell,
+  ChevronRight,
+  LogIn,
+  Menu,
+  PanelRight,
+  PanelRightClose,
+  Search,
+  User,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { INITIAL_MOCK_NOTIFICATIONS } from '@/modules/dashboard/services/dashboard.mock'
+import type { AppNotification } from '@/modules/dashboard/types/dashboard.types'
+import { useLayoutContext } from '@/components/layout/layout-context'
+import { cn } from '@/lib/utils'
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Dashboard',
+  '/clients': 'Clients',
+  '/leads': 'Leads',
+  '/employees': 'Employee Directory',
+}
+
+export interface TopNavbarProps {
+  onOpenMobileSidebar: () => void
+}
+
+export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { isDrawerOpen, toggleDrawer } = useLayoutContext()
+
+  const [quickSearch, setQuickSearch] = useState('')
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [notifications, setNotifications] = useState<AppNotification[]>(() => [
+    ...INITIAL_MOCK_NOTIFICATIONS,
+  ])
+
+  const notificationsRef = useRef<HTMLDivElement | null>(null)
+  const profileRef = useRef<HTMLDivElement | null>(null)
+
+  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'Workspace'
+  const unreadCount = notifications.filter((item) => !item.read).length
+
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (
+        notificationsRef.current &&
+        !notificationsRef.current.contains(target)
+      ) {
+        setNotificationsOpen(false)
+      }
+      if (profileRef.current && !profileRef.current.contains(target)) {
+        setProfileOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNotificationsOpen(false)
+        setProfileOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
+
+  const handleQuickSearchSubmit = (event: React.FormEvent) => {
+    event.preventDefault()
+    const trimmed = quickSearch.trim()
+    const targetPath = location.pathname === '/leads' ? '/leads' : '/clients'
+    if (trimmed) {
+      navigate(`${targetPath}?q=${encodeURIComponent(trimmed)}`)
+    } else {
+      navigate(targetPath)
+    }
+  }
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
+  }
+
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-xs sm:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onOpenMobileSidebar}
+          aria-label="Open navigation menu"
+          className="lg:hidden"
+        >
+          <Menu className="size-4" />
+        </Button>
+
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+          <span className="hidden font-medium text-muted-foreground sm:inline">
+            CMS &amp; EMS
+          </span>
+          <ChevronRight
+            aria-hidden="true"
+            className="hidden size-3.5 text-muted-foreground sm:inline"
+          />
+          <span className="truncate font-semibold text-foreground">{pageTitle}</span>
+        </nav>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <form
+          onSubmit={handleQuickSearchSubmit}
+          className="relative hidden md:block"
+          role="search"
+          aria-label="Quick CRM search"
+        >
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            value={quickSearch}
+            onChange={(event) => setQuickSearch(event.target.value)}
+            placeholder={
+              location.pathname === '/leads'
+                ? 'Search leads...'
+                : 'Search clients...'
+            }
+            aria-label="Quick search CRM"
+            className="h-8 w-52 pl-8 text-xs lg:w-64"
+          />
+        </form>
+
+        {/* Notifications dropdown */}
+        <div ref={notificationsRef} className="relative">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              setNotificationsOpen((prev) => !prev)
+              setProfileOpen(false)
+            }}
+            aria-label={`Notifications (${unreadCount} unread)`}
+            aria-expanded={notificationsOpen}
+            aria-haspopup="menu"
+            className="relative"
+          >
+            <Bell className="size-4" />
+            {unreadCount > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive"
+              />
+            ) : null}
+          </Button>
+
+          {notificationsOpen ? (
+            <div
+              role="menu"
+              aria-label="Notifications"
+              className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
+            >
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <div>
+                  <p className="text-xs font-semibold">Notifications</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Synthetic operational alerts
+                  </p>
+                </div>
+                {unreadCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={markAllRead}
+                    className="rounded-sm text-[11px] font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    Mark all read
+                  </button>
+                ) : null}
+              </div>
+              <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+                {notifications.map((item) => (
+                  <li
+                    key={item.id}
+                    className={cn(
+                      'rounded-lg border border-border/70 p-2.5 text-xs',
+                      item.read ? 'bg-background' : 'bg-muted/50',
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-medium text-foreground">{item.title}</p>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">
+                        {item.timeAgo}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                      {item.detail}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Context drawer toggle */}
+        <Button
+          type="button"
+          variant={isDrawerOpen ? 'secondary' : 'ghost'}
+          size="icon"
+          onClick={toggleDrawer}
+          aria-label={isDrawerOpen ? 'Close context drawer' : 'Open context drawer'}
+          aria-expanded={isDrawerOpen}
+          title={isDrawerOpen ? 'Close context drawer' : 'Open context drawer'}
+        >
+          {isDrawerOpen ? (
+            <PanelRightClose className="size-4" />
+          ) : (
+            <PanelRight className="size-4" />
+          )}
+        </Button>
+
+        {/* Profile menu */}
+        <div ref={profileRef} className="relative">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setProfileOpen((prev) => !prev)
+              setNotificationsOpen(false)
+            }}
+            aria-label="Account menu"
+            aria-expanded={profileOpen}
+            aria-haspopup="menu"
+            className="gap-2"
+          >
+            <span className="flex size-5 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground">
+              <User aria-hidden="true" className="size-3.5" />
+            </span>
+            <span className="hidden text-xs sm:inline">Preview User</span>
+          </Button>
+
+          {profileOpen ? (
+            <div
+              role="menu"
+              aria-label="Account menu"
+              className="absolute right-0 mt-2 w-64 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
+            >
+              <div className="border-b border-border pb-2.5">
+                <p className="text-xs font-semibold">Workspace Preview</p>
+                <p className="text-[11px] text-muted-foreground">
+                  No active auth session (UI only)
+                </p>
+              </div>
+              <div className="pt-2">
+                <Link
+                  to="/login"
+                  onClick={() => setProfileOpen(false)}
+                  role="menuitem"
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <LogIn aria-hidden="true" className="size-3.5" />
+                  <span>Open Sign-In Page</span>
+                </Link>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  )
+}

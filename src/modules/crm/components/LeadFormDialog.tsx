@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Loader2, RotateCcw } from 'lucide-react'
+import { AlertCircle, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,6 +17,7 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useCrmStore } from '@/modules/crm/hooks/crm-context'
 import {
   LEAD_SOURCE_OPTIONS,
   LEAD_STAGE_OPTIONS,
@@ -28,6 +29,11 @@ import type {
   LeadStage,
   LeadStatus,
 } from '@/modules/crm/types/crm.types'
+import {
+  addDaysToIsoDate,
+  getLocalTodayIsoDate,
+  isValidIsoDate,
+} from '@/modules/crm/utils/date.utils'
 
 const leadStageSchema = z.enum([
   'New',
@@ -42,7 +48,8 @@ const leadStatusSchema = z.enum(['Open', 'Follow-up Due', 'On Hold', 'Closed'])
 
 const leadFormSchema = z.object({
   leadName: z.string().trim().min(2, 'Lead contact name is required.'),
-  companyName: z.string().trim().min(2, 'Company name is required.'),
+  clientId: z.string().optional(),
+  companyName: z.string().trim().min(2, 'Associated client or company name is required.'),
   email: z
     .string()
     .trim()
@@ -56,7 +63,7 @@ const leadFormSchema = z.object({
   followUpDate: z
     .string()
     .min(1, 'Follow-up date is required.')
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format.'),
+    .refine((value) => isValidIsoDate(value), 'Enter a valid calendar date (YYYY-MM-DD).'),
   summary: z
     .string()
     .trim()
@@ -64,23 +71,27 @@ const leadFormSchema = z.object({
     .max(500, 'Summary must be 500 characters or fewer.'),
 })
 
-const EMPTY_LEAD_VALUES: LeadFormInput = {
-  leadName: '',
-  companyName: '',
-  email: '',
-  phone: '',
-  source: LEAD_SOURCE_OPTIONS[0],
-  owner: '',
-  stage: 'New',
-  status: 'Open',
-  followUpDate: '2026-12-19',
-  summary: '',
+function buildDefaultLeadValues(): LeadFormInput {
+  return {
+    leadName: '',
+    clientId: '',
+    companyName: '',
+    email: '',
+    phone: '',
+    source: LEAD_SOURCE_OPTIONS[0],
+    owner: '',
+    stage: 'New',
+    status: 'Open',
+    followUpDate: addDaysToIsoDate(getLocalTodayIsoDate(), 3),
+    summary: '',
+  }
 }
 
 function toFormValues(lead: Lead | null): LeadFormInput {
-  if (!lead) return EMPTY_LEAD_VALUES
+  if (!lead) return buildDefaultLeadValues()
   return {
     leadName: lead.leadName,
+    clientId: lead.clientId ?? '',
     companyName: lead.companyName,
     email: lead.email,
     phone: lead.phone,
@@ -106,11 +117,15 @@ export function LeadFormDialog({
   editingLead,
   onSave,
 }: LeadFormDialogProps) {
+  const { clients } = useCrmStore()
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const isEditMode = editingLead !== null
 
   const {
     register,
+    control,
+    setValue,
     handleSubmit,
     reset,
     formState: { errors, isDirty, isSubmitting },
@@ -120,31 +135,54 @@ export function LeadFormDialog({
     defaultValues: toFormValues(editingLead),
   })
 
+  const selectedClientId = useWatch({ control, name: 'clientId' }) ?? ''
+
   useEffect(() => {
     if (open) {
       reset(toFormValues(editingLead))
     }
   }, [open, editingLead, reset])
 
+  const handleClientSelectChange = (nextClientId: string) => {
+    setValue('clientId', nextClientId, { shouldDirty: true })
+    if (nextClientId) {
+      const matched = clients.find((client) => client.id === nextClientId)
+      if (matched) {
+        setValue('companyName', matched.companyName, {
+          shouldDirty: true,
+          shouldValidate: true,
+        })
+      }
+    }
+  }
+
   const handleCloseAttempt = (nextOpen: boolean) => {
-    if (!nextOpen && isDirty && !isSubmitting) {
+    if (isSubmitting) return
+    if (!nextOpen && isDirty) {
       setDiscardConfirmOpen(true)
       return
     }
     if (!nextOpen) {
+      setSubmitError(null)
       reset(toFormValues(editingLead))
     }
     onOpenChange(nextOpen)
   }
 
   const handleReset = () => {
+    setSubmitError(null)
     reset(toFormValues(editingLead))
   }
 
   const onSubmit = async (values: LeadFormInput) => {
-    await new Promise((resolve) => setTimeout(resolve, 250))
-    onSave(values, editingLead?.id)
-    onOpenChange(false)
+    setSubmitError(null)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      onSave(values, editingLead?.id)
+      onOpenChange(false)
+    } catch {
+      setSubmitError('Unable to save lead changes in local demo state.')
+    }
   }
 
   return (
@@ -176,22 +214,61 @@ export function LeadFormDialog({
                 <Input
                   id="lead-name"
                   placeholder="e.g. Jordan Rivera"
+                  disabled={isSubmitting}
                   aria-invalid={errors.leadName ? 'true' : 'false'}
                   {...register('leadName')}
                 />
               </FormField>
 
               <FormField
+                id="lead-client-link"
+                label="Associated Client (Optional)"
+                hint="Link to an existing CRM client or enter a prospect company."
+              >
+                <Select
+                  id="lead-client-link"
+                  value={selectedClientId}
+                  disabled={isSubmitting}
+                  onChange={(event) => handleClientSelectChange(event.target.value)}
+                >
+                  <option value="">Prospect / Unlinked Company</option>
+                  {clients
+                    .filter((client) => !client.isArchived)
+                    .map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.companyName}
+                      </option>
+                    ))}
+                </Select>
+              </FormField>
+
+              <FormField
                 id="lead-company"
-                label="Company Name"
+                label="Client / Company Name"
                 required
                 error={errors.companyName?.message}
               >
                 <Input
                   id="lead-company"
                   placeholder="e.g. Meridian Freight"
+                  disabled={isSubmitting}
                   aria-invalid={errors.companyName ? 'true' : 'false'}
                   {...register('companyName')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-owner"
+                label="Lead Owner"
+                required
+                error={errors.owner?.message}
+              >
+                <Input
+                  id="lead-owner"
+                  placeholder="e.g. Maya Lin"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.owner ? 'true' : 'false'}
+                  {...register('owner')}
                 />
               </FormField>
 
@@ -205,6 +282,7 @@ export function LeadFormDialog({
                   id="lead-email"
                   type="email"
                   placeholder="lead@company-example.test"
+                  disabled={isSubmitting}
                   aria-invalid={errors.email ? 'true' : 'false'}
                   {...register('email')}
                 />
@@ -220,6 +298,7 @@ export function LeadFormDialog({
                   id="lead-phone"
                   type="tel"
                   placeholder="+1 (555) 000-0000"
+                  disabled={isSubmitting}
                   aria-invalid={errors.phone ? 'true' : 'false'}
                   {...register('phone')}
                 />
@@ -234,6 +313,7 @@ export function LeadFormDialog({
               >
                 <Select
                   id="lead-stage"
+                  disabled={isSubmitting}
                   aria-invalid={errors.stage ? 'true' : 'false'}
                   {...register('stage')}
                 >
@@ -254,6 +334,7 @@ export function LeadFormDialog({
               >
                 <Select
                   id="lead-status"
+                  disabled={isSubmitting}
                   aria-invalid={errors.status ? 'true' : 'false'}
                   {...register('status')}
                 >
@@ -269,27 +350,15 @@ export function LeadFormDialog({
                 id="lead-follow-up"
                 label="Next Follow-up Date"
                 required
+                hint="Stored as YYYY-MM-DD local calendar date."
                 error={errors.followUpDate?.message}
               >
                 <Input
                   id="lead-follow-up"
                   type="date"
+                  disabled={isSubmitting}
                   aria-invalid={errors.followUpDate ? 'true' : 'false'}
                   {...register('followUpDate')}
-                />
-              </FormField>
-
-              <FormField
-                id="lead-owner"
-                label="Assigned Owner"
-                required
-                error={errors.owner?.message}
-              >
-                <Input
-                  id="lead-owner"
-                  placeholder="e.g. Maya Lin"
-                  aria-invalid={errors.owner ? 'true' : 'false'}
-                  {...register('owner')}
                 />
               </FormField>
 
@@ -298,10 +367,10 @@ export function LeadFormDialog({
                 label="Lead Source"
                 required
                 error={errors.source?.message}
-                className="sm:col-span-2"
               >
                 <Select
                   id="lead-source"
+                  disabled={isSubmitting}
                   aria-invalid={errors.source ? 'true' : 'false'}
                   {...register('source')}
                 >
@@ -323,10 +392,21 @@ export function LeadFormDialog({
               <Textarea
                 id="lead-summary"
                 placeholder="Context on needs, scope, and requested next steps..."
+                disabled={isSubmitting}
                 aria-invalid={errors.summary ? 'true' : 'false'}
                 {...register('summary')}
               />
             </FormField>
+
+            {submitError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+              >
+                <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span>{submitError}</span>
+              </div>
+            ) : null}
 
             <DialogFooter className="sm:justify-between">
               <Button
@@ -372,6 +452,7 @@ export function LeadFormDialog({
         cancelLabel="Keep editing"
         destructive
         onConfirm={() => {
+          setSubmitError(null)
           reset(toFormValues(editingLead))
           onOpenChange(false)
         }}

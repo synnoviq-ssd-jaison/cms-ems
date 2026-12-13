@@ -6,13 +6,17 @@ import type {
   LeadStage,
   LeadStatus,
 } from '@/modules/crm/types/crm.types'
+import {
+  addDaysToIsoDate,
+  getLocalTodayIsoDate,
+} from '@/modules/crm/utils/date.utils'
 
 /**
  * INTEGRATION BOUNDARY — SYNTHETIC MOCK DATA ONLY
  * ---------------------------------------------------------------------------
- * These datasets provide local-only sample records for UI development and
- * verification. They do not connect to Supabase (`src/lib/supabase.ts`),
- * do not mutate backend schemas, and do not represent live company records.
+ * Approved CRM schema tables (`001_initial_schema.sql`) and CRM RPC contracts
+ * are not present in this repository. These datasets provide local-only
+ * sample records in React state for UI workflows and reset on page refresh.
  */
 
 export const CLIENT_STATUS_OPTIONS: readonly ClientStatus[] = [
@@ -47,11 +51,17 @@ export const LEAD_SOURCE_OPTIONS: readonly string[] = [
 ]
 
 export const COMMUNICATION_CHANNELS: readonly CommunicationChannel[] = [
-  'Internal Note',
   'Call',
-  'Meeting',
   'Email',
+  'Meeting',
+  'Note',
 ]
+
+const TODAY = getLocalTodayIsoDate()
+const OVERDUE_TWO_DAYS = addDaysToIsoDate(TODAY, -2)
+const OVERDUE_ONE_DAY = addDaysToIsoDate(TODAY, -1)
+const UPCOMING_THREE_DAYS = addDaysToIsoDate(TODAY, 3)
+const UPCOMING_SEVEN_DAYS = addDaysToIsoDate(TODAY, 7)
 
 export const INITIAL_MOCK_CLIENTS: readonly Client[] = [
   {
@@ -63,10 +73,23 @@ export const INITIAL_MOCK_CLIENTS: readonly Client[] = [
     industry: 'Supply Chain & Logistics',
     accountOwner: 'Maya Lin',
     status: 'Active',
+    isArchived: false,
     activeProjectsCount: 3,
     city: 'Chicago, IL',
     notes: 'Quarterly operational review scheduled for next Tuesday.',
     createdAt: '2026-08-14',
+    communications: [
+      {
+        id: 'CL-CM-1',
+        entityType: 'client',
+        entityId: 'CL-1001',
+        occurredAt: `${OVERDUE_ONE_DAY}T11:00`,
+        channel: 'Meeting',
+        author: 'Maya Lin',
+        summary: 'Reviewed warehouse rollout milestones with regional operations lead.',
+        isLocalRecord: true,
+      },
+    ],
   },
   {
     id: 'CL-1002',
@@ -77,10 +100,23 @@ export const INITIAL_MOCK_CLIENTS: readonly Client[] = [
     industry: 'Public Infrastructure',
     accountOwner: 'Liam Carter',
     status: 'Onboarding',
+    isArchived: false,
     activeProjectsCount: 1,
     city: 'Austin, TX',
     notes: 'Awaiting stakeholder sign-off on workspace permissions.',
     createdAt: '2026-11-02',
+    communications: [
+      {
+        id: 'CL-CM-2',
+        entityType: 'client',
+        entityId: 'CL-1002',
+        occurredAt: `${OVERDUE_TWO_DAYS}T15:30`,
+        channel: 'Email',
+        author: 'Liam Carter',
+        summary: 'Shared onboarding workspace checklist for review (local sample entry).',
+        isLocalRecord: true,
+      },
+    ],
   },
   {
     id: 'CL-1003',
@@ -91,10 +127,12 @@ export const INITIAL_MOCK_CLIENTS: readonly Client[] = [
     industry: 'Healthcare Operations',
     accountOwner: 'Maya Lin',
     status: 'At Risk',
+    isArchived: false,
     activeProjectsCount: 2,
     city: 'Seattle, WA',
     notes: 'Requested revised delivery timeline for phase 2 rollout.',
     createdAt: '2026-05-20',
+    communications: [],
   },
   {
     id: 'CL-1004',
@@ -105,10 +143,12 @@ export const INITIAL_MOCK_CLIENTS: readonly Client[] = [
     industry: 'Industrial Equipment',
     accountOwner: 'Elena Rossi',
     status: 'Active',
+    isArchived: false,
     activeProjectsCount: 4,
     city: 'Detroit, MI',
     notes: 'Primary contact prefers morning check-ins (EST).',
     createdAt: '2026-03-09',
+    communications: [],
   },
   {
     id: 'CL-1005',
@@ -119,10 +159,12 @@ export const INITIAL_MOCK_CLIENTS: readonly Client[] = [
     industry: 'Retail Operations',
     accountOwner: 'Liam Carter',
     status: 'Inactive',
+    isArchived: false,
     activeProjectsCount: 0,
     city: 'Denver, CO',
     notes: 'Engagement paused pending Q1 operational planning.',
     createdAt: '2026-01-18',
+    communications: [],
   },
 ]
 
@@ -130,21 +172,28 @@ export const INITIAL_MOCK_LEADS: readonly Lead[] = [
   {
     id: 'LD-2001',
     leadName: 'Marcus Vance',
-    companyName: 'Bluepeak Energy Co.',
-    email: 'mvance@bluepeak-example.test',
+    clientId: 'CL-1001',
+    companyName: 'Northwind Logistics Ltd.',
+    email: 'mvance@northwind-example.test',
     phone: '+1 (555) 480-1129',
     source: 'Partner Referral',
     owner: 'Maya Lin',
     stage: 'Proposal',
     status: 'Follow-up Due',
-    followUpDate: '2026-12-14',
+    followUpDate: OVERDUE_ONE_DAY,
     summary: 'Interested in multi-team project tracking and client portal rollout.',
-    updatedAt: '2026-12-11',
+    updatedAt: OVERDUE_TWO_DAYS,
+    proposal: {
+      url: 'https://proposals.example.test/northwind-portal-v2',
+      version: 'v2.1',
+      updatedAt: OVERDUE_TWO_DAYS,
+    },
     communications: [
       {
         id: 'CM-1',
-        leadId: 'LD-2001',
-        timestamp: '2026-12-11 10:30',
+        entityType: 'lead',
+        entityId: 'LD-2001',
+        occurredAt: `${OVERDUE_TWO_DAYS}T10:30`,
         channel: 'Meeting',
         author: 'Maya Lin',
         summary: 'Completed scope walkthrough with operations lead; shared draft timeline.',
@@ -152,8 +201,9 @@ export const INITIAL_MOCK_LEADS: readonly Lead[] = [
       },
       {
         id: 'CM-2',
-        leadId: 'LD-2001',
-        timestamp: '2026-12-08 15:15',
+        entityType: 'lead',
+        entityId: 'LD-2001',
+        occurredAt: `${addDaysToIsoDate(TODAY, -5)}T15:15`,
         channel: 'Call',
         author: 'Maya Lin',
         summary: 'Confirmed team size (45 users) and onboarding window in January.',
@@ -164,21 +214,23 @@ export const INITIAL_MOCK_LEADS: readonly Lead[] = [
   {
     id: 'LD-2002',
     leadName: 'Sofia Alverez',
-    companyName: 'Meridian Freight Network',
-    email: 'salverez@meridian-example.test',
+    clientId: 'CL-1002',
+    companyName: 'Vanguard Civic Partners',
+    email: 'salverez@vanguard-example.test',
     phone: '+1 (555) 319-7740',
     source: 'Inbound Web Form',
     owner: 'Liam Carter',
     stage: 'Qualified',
     status: 'Open',
-    followUpDate: '2026-12-16',
+    followUpDate: TODAY,
     summary: 'Evaluating EMS task assignment and leave visibility modules.',
-    updatedAt: '2026-12-10',
+    updatedAt: OVERDUE_ONE_DAY,
     communications: [
       {
         id: 'CM-3',
-        leadId: 'LD-2002',
-        timestamp: '2026-12-10 14:00',
+        entityType: 'lead',
+        entityId: 'LD-2002',
+        occurredAt: `${OVERDUE_ONE_DAY}T14:00`,
         channel: 'Call',
         author: 'Liam Carter',
         summary: 'Discovery call completed; technical requirements documented.',
@@ -196,15 +248,16 @@ export const INITIAL_MOCK_LEADS: readonly Lead[] = [
     owner: 'Elena Rossi',
     stage: 'New',
     status: 'Open',
-    followUpDate: '2026-12-13',
+    followUpDate: UPCOMING_THREE_DAYS,
     summary: 'Requested product overview after regional operations summit.',
-    updatedAt: '2026-12-12',
+    updatedAt: TODAY,
     communications: [
       {
         id: 'CM-4',
-        leadId: 'LD-2003',
-        timestamp: '2026-12-12 09:20',
-        channel: 'Internal Note',
+        entityType: 'lead',
+        entityId: 'LD-2003',
+        occurredAt: `${TODAY}T09:20`,
+        channel: 'Note',
         author: 'Elena Rossi',
         summary: 'Assigned initial outreach task; awaiting preferred meeting slot.',
         isLocalRecord: true,
@@ -214,24 +267,26 @@ export const INITIAL_MOCK_LEADS: readonly Lead[] = [
   {
     id: 'LD-2004',
     leadName: 'Nadia Haddad',
-    companyName: 'Solstice Architecture',
-    email: 'nhaddad@solstice-example.test',
+    clientId: 'CL-1004',
+    companyName: 'Crestline Manufacturing',
+    email: 'nhaddad@crestline-example.test',
     phone: '+1 (555) 643-2291',
     source: 'Existing Client Expansion',
     owner: 'Maya Lin',
     stage: 'Contacted',
     status: 'On Hold',
-    followUpDate: '2026-12-22',
-    summary: 'Studio expansion team reviewing internal capacity before next call.',
-    updatedAt: '2026-12-06',
+    followUpDate: UPCOMING_SEVEN_DAYS,
+    summary: 'Division expansion team reviewing internal capacity before next call.',
+    updatedAt: OVERDUE_TWO_DAYS,
     communications: [
       {
         id: 'CM-5',
-        leadId: 'LD-2004',
-        timestamp: '2026-12-06 16:45',
+        entityType: 'lead',
+        entityId: 'LD-2004',
+        occurredAt: `${OVERDUE_TWO_DAYS}T16:45`,
         channel: 'Email',
         author: 'Maya Lin',
-        summary: 'Logged outreach note; stakeholder requested follow-up after Dec 20.',
+        summary: 'Logged outreach note; stakeholder requested follow-up next week.',
         isLocalRecord: true,
       },
     ],
@@ -246,19 +301,40 @@ export const INITIAL_MOCK_LEADS: readonly Lead[] = [
     owner: 'Liam Carter',
     stage: 'Won',
     status: 'Closed',
-    followUpDate: '2026-12-18',
+    followUpDate: UPCOMING_THREE_DAYS,
     summary: 'Approved pilot rollout; transitioning to onboarding checklist.',
-    updatedAt: '2026-12-09',
+    updatedAt: OVERDUE_ONE_DAY,
+    proposal: {
+      url: 'https://proposals.example.test/oakridge-pilot-v1',
+      version: 'v1.4-final',
+      updatedAt: OVERDUE_TWO_DAYS,
+    },
     communications: [
       {
         id: 'CM-6',
-        leadId: 'LD-2005',
-        timestamp: '2026-12-09 11:10',
+        entityType: 'lead',
+        entityId: 'LD-2005',
+        occurredAt: `${OVERDUE_ONE_DAY}T11:10`,
         channel: 'Meeting',
         author: 'Liam Carter',
         summary: 'Signed pilot agreement; handed over kickoff notes to delivery team.',
         isLocalRecord: true,
       },
     ],
+  },
+  {
+    id: 'LD-2006',
+    leadName: 'Clara Morales',
+    companyName: 'Boreal Packaging',
+    email: 'cmorales@boreal-example.test',
+    phone: '+1 (555) 301-8844',
+    source: 'Direct Outreach',
+    owner: 'Elena Rossi',
+    stage: 'Lost',
+    status: 'Closed',
+    followUpDate: OVERDUE_TWO_DAYS,
+    summary: 'Deferred internal CRM modernization until next fiscal year.',
+    updatedAt: OVERDUE_TWO_DAYS,
+    communications: [],
   },
 ]

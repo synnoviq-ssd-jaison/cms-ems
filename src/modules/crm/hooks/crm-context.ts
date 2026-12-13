@@ -1,24 +1,30 @@
 import { createContext, useContext } from 'react'
 import type {
+  AddCommunicationInput,
   Client,
-  CommunicationChannel,
-  CreateClientInput,
+  ClientFormInput,
+  CommunicationEntityType,
   Lead,
   LeadFormInput,
+  LeadProposalInput,
 } from '@/modules/crm/types/crm.types'
 
 export interface CrmContextValue {
   clients: readonly Client[]
   leads: readonly Lead[]
-  addClient: (input: CreateClientInput) => Client
+  addClient: (input: ClientFormInput) => Client
+  updateClient: (clientId: string, input: ClientFormInput) => Client | null
+  archiveClient: (clientId: string) => Client | null
+  restoreClient: (clientId: string) => Client | null
   addLead: (input: LeadFormInput) => Lead
   updateLead: (leadId: string, input: LeadFormInput) => Lead | null
-  addLeadCommunication: (
-    leadId: string,
-    channel: CommunicationChannel,
-    summary: string,
-    author?: string,
-  ) => Lead | null
+  updateLeadFollowUpDate: (leadId: string, followUpDate: string) => Lead | null
+  addCommunication: (
+    entityType: CommunicationEntityType,
+    entityId: string,
+    input: AddCommunicationInput,
+  ) => void
+  updateLeadProposal: (leadId: string, input: LeadProposalInput) => Lead | null
 }
 
 export const CrmContext = createContext<CrmContextValue | null>(null)

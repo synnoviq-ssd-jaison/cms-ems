@@ -2,30 +2,13 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   Building2,
-  LayoutDashboard,
   LogOut,
-  Target,
-  UserCheck,
-  Users,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { queryClient } from '@/lib/query-client'
+import { getNavItemsForRole } from '@/components/layout/navigation'
 import { useAuth } from '@/modules/auth'
-
-interface NavItem {
-  label: string
-  to: string
-  icon: typeof LayoutDashboard
-  end?: boolean
-}
-
-const NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Dashboard', to: '/', icon: LayoutDashboard, end: true },
-  { label: 'Clients', to: '/clients', icon: Users },
-  { label: 'Leads', to: '/leads', icon: Target },
-  { label: 'Employee Directory', to: '/employees', icon: UserCheck },
-]
 
 export interface SidebarProps {
   mobileOpen: boolean
@@ -34,7 +17,8 @@ export interface SidebarProps {
 
 function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
-  const { signOut } = useAuth()
+  const { user, signOut } = useAuth()
+  const navItems = getNavItemsForRole(user?.role, user?.is_active)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
 
@@ -73,7 +57,7 @@ function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="px-2.5 pb-1.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
           Workspace
         </p>
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon
           return (
             <NavLink

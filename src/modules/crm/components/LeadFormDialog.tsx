@@ -17,98 +17,88 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
 import {
   LEAD_SOURCE_OPTIONS,
+  LEAD_STAGE_LABELS,
   LEAD_STAGE_OPTIONS,
-  LEAD_STATUS_OPTIONS,
-} from '@/modules/crm/services/crm.mock'
-import type {
-  Lead,
-  LeadFormInput,
-  LeadStage,
-  LeadStatus,
-} from '@/modules/crm/types/crm.types'
+} from '@/modules/crm/constants/crm.constants'
+import { useClients } from '@/modules/crm/hooks/useClients'
 import {
-  addDaysToIsoDate,
-  getLocalTodayIsoDate,
-  isValidIsoDate,
-} from '@/modules/crm/utils/date.utils'
+  leadStageSchema,
+  type CreateLeadPayload,
+  type DbLeadStage,
+  type UpdateLeadPayload,
+} from '@/modules/crm/schemas/leads.schemas'
+import { getKolkataDateString } from '@/modules/crm/services/followups.service'
+import type { LeadRecord } from '@/modules/crm/services/leads.service'
+import { isValidIsoDate } from '@/modules/crm/utils/date.utils'
 
-const leadStageSchema = z.enum([
-  'New',
-  'Contacted',
-  'Qualified',
-  'Proposal',
-  'Won',
-  'Lost',
-])
-
-const leadStatusSchema = z.enum(['Open', 'Follow-up Due', 'On Hold', 'Closed'])
-
-const leadFormSchema = z.object({
-  leadName: z.string().trim().min(2, 'Lead contact name is required.'),
-  clientId: z.string().optional(),
-  companyName: z.string().trim().min(2, 'Associated client or company name is required.'),
-  email: z
+const leadFormFieldsSchema = z.object({
+  title: z.string().trim().min(2, 'Lead title must be at least 2 characters.'),
+  prospect_name: z
     .string()
     .trim()
-    .min(1, 'Email is required.')
-    .pipe(z.email('Enter a valid email address.')),
-  phone: z.string().trim().min(7, 'Enter a valid phone number.'),
-  source: z.string().trim().min(1, 'Lead source is required.'),
-  owner: z.string().trim().min(2, 'Lead owner is required.'),
+    .min(2, 'Prospect name must be at least 2 characters.'),
+  client_id: z.string().optional(),
+  country: z.string().trim().optional(),
+  source: z.string().trim().optional(),
   stage: leadStageSchema,
-  status: leadStatusSchema,
-  followUpDate: z
-    .string()
-    .min(1, 'Follow-up date is required.')
-    .refine((value) => isValidIsoDate(value), 'Enter a valid calendar date (YYYY-MM-DD).'),
-  summary: z
+  followup_date: z
     .string()
     .trim()
-    .min(4, 'Add a brief summary of the lead inquiry.')
-    .max(500, 'Summary must be 500 characters or fewer.'),
+    .refine(
+      (val) => val === '' || isValidIsoDate(val),
+      'Enter a valid calendar date (YYYY-MM-DD).',
+    ),
+  next_action: z.string().trim().optional(),
+  outcome: z.string().trim().optional(),
 })
 
-function buildDefaultLeadValues(): LeadFormInput {
+type LeadFormFields = z.infer<typeof leadFormFieldsSchema>
+
+function toFormValues(lead: LeadRecord | null): LeadFormFields {
+  if (!lead) {
+    return {
+      title: '',
+      prospect_name: '',
+      client_id: '',
+      country: '',
+      source: LEAD_SOURCE_OPTIONS[0],
+      stage: 'new',
+      followup_date: '',
+      next_action: '',
+      outcome: '',
+    }
+  }
   return {
-    leadName: '',
-    clientId: '',
-    companyName: '',
-    email: '',
-    phone: '',
-    source: LEAD_SOURCE_OPTIONS[0],
-    owner: '',
-    stage: 'New',
-    status: 'Open',
-    followUpDate: addDaysToIsoDate(getLocalTodayIsoDate(), 3),
-    summary: '',
+    title: lead.title,
+    prospect_name: lead.prospect_name,
+    client_id: lead.client_id ?? '',
+    country: lead.country ?? '',
+    source: lead.source ?? '',
+    stage: lead.stage,
+    followup_date: lead.next_followup_at
+      ? getKolkataDateString(lead.next_followup_at)
+      : '',
+    next_action: lead.next_action ?? '',
+    outcome: lead.outcome ?? '',
   }
 }
 
-function toFormValues(lead: Lead | null): LeadFormInput {
-  if (!lead) return buildDefaultLeadValues()
-  return {
-    leadName: lead.leadName,
-    clientId: lead.clientId ?? '',
-    companyName: lead.companyName,
-    email: lead.email,
-    phone: lead.phone,
-    source: lead.source,
-    owner: lead.owner,
-    stage: lead.stage,
-    status: lead.status,
-    followUpDate: lead.followUpDate,
-    summary: lead.summary,
-  }
+function toKolkataTimestamp(dateStr: string): string | null {
+  const trimmed = dateStr.trim()
+  if (!trimmed) return null
+  return `${trimmed}T09:00:00+05:30`
 }
 
 export interface LeadFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  editingLead: Lead | null
-  onSave: (values: LeadFormInput, editingLeadId?: string) => void
+  editingLead: LeadRecord | null
+  onSave: (
+    payload: CreateLeadPayload | UpdateLeadPayload,
+    editingLeadId?: string,
+  ) => Promise<void>
 }
 
 export function LeadFormDialog({
@@ -117,7 +107,9 @@ export function LeadFormDialog({
   editingLead,
   onSave,
 }: LeadFormDialogProps) {
-  const { clients } = useCrmStore()
+  const clientsQuery = useClients()
+  const clients = clientsQuery.data ?? []
+
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const isEditMode = editingLead !== null
@@ -129,32 +121,19 @@ export function LeadFormDialog({
     handleSubmit,
     reset,
     formState: { errors, isDirty, isSubmitting },
-  } = useForm<LeadFormInput>({
-    resolver: zodResolver(leadFormSchema),
+  } = useForm<LeadFormFields>({
+    resolver: zodResolver(leadFormFieldsSchema),
     mode: 'onTouched',
     defaultValues: toFormValues(editingLead),
   })
 
-  const selectedClientId = useWatch({ control, name: 'clientId' }) ?? ''
+  const selectedClientId = useWatch({ control, name: 'client_id' }) ?? ''
 
   useEffect(() => {
     if (open) {
       reset(toFormValues(editingLead))
     }
   }, [open, editingLead, reset])
-
-  const handleClientSelectChange = (nextClientId: string) => {
-    setValue('clientId', nextClientId, { shouldDirty: true })
-    if (nextClientId) {
-      const matched = clients.find((client) => client.id === nextClientId)
-      if (matched) {
-        setValue('companyName', matched.companyName, {
-          shouldDirty: true,
-          shouldValidate: true,
-        })
-      }
-    }
-  }
 
   const handleCloseAttempt = (nextOpen: boolean) => {
     if (isSubmitting) return
@@ -174,14 +153,26 @@ export function LeadFormDialog({
     reset(toFormValues(editingLead))
   }
 
-  const onSubmit = async (values: LeadFormInput) => {
+  const onSubmit = async (values: LeadFormFields) => {
     setSubmitError(null)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-      onSave(values, editingLead?.id)
+      const payload: CreateLeadPayload = {
+        title: values.title.trim(),
+        prospect_name: values.prospect_name.trim(),
+        client_id: values.client_id ? values.client_id : null,
+        country: values.country?.trim() || null,
+        source: values.source?.trim() || null,
+        stage: values.stage,
+        next_followup_at: toKolkataTimestamp(values.followup_date),
+        next_action: values.next_action?.trim() || null,
+        outcome: values.outcome?.trim() || null,
+      }
+      await onSave(payload, editingLead?.id)
       onOpenChange(false)
-    } catch {
-      setSubmitError('Unable to save lead changes in local demo state.')
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Unable to save lead record.',
+      )
     }
   }
 
@@ -193,8 +184,8 @@ export function LeadFormDialog({
             <DialogTitle>{isEditMode ? 'Edit Lead' : 'Add Lead'}</DialogTitle>
             <DialogDescription>
               {isEditMode
-                ? `Update ${editingLead.leadName} (${editingLead.companyName}) in local UI state.`
-                : 'Create a synthetic lead entry in local UI state. No external notifications are sent.'}
+                ? `Update ${editingLead.title} (${editingLead.prospect_name}).`
+                : 'Create a new lead record in the CRM pipeline.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -206,109 +197,76 @@ export function LeadFormDialog({
           >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
-                id="lead-name"
-                label="Lead Contact Name"
+                id="lead-title"
+                label="Lead Title"
                 required
-                error={errors.leadName?.message}
+                error={errors.title?.message}
               >
                 <Input
-                  id="lead-name"
+                  id="lead-title"
+                  placeholder="e.g. ERP Portal Rollout"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.title ? 'true' : 'false'}
+                  {...register('title')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-prospect-name"
+                label="Prospect Name"
+                required
+                error={errors.prospect_name?.message}
+              >
+                <Input
+                  id="lead-prospect-name"
                   placeholder="e.g. Jordan Rivera"
                   disabled={isSubmitting}
-                  aria-invalid={errors.leadName ? 'true' : 'false'}
-                  {...register('leadName')}
+                  aria-invalid={errors.prospect_name ? 'true' : 'false'}
+                  {...register('prospect_name')}
                 />
               </FormField>
 
               <FormField
                 id="lead-client-link"
                 label="Associated Client (Optional)"
-                hint="Link to an existing CRM client or enter a prospect company."
+                hint="Link to an existing client account."
               >
                 <Select
                   id="lead-client-link"
                   value={selectedClientId}
-                  disabled={isSubmitting}
-                  onChange={(event) => handleClientSelectChange(event.target.value)}
+                  disabled={isSubmitting || clientsQuery.isLoading}
+                  onChange={(event) => {
+                    setValue('client_id', event.target.value, {
+                      shouldDirty: true,
+                    })
+                  }}
                 >
-                  <option value="">Prospect / Unlinked Company</option>
-                  {clients
-                    .filter((client) => !client.isArchived)
-                    .map((client) => (
-                      <option key={client.id} value={client.id}>
-                        {client.companyName}
-                      </option>
-                    ))}
+                  <option value="">Prospect / No linked client</option>
+                  {clients.map((client) => (
+                    <option key={client.id} value={client.id}>
+                      {client.companyName}
+                    </option>
+                  ))}
                 </Select>
               </FormField>
 
               <FormField
-                id="lead-company"
-                label="Client / Company Name"
-                required
-                error={errors.companyName?.message}
+                id="lead-country"
+                label="Country"
+                error={errors.country?.message}
               >
                 <Input
-                  id="lead-company"
-                  placeholder="e.g. Meridian Freight"
+                  id="lead-country"
+                  placeholder="e.g. India"
                   disabled={isSubmitting}
-                  aria-invalid={errors.companyName ? 'true' : 'false'}
-                  {...register('companyName')}
-                />
-              </FormField>
-
-              <FormField
-                id="lead-owner"
-                label="Lead Owner"
-                required
-                error={errors.owner?.message}
-              >
-                <Input
-                  id="lead-owner"
-                  placeholder="e.g. Maya Lin"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.owner ? 'true' : 'false'}
-                  {...register('owner')}
-                />
-              </FormField>
-
-              <FormField
-                id="lead-email"
-                label="Email"
-                required
-                error={errors.email?.message}
-              >
-                <Input
-                  id="lead-email"
-                  type="email"
-                  placeholder="lead@company-example.test"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.email ? 'true' : 'false'}
-                  {...register('email')}
-                />
-              </FormField>
-
-              <FormField
-                id="lead-phone"
-                label="Phone"
-                required
-                error={errors.phone?.message}
-              >
-                <Input
-                  id="lead-phone"
-                  type="tel"
-                  placeholder="+1 (555) 000-0000"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.phone ? 'true' : 'false'}
-                  {...register('phone')}
+                  {...register('country')}
                 />
               </FormField>
 
               <FormField
                 id="lead-stage"
-                label="Pipeline Stage"
+                label="Lead Stage"
                 required
-                hint="Tracks progression from New to Won/Lost."
                 error={errors.stage?.message}
               >
                 <Select
@@ -317,30 +275,28 @@ export function LeadFormDialog({
                   aria-invalid={errors.stage ? 'true' : 'false'}
                   {...register('stage')}
                 >
-                  {LEAD_STAGE_OPTIONS.map((stage: LeadStage) => (
+                  {LEAD_STAGE_OPTIONS.map((stage: DbLeadStage) => (
                     <option key={stage} value={stage}>
-                      {stage}
+                      {LEAD_STAGE_LABELS[stage]}
                     </option>
                   ))}
                 </Select>
               </FormField>
 
               <FormField
-                id="lead-status"
-                label="Operational Status"
-                required
-                hint="Distinct from stage; tracks follow-up state."
-                error={errors.status?.message}
+                id="lead-source"
+                label="Lead Source"
+                error={errors.source?.message}
               >
                 <Select
-                  id="lead-status"
+                  id="lead-source"
                   disabled={isSubmitting}
-                  aria-invalid={errors.status ? 'true' : 'false'}
-                  {...register('status')}
+                  {...register('source')}
                 >
-                  {LEAD_STATUS_OPTIONS.map((status: LeadStatus) => (
-                    <option key={status} value={status}>
-                      {status}
+                  <option value="">Select source</option>
+                  {LEAD_SOURCE_OPTIONS.map((source) => (
+                    <option key={source} value={source}>
+                      {source}
                     </option>
                   ))}
                 </Select>
@@ -349,52 +305,42 @@ export function LeadFormDialog({
               <FormField
                 id="lead-follow-up"
                 label="Next Follow-up Date"
-                required
-                hint="Stored as YYYY-MM-DD local calendar date."
-                error={errors.followUpDate?.message}
+                hint="Scheduled in Asia/Kolkata calendar date."
+                error={errors.followup_date?.message}
               >
                 <Input
                   id="lead-follow-up"
                   type="date"
                   disabled={isSubmitting}
-                  aria-invalid={errors.followUpDate ? 'true' : 'false'}
-                  {...register('followUpDate')}
+                  aria-invalid={errors.followup_date ? 'true' : 'false'}
+                  {...register('followup_date')}
                 />
               </FormField>
 
               <FormField
-                id="lead-source"
-                label="Lead Source"
-                required
-                error={errors.source?.message}
+                id="lead-next-action"
+                label="Next Action"
+                error={errors.next_action?.message}
               >
-                <Select
-                  id="lead-source"
+                <Input
+                  id="lead-next-action"
+                  placeholder="e.g. Schedule discovery call"
                   disabled={isSubmitting}
-                  aria-invalid={errors.source ? 'true' : 'false'}
-                  {...register('source')}
-                >
-                  {LEAD_SOURCE_OPTIONS.map((source) => (
-                    <option key={source} value={source}>
-                      {source}
-                    </option>
-                  ))}
-                </Select>
+                  {...register('next_action')}
+                />
               </FormField>
             </div>
 
             <FormField
-              id="lead-summary"
-              label="Lead Summary"
-              required
-              error={errors.summary?.message}
+              id="lead-outcome"
+              label="Outcome / Notes"
+              error={errors.outcome?.message}
             >
               <Textarea
-                id="lead-summary"
-                placeholder="Context on needs, scope, and requested next steps..."
+                id="lead-outcome"
+                placeholder="Notes on requirements, status, or outcome..."
                 disabled={isSubmitting}
-                aria-invalid={errors.summary ? 'true' : 'false'}
-                {...register('summary')}
+                {...register('outcome')}
               />
             </FormField>
 
@@ -431,7 +377,7 @@ export function LeadFormDialog({
                   {isSubmitting ? (
                     <>
                       <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                      <span>Saving locally...</span>
+                      <span>Saving...</span>
                     </>
                   ) : (
                     <span>{isEditMode ? 'Update Lead' : 'Save Lead'}</span>

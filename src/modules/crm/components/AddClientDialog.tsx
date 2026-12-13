@@ -5,12 +5,9 @@ export interface AddClientDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onClientCreated: (client: Client) => void
-  onCreateClient: (input: CreateClientInput) => Client
+  onCreateClient: (input: CreateClientInput) => Client | Promise<Client>
 }
 
-/**
- * Backward-compatible wrapper around ClientFormDialog for add-only callers.
- */
 export function AddClientDialog({
   open,
   onOpenChange,
@@ -22,8 +19,8 @@ export function AddClientDialog({
       open={open}
       onOpenChange={onOpenChange}
       editingClient={null}
-      onSaveClient={(values) => {
-        const created = onCreateClient(values)
+      onSaveClient={async (values) => {
+        const created = await onCreateClient(values)
         onClientCreated(created)
       }}
     />

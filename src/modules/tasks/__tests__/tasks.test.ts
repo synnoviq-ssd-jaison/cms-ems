@@ -1,0 +1,189 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTaskSchema, updateMyTaskSchema } from '@/modules/tasks/schemas/tasks.schemas'
+import {
+  TasksModuleError,
+  archiveTask,
+  createTask,
+  listTasks,
+  reassignTask,
+  updateMyTask,
+} from '@/modules/tasks/services/tasks.service'
+
+const mockOrder = vi.fn()
+const mockSingle = vi.fn()
+const mockMaybeSingle = vi.fn()
+const mockEq = vi.fn()
+const mockUpdate = vi.fn()
+const mockRpc = vi.fn()
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    rpc: (...args: unknown[]) => mockRpc(...args),
+    from: (table: string) => {
+      if (table === 'users') {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: (...args: unknown[]) => mockMaybeSingle(...args),
+            }),
+          }),
+        }
+      }
+      return {
+        select: () => ({
+          is: () => ({
+            order: (...args: unknown[]) => mockOrder(...args),
+          }),
+        }),
+        insert: () => ({
+          select: () => ({
+            single: (...args: unknown[]) => mockSingle(...args),
+          }),
+        }),
+        update: (...args: unknown[]) => {
+          mockUpdate(...args)
+          return {
+            eq: (...eqArgs: unknown[]) => {
+              mockEq(...eqArgs)
+              return {
+                select: () => ({
+                  single: (...sArgs: unknown[]) => mockSingle(...sArgs),
+                }),
+              }
+            },
+          }
+        },
+      }
+    },
+  },
+}))
+
+const syntheticTask = {
+  id: '550e8400-e29b-41d4-a716-446655440001',
+  project_id: '550e8400-e29b-41d4-a716-446655440000',
+  milestone_id: null,
+  assignee_id: '550e8400-e29b-41d4-a716-446655440002',
+  title: 'Build Auth Guard',
+  dod_criteria: 'Unit tests pass',
+  priority: 'high',
+  est_hours: 4,
+  status: 'todo' as const,
+  due_date: '2026-12-20',
+  blocked_by_task_id: null,
+  is_blocker: false,
+  blocker_reason: null,
+  blocker_impact: null,
+  blocker_raised_at: null,
+  blocker_target_at: null,
+  blocker_resolved_at: null,
+  blocker_resolution: null,
+  is_revision: false,
+  feedback_source: null,
+  feedback_date: null,
+  feedback_type: null,
+  feedback_scope_impact: null,
+  revision_approval: 'pending',
+  evidence_url: null,
+  next_action: null,
+  deleted_at: null,
+  created_at: '2026-12-14T00:00:00Z',
+  updated_at: '2026-12-14T00:00:00Z',
+}
+
+describe('tasks module', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockMaybeSingle.mockResolvedValue({
+      data: { id: syntheticTask.assignee_id, is_active: true },
+      error: null,
+    })
+    mockOrder.mockResolvedValue({ data: [syntheticTask], error: null })
+    mockSingle.mockResolvedValue({ data: syntheticTask, error: null })
+    mockEq.mockResolvedValue({ error: null })
+    mockRpc.mockResolvedValue({ error: null })
+  })
+
+  it('validates task creation and update_my_task schemas', () => {
+    expect(
+      createTaskSchema.safeParse({
+        project_id: syntheticTask.project_id,
+        assignee_id: syntheticTask.assignee_id,
+        title: 'Build Auth Guard',
+        dod_criteria: 'Unit tests pass',
+        est_hours: 4,
+        due_date: '2026-12-20',
+      }).success,
+    ).toBe(true)
+
+    expect(
+      updateMyTaskSchema.safeParse({
+        task: syntheticTask.id,
+        next_status: 'in_progress',
+        note: 'Started',
+        proof: '',
+      }).success,
+    ).toBe(true)
+  })
+
+  it('lists, creates, reassigns, and archives tasks without select()', async () => {
+    const tasks = await listTasks()
+    expect(tasks).toHaveLength(1)
+
+    const created = await createTask({
+      project_id: syntheticTask.project_id,
+      assignee_id: syntheticTask.assignee_id,
+      title: 'Build Auth Guard',
+      dod_criteria: 'Unit tests pass',
+      est_hours: 4,
+      due_date: '2026-12-20',
+    })
+    expect(created.id).toBe(syntheticTask.id)
+
+    await reassignTask(syntheticTask.id, syntheticTask.assignee_id)
+    expect(mockUpdate).toHaveBeenCalledWith({ assignee_id: syntheticTask.assignee_id })
+
+    await archiveTask(syntheticTask.id)
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ deleted_at: expect.any(String) }),
+    )
+  })
+
+  it('rejects assigning new tasks to inactive employees', async () => {
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: { id: 'inactive-emp', is_active: false },
+      error: null,
+    })
+
+    await expect(
+      createTask({
+        project_id: syntheticTask.project_id,
+        assignee_id: '550e8400-e29b-41d4-a716-446655440099',
+        title: 'Blocked Task',
+        dod_criteria: 'Done',
+        est_hours: 2,
+        due_date: '2026-12-20',
+      }),
+    ).rejects.toMatchObject({ code: 'INACTIVE_ASSIGNEE' })
+  })
+
+  it('calls update_my_task RPC with exact verified parameters', async () => {
+    await updateMyTask({
+      task: syntheticTask.id,
+      next_status: 'done',
+      note: 'Completed',
+      proof: 'https://example.test/pr/1',
+    })
+
+    expect(mockRpc).toHaveBeenCalledWith('update_my_task', {
+      task: syntheticTask.id,
+      next_status: 'done',
+      note: 'Completed',
+      proof: 'https://example.test/pr/1',
+    })
+  })
+
+  it('throws TasksModuleError on database errors', async () => {
+    mockOrder.mockResolvedValueOnce({ data: null, error: { message: 'RLS error' } })
+    await expect(listTasks()).rejects.toBeInstanceOf(TasksModuleError)
+  })
+})

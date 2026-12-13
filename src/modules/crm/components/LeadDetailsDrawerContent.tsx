@@ -1,64 +1,101 @@
 import { Link } from 'react-router-dom'
 import {
+  Archive,
   ArrowUpRight,
   Building2,
   Calendar,
   FolderGit2,
-  Mail,
+  Globe,
   Pencil,
-  Phone,
   User,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
+import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
+import { useClients } from '@/modules/crm/hooks/useClients'
+import { useLead } from '@/modules/crm/hooks/useLeads'
 import { CommunicationHistorySection } from '@/modules/crm/components/CommunicationHistorySection'
 import { ProposalSection } from '@/modules/crm/components/ProposalSection'
-import type { Lead } from '@/modules/crm/types/crm.types'
 import {
-  classifyFollowUpDate,
-  formatIsoDateDisplay,
-} from '@/modules/crm/utils/date.utils'
+  categorizeFollowUp,
+  getKolkataDateString,
+  isLeadStalled,
+} from '@/modules/crm/services/followups.service'
+import type { LeadRecord } from '@/modules/crm/services/leads.service'
+import { formatIsoDateDisplay } from '@/modules/crm/utils/date.utils'
 
 export interface LeadDetailsDrawerContentProps {
   leadId: string
-  onEditLead: (lead: Lead) => void
-  onConvertLead: (lead: Lead) => void
+  onEditLead: (lead: LeadRecord) => void
+  onConvertLead: (lead: LeadRecord) => void
+  onArchiveLead?: (lead: LeadRecord) => void
 }
 
 export function LeadDetailsDrawerContent({
   leadId,
   onEditLead,
   onConvertLead,
+  onArchiveLead,
 }: LeadDetailsDrawerContentProps) {
-  const { leads, clients } = useCrmStore()
-  const lead = leads.find((item) => item.id === leadId)
+  const leadQuery = useLead(leadId)
+  const clientsQuery = useClients()
+  const lead = leadQuery.data
+
+  if (leadQuery.isLoading) {
+    return <LoadingState label="Loading lead details..." rows={3} />
+  }
+
+  if (leadQuery.isError) {
+    return (
+      <div className="space-y-3 text-xs text-destructive">
+        <p>
+          {leadQuery.error instanceof Error
+            ? leadQuery.error.message
+            : 'Unable to load lead details.'}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void leadQuery.refetch()}
+        >
+          Retry
+        </Button>
+      </div>
+    )
+  }
 
   if (!lead) {
     return (
       <p className="text-xs text-muted-foreground">
-        Select a lead from the table to inspect details, proposal info, and local
-        history.
+        Select a lead from the table to inspect details, proposal info, and
+        communication history.
       </p>
     )
   }
 
-  const linkedClient = lead.clientId
-    ? clients.find((client) => client.id === lead.clientId)
-    : clients.find(
-        (client) =>
-          client.companyName.toLowerCase() === lead.companyName.toLowerCase(),
-      )
+  const linkedClient = lead.client_id
+    ? (clientsQuery.data ?? []).find((client) => client.id === lead.client_id)
+    : undefined
 
-  const followUpBucket = classifyFollowUpDate(lead.followUpDate)
+  const bucket = categorizeFollowUp(lead.next_followup_at)
+  const stalled = isLeadStalled(lead)
+  const isClosedStage = lead.stage === 'won' || lead.stage === 'lost'
 
   return (
     <div className="space-y-5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge label={lead.stage} />
-          <StatusBadge label={lead.status} />
+          <StatusBadge label={LEAD_STAGE_LABELS[lead.stage]} />
+          {!isClosedStage && bucket === 'overdue' ? (
+            <Badge variant="destructive">Overdue</Badge>
+          ) : !isClosedStage && bucket === 'today' ? (
+            <Badge variant="warning">Due Today</Badge>
+          ) : stalled ? (
+            <Badge variant="warning">Stalled</Badge>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -70,27 +107,41 @@ export function LeadDetailsDrawerContent({
             <Pencil aria-hidden="true" className="size-3.5" />
             <span>Edit</span>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onConvertLead(lead)}
-          >
-            <FolderGit2 aria-hidden="true" className="size-3.5" />
-            <span>Convert to Project</span>
-          </Button>
+          {lead.stage !== 'lost' ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onConvertLead(lead)}
+            >
+              <FolderGit2 aria-hidden="true" className="size-3.5" />
+              <span>Convert to Project</span>
+            </Button>
+          ) : null}
+          {onArchiveLead ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => onArchiveLead(lead)}
+            >
+              <Archive aria-hidden="true" className="size-3.5" />
+              <span>Archive</span>
+            </Button>
+          ) : null}
         </div>
       </div>
 
       <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3.5 text-xs">
         <div className="flex items-center gap-2 text-foreground">
           <User aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          <span className="font-medium">{lead.leadName}</span>
+          <span className="font-medium">{lead.prospect_name}</span>
         </div>
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
           <span className="inline-flex items-center gap-2 truncate">
             <Building2 aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="truncate">{lead.companyName}</span>
+            <span className="truncate">
+              {linkedClient?.companyName ?? 'Unlinked prospect'}
+            </span>
           </span>
           {linkedClient ? (
             <Link
@@ -103,49 +154,59 @@ export function LeadDetailsDrawerContent({
           ) : null}
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">
-          <Mail aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="truncate">{lead.email}</span>
+          <Globe aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>{lead.country || 'No country recorded'}</span>
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">
-          <Phone aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>{lead.phone}</span>
-        </div>
-        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-          <span className="inline-flex items-center gap-2">
-            <Calendar aria-hidden="true" className="size-3.5 shrink-0" />
-            <span>Follow-up: {formatIsoDateDisplay(lead.followUpDate)}</span>
+          <Calendar aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>
+            Follow-up:{' '}
+            {lead.next_followup_at
+              ? formatIsoDateDisplay(getKolkataDateString(lead.next_followup_at))
+              : 'Not scheduled'}
           </span>
-          {followUpBucket === 'overdue' && lead.status !== 'Closed' ? (
-            <Badge variant="destructive">Overdue</Badge>
-          ) : followUpBucket === 'today' && lead.status !== 'Closed' ? (
-            <Badge variant="warning">Today</Badge>
-          ) : null}
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 text-xs">
         <div className="rounded-lg border border-border p-2.5">
-          <p className="text-muted-foreground">Owner</p>
-          <p className="mt-0.5 font-medium text-foreground">{lead.owner}</p>
+          <p className="text-muted-foreground">Source</p>
+          <p className="mt-0.5 font-medium text-foreground">
+            {lead.source || '—'}
+          </p>
         </div>
         <div className="rounded-lg border border-border p-2.5">
-          <p className="text-muted-foreground">Source</p>
-          <p className="mt-0.5 font-medium text-foreground">{lead.source}</p>
+          <p className="text-muted-foreground">Owner ID</p>
+          <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-foreground">
+            {lead.owner_id}
+          </p>
         </div>
       </div>
 
-      <div className="space-y-1 rounded-lg border border-border p-3 text-xs">
-        <p className="font-medium text-foreground">Summary</p>
-        <p className="leading-relaxed text-muted-foreground">{lead.summary}</p>
-      </div>
+      {lead.next_action || lead.outcome ? (
+        <div className="space-y-2 rounded-lg border border-border p-3 text-xs">
+          {lead.next_action ? (
+            <div>
+              <p className="font-medium text-foreground">Next Action</p>
+              <p className="mt-0.5 text-muted-foreground">{lead.next_action}</p>
+            </div>
+          ) : null}
+          {lead.outcome ? (
+            <div>
+              <p className="font-medium text-foreground">Outcome / Notes</p>
+              <p className="mt-0.5 leading-relaxed text-muted-foreground">
+                {lead.outcome}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <ProposalSection lead={lead} />
 
       <CommunicationHistorySection
-        entityType="lead"
-        entityId={lead.id}
-        entityLabel={`${lead.leadName} (${lead.companyName})`}
-        communications={lead.communications}
+        leadId={lead.id}
+        leadLabel={`${lead.title} (${lead.prospect_name})`}
       />
     </div>
   )

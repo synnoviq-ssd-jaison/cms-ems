@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest'
+import clientsPageSource from '@/modules/crm/pages/ClientsPage.tsx?raw'
+import leadsPageSource from '@/modules/crm/pages/LeadsPage.tsx?raw'
 import convertDialogSource from '@/modules/crm/components/ConvertLeadDialog.tsx?raw'
+import communicationSource from '@/modules/crm/components/CommunicationHistorySection.tsx?raw'
+import followUpSource from '@/modules/crm/components/FollowUpManagementSection.tsx?raw'
+import leadDrawerSource from '@/modules/crm/components/LeadDetailsDrawerContent.tsx?raw'
 import leadFormSource from '@/modules/crm/components/LeadFormDialog.tsx?raw'
+import proposalSource from '@/modules/crm/components/ProposalSection.tsx?raw'
 import {
-  COMMUNICATION_CHANNELS,
-  INITIAL_MOCK_CLIENTS,
-  INITIAL_MOCK_LEADS,
+  ACTIVITY_CHANNEL_OPTIONS,
+  LEAD_STAGE_LABELS,
   LEAD_STAGE_OPTIONS,
-  LEAD_STATUS_OPTIONS,
-} from '@/modules/crm/services/crm.mock'
+} from '@/modules/crm/constants/crm.constants'
 import {
   addDaysToIsoDate,
-  classifyFollowUpDate,
-  formatDateTimeDisplay,
   formatIsoDateDisplay,
   isValidIsoDate,
-  isValidLocalDateTime,
   parseIsoDateParts,
 } from '@/modules/crm/utils/date.utils'
 
-describe('CRM date utilities, stages, and conversion boundaries', () => {
+describe('CRM UI integration and schema alignment', () => {
   it('validates real calendar dates without timezone shifts', () => {
     expect(isValidIsoDate('2026-12-14')).toBe(true)
     expect(isValidIsoDate('2026-02-29')).toBe(false)
@@ -34,19 +35,16 @@ describe('CRM date utilities, stages, and conversion boundaries', () => {
     expect(formatIsoDateDisplay('2026-12-14')).toContain('14')
   })
 
-  it('validates local datetime values and classifies follow-up buckets', () => {
-    expect(isValidLocalDateTime('2026-12-14T09:30')).toBe(true)
-    expect(isValidLocalDateTime('2026-12-14 23:59')).toBe(true)
-    expect(isValidLocalDateTime('2026-12-14T25:00')).toBe(false)
-    expect(formatDateTimeDisplay('2026-12-14T09:30')).toContain('09:30')
-
-    expect(classifyFollowUpDate('2026-12-13', '2026-12-14')).toBe('overdue')
-    expect(classifyFollowUpDate('2026-12-14', '2026-12-14')).toBe('today')
-    expect(classifyFollowUpDate('2026-12-15', '2026-12-14')).toBe('upcoming')
-  })
-
-  it('uses exact approved lead stages without Negotiation and distinct statuses', () => {
+  it('uses exact approved lead stages without Negotiation and valid activity channels', () => {
     expect(LEAD_STAGE_OPTIONS).toEqual([
+      'new',
+      'contacted',
+      'qualified',
+      'proposal',
+      'won',
+      'lost',
+    ])
+    expect(Object.values(LEAD_STAGE_LABELS)).toEqual([
       'New',
       'Contacted',
       'Qualified',
@@ -54,29 +52,46 @@ describe('CRM date utilities, stages, and conversion boundaries', () => {
       'Won',
       'Lost',
     ])
-    expect(LEAD_STAGE_OPTIONS).not.toContain('Negotiation')
     expect(leadFormSource).not.toContain('Negotiation')
-    expect(LEAD_STATUS_OPTIONS).toEqual([
-      'Open',
-      'Follow-up Due',
-      'On Hold',
-      'Closed',
-    ])
-    expect(COMMUNICATION_CHANNELS).toEqual([
+    expect(leadsPageSource).not.toContain('Negotiation')
+    expect(ACTIVITY_CHANNEL_OPTIONS).toEqual([
       'Call',
       'Email',
       'Meeting',
-      'Note',
+      'Internal Note',
     ])
-    expect(INITIAL_MOCK_CLIENTS.every((client) => !client.isArchived)).toBe(true)
-    expect(INITIAL_MOCK_LEADS.length).toBeGreaterThan(0)
   })
 
-  it('keeps ConvertLeadDialog scoped to Project Name, Target Date, and disabled conversion', () => {
+  it('wires CRM UI components to real backend hooks without mock runtime data', () => {
+    const sources = [
+      clientsPageSource,
+      leadsPageSource,
+      convertDialogSource,
+      communicationSource,
+      followUpSource,
+      leadDrawerSource,
+      leadFormSource,
+      proposalSource,
+    ]
+    for (const src of sources) {
+      expect(src).not.toContain('crm.mock')
+      expect(src).not.toContain('useCrmStore')
+    }
+
+    expect(clientsPageSource).toContain('useClients')
+    expect(clientsPageSource).toContain('useArchiveClientMutation')
+    expect(leadsPageSource).toContain('useLeads')
+    expect(communicationSource).toContain('useLeadActivities')
+    expect(followUpSource).toContain('useFollowUpSummary')
+    expect(leadDrawerSource).toContain('useLead(')
+    expect(proposalSource).toContain('useUpdateLeadMutation')
+  })
+
+  it('keeps ConvertLeadDialog wired to useConvertLeadMutation with Project Name and Target Date', () => {
+    expect(convertDialogSource).toContain('useConvertLeadMutation')
     expect(convertDialogSource).toContain('Project Name')
     expect(convertDialogSource).toContain('Target Date')
     expect(convertDialogSource).toContain('Lead ID')
-    expect(convertDialogSource).toContain('disabled')
     expect(convertDialogSource).not.toContain('Scope Summary')
     expect(convertDialogSource).not.toContain('Negotiation')
   })

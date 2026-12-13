@@ -11,136 +11,121 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { FormField } from '@/components/shared/FormField'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
-import { COMMUNICATION_CHANNELS } from '@/modules/crm/services/crm.mock'
-import type {
-  CommunicationChannel,
-  CommunicationEntityType,
-  CrmCommunication,
-} from '@/modules/crm/types/crm.types'
+import { LoadingState } from '@/components/shared/LoadingState'
+import { ACTIVITY_CHANNEL_OPTIONS } from '@/modules/crm/constants/crm.constants'
 import {
-  formatDateTimeDisplay,
-  getLocalCurrentDateTimeInput,
-  isValidLocalDateTime,
-  normalizeDateTimeKey,
-} from '@/modules/crm/utils/date.utils'
+  useCreateLeadActivityMutation,
+  useLeadActivities,
+} from '@/modules/crm/hooks/useLeadActivities'
+import {
+  createLeadActivitySchema,
+  type ActivityChannel,
+} from '@/modules/crm/schemas/lead-activities.schemas'
 
-const CHANNEL_ICONS: Record<CommunicationChannel, typeof Phone> = {
+const CHANNEL_ICONS: Record<string, typeof Phone> = {
   Call: Phone,
   Email: Mail,
   Meeting: Calendar,
-  Note: StickyNote,
+  'Internal Note': StickyNote,
+}
+
+function formatActivityTimestamp(isoTimestamp: string): string {
+  const parsed = new Date(isoTimestamp)
+  if (Number.isNaN(parsed.getTime())) return isoTimestamp
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed)
 }
 
 export interface CommunicationHistorySectionProps {
-  entityType: CommunicationEntityType
-  entityId: string
-  entityLabel: string
-  communications: readonly CrmCommunication[]
+  leadId: string
+  leadLabel: string
 }
 
 export function CommunicationHistorySection({
-  entityType,
-  entityId,
-  entityLabel,
-  communications,
+  leadId,
+  leadLabel,
 }: CommunicationHistorySectionProps) {
-  const { addCommunication } = useCrmStore()
+  const activitiesQuery = useLeadActivities(leadId)
+  const createActivityMutation = useCreateLeadActivityMutation()
 
   const [formOpen, setFormOpen] = useState(false)
-  const [channel, setChannel] = useState<CommunicationChannel>('Call')
-  const [occurredAt, setOccurredAt] = useState(() => getLocalCurrentDateTimeInput())
+  const [channel, setChannel] = useState<ActivityChannel>('Call')
   const [summary, setSummary] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<{
-    occurredAt?: string
-    summary?: string
-  }>({})
+  const [summaryError, setSummaryError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
 
-  const sortedCommunications = useMemo(() => {
-    return [...communications].sort((a, b) =>
-      normalizeDateTimeKey(b.occurredAt).localeCompare(
-        normalizeDateTimeKey(a.occurredAt),
-      ),
+  const sortedActivities = useMemo(() => {
+    const items = activitiesQuery.data ?? []
+    return [...items].sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     )
-  }, [communications])
+  }, [activitiesQuery.data])
 
   const openForm = () => {
-    setOccurredAt(getLocalCurrentDateTimeInput())
-    setFieldErrors({})
+    setSummaryError(null)
     setSubmitError(null)
     setFeedback(null)
     setFormOpen(true)
   }
 
   const handleCancel = () => {
-    if (isSaving) return
+    if (createActivityMutation.isPending) return
     setFormOpen(false)
     setSummary('')
-    setFieldErrors({})
+    setSummaryError(null)
     setSubmitError(null)
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (isSaving) return
+    if (createActivityMutation.isPending) return
 
-    const errors: { occurredAt?: string; summary?: string } = {}
-    if (!isValidLocalDateTime(occurredAt)) {
-      errors.occurredAt = 'Enter a valid local date and time.'
-    }
-    const trimmedSummary = summary.trim()
-    if (trimmedSummary.length < 3) {
-      errors.summary = 'Enter at least 3 characters describing the communication.'
-    } else if (trimmedSummary.length > 500) {
-      errors.summary = 'Description must be 500 characters or fewer.'
-    }
+    const parsed = createLeadActivitySchema.safeParse({
+      lead_id: leadId,
+      channel,
+      summary,
+    })
 
-    if (errors.occurredAt || errors.summary) {
-      setFieldErrors(errors)
+    if (!parsed.success) {
+      setSummaryError(
+        parsed.error.issues[0]?.message ?? 'Enter a valid activity summary.',
+      )
       return
     }
 
-    setFieldErrors({})
+    setSummaryError(null)
     setSubmitError(null)
-    setIsSaving(true)
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-      addCommunication(entityType, entityId, {
-        channel,
-        occurredAt,
-        summary: trimmedSummary,
-        author: 'Workspace User',
-      })
+      await createActivityMutation.mutateAsync(parsed.data)
       setSummary('')
       setFormOpen(false)
-      setFeedback(
-        `Logged ${channel} entry for ${entityLabel} in local synthetic history only.`,
+      setFeedback(`Logged ${channel} activity for ${leadLabel}.`)
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Failed to log lead activity.',
       )
-    } catch {
-      setSubmitError('Unable to add local communication entry. Please try again.')
-    } finally {
-      setIsSaving(false)
     }
   }
 
   return (
     <section aria-label="Communication history" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Communication History ({sortedCommunications.length})
-          </h3>
-          <Badge variant="outline">Local Synthetic</Badge>
-        </div>
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Communication History ({sortedActivities.length})
+        </h3>
         {!formOpen ? (
           <Button type="button" variant="outline" size="sm" onClick={openForm}>
             <MessageSquarePlus aria-hidden="true" className="size-3.5" />
@@ -153,7 +138,7 @@ export function CommunicationHistorySection({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-[11px] text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/50 dark:text-sky-200"
+          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
         >
           <CheckCircle2 aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           <span>{feedback}</span>
@@ -164,73 +149,40 @@ export function CommunicationHistorySection({
         <form
           onSubmit={handleSubmit}
           noValidate
-          aria-busy={isSaving}
+          aria-busy={createActivityMutation.isPending}
           className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-foreground">
-              Log Communication ({entityLabel})
-            </p>
-            <Badge variant="outline">Local Demo Only</Badge>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <FormField id={`comm-channel-${entityId}`} label="Activity Type" required>
-              <Select
-                id={`comm-channel-${entityId}`}
-                value={channel}
-                disabled={isSaving}
-                onChange={(event) =>
-                  setChannel(event.target.value as CommunicationChannel)
-                }
-              >
-                {COMMUNICATION_CHANNELS.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-
-            <FormField
-              id={`comm-datetime-${entityId}`}
-              label="Date & Time"
-              required
-              error={fieldErrors.occurredAt}
+          <FormField id={`comm-channel-${leadId}`} label="Activity Type" required>
+            <Select
+              id={`comm-channel-${leadId}`}
+              value={channel}
+              disabled={createActivityMutation.isPending}
+              onChange={(event) =>
+                setChannel(event.target.value as ActivityChannel)
+              }
             >
-              <Input
-                id={`comm-datetime-${entityId}`}
-                type="datetime-local"
-                value={occurredAt}
-                disabled={isSaving}
-                aria-invalid={fieldErrors.occurredAt ? 'true' : 'false'}
-                onChange={(event) => {
-                  setOccurredAt(event.target.value)
-                  if (fieldErrors.occurredAt) {
-                    setFieldErrors((prev) => ({ ...prev, occurredAt: undefined }))
-                  }
-                }}
-              />
-            </FormField>
-          </div>
+              {ACTIVITY_CHANNEL_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </Select>
+          </FormField>
 
           <FormField
-            id={`comm-summary-${entityId}`}
+            id={`comm-summary-${leadId}`}
             label="Description / Notes"
             required
-            hint="Stored locally in browser memory only; does not send emails or external messages."
-            error={fieldErrors.summary}
+            error={summaryError ?? undefined}
           >
             <Textarea
-              id={`comm-summary-${entityId}`}
+              id={`comm-summary-${leadId}`}
               value={summary}
-              disabled={isSaving}
-              aria-invalid={fieldErrors.summary ? 'true' : 'false'}
+              disabled={createActivityMutation.isPending}
+              aria-invalid={summaryError ? 'true' : 'false'}
               onChange={(event) => {
                 setSummary(event.target.value)
-                if (fieldErrors.summary) {
-                  setFieldErrors((prev) => ({ ...prev, summary: undefined }))
-                }
+                if (summaryError) setSummaryError(null)
               }}
               placeholder="Summarize the call, email, meeting, or internal note..."
               className="min-h-16"
@@ -253,33 +205,58 @@ export function CommunicationHistorySection({
               variant="outline"
               size="sm"
               onClick={handleCancel}
-              disabled={isSaving}
+              disabled={createActivityMutation.isPending}
             >
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={isSaving}>
-              {isSaving ? (
+            <Button
+              type="submit"
+              size="sm"
+              disabled={createActivityMutation.isPending}
+            >
+              {createActivityMutation.isPending ? (
                 <>
                   <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
                   <span>Saving...</span>
                 </>
               ) : (
-                <span>Save Entry</span>
+                <span>Save Activity</span>
               )}
             </Button>
           </div>
         </form>
       ) : null}
 
-      {sortedCommunications.length === 0 ? (
+      {activitiesQuery.isLoading ? (
+        <LoadingState label="Loading communication history..." rows={2} />
+      ) : activitiesQuery.isError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+        >
+          <span>
+            {activitiesQuery.error instanceof Error
+              ? activitiesQuery.error.message
+              : 'Failed to load communication history.'}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void activitiesQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : sortedActivities.length === 0 ? (
         <EmptyState
           title="No communication history yet"
-          description={`Log a local Call, Email, Meeting, or Note entry for ${entityLabel}.`}
+          description={`Log a Call, Email, Meeting, or Internal Note for ${leadLabel}.`}
         />
       ) : (
         <ol className="space-y-2.5">
-          {sortedCommunications.map((entry) => {
-            const Icon = CHANNEL_ICONS[entry.channel]
+          {sortedActivities.map((entry) => {
+            const Icon = CHANNEL_ICONS[entry.channel] ?? StickyNote
             return (
               <li
                 key={entry.id}
@@ -291,14 +268,14 @@ export function CommunicationHistorySection({
                     <span>{entry.channel}</span>
                   </Badge>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
-                    {formatDateTimeDisplay(entry.occurredAt)}
+                    {formatActivityTimestamp(entry.created_at)}
                   </span>
                 </div>
                 <p className="mt-2 leading-relaxed text-foreground">
                   {entry.summary}
                 </p>
-                <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  {entityLabel} · {entry.author} (local synthetic record)
+                <p className="mt-1.5 font-mono text-[10px] text-muted-foreground">
+                  Actor: {entry.actor_id}
                 </p>
               </li>
             )

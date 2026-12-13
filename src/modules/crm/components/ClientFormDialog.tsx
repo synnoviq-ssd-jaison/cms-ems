@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import { AlertCircle, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,39 +16,13 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { CLIENT_STATUS_OPTIONS } from '@/modules/crm/services/crm.mock'
+import { CLIENT_STATUS_OPTIONS } from '@/modules/crm/constants/crm.constants'
+import { clientFormSchema } from '@/modules/crm/schemas/clients.schemas'
 import type {
   Client,
   ClientFormInput,
   ClientStatus,
 } from '@/modules/crm/types/crm.types'
-
-const clientStatusSchema = z.enum(['Active', 'Onboarding', 'At Risk', 'Inactive'])
-
-const clientFormSchema = z.object({
-  companyName: z
-    .string()
-    .trim()
-    .min(2, 'Company name must be at least 2 characters.'),
-  contactName: z
-    .string()
-    .trim()
-    .min(2, 'Primary contact name is required.'),
-  contactEmail: z
-    .string()
-    .trim()
-    .min(1, 'Contact email is required.')
-    .pipe(z.email('Enter a valid email address.')),
-  contactPhone: z
-    .string()
-    .trim()
-    .min(7, 'Enter a valid contact phone number.'),
-  industry: z.string().trim().min(2, 'Industry is required.'),
-  accountOwner: z.string().trim().min(2, 'Account owner is required.'),
-  status: clientStatusSchema,
-  city: z.string().trim(),
-  notes: z.string().trim().max(400, 'Notes must be 400 characters or fewer.'),
-})
 
 const EMPTY_CLIENT_VALUES: ClientFormInput = {
   companyName: '',
@@ -58,7 +31,7 @@ const EMPTY_CLIENT_VALUES: ClientFormInput = {
   contactPhone: '',
   industry: '',
   accountOwner: '',
-  status: 'Onboarding',
+  status: 'Active',
   city: '',
   notes: '',
 }
@@ -82,7 +55,10 @@ export interface ClientFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   editingClient: Client | null
-  onSaveClient: (values: ClientFormInput, editingClientId?: string) => void
+  onSaveClient: (
+    values: ClientFormInput,
+    editingClientId?: string,
+  ) => Promise<void>
 }
 
 export function ClientFormDialog({
@@ -133,12 +109,13 @@ export function ClientFormDialog({
   const onSubmit = async (values: ClientFormInput) => {
     setSubmitError(null)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-      onSaveClient(values, editingClient?.id)
+      await onSaveClient(values, editingClient?.id)
       reset(toClientFormValues(editingClient))
       onOpenChange(false)
-    } catch {
-      setSubmitError('Unable to save client changes in local demo state.')
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Unable to save client record.',
+      )
     }
   }
 
@@ -150,8 +127,8 @@ export function ClientFormDialog({
             <DialogTitle>{isEditMode ? 'Edit Client' : 'Add Client'}</DialogTitle>
             <DialogDescription>
               {isEditMode
-                ? `Update ${editingClient.companyName} in local CRM state (not persisted to a database).`
-                : 'Create a synthetic client entry in local UI state. No backend record is written.'}
+                ? `Update organization and primary contact details for ${editingClient.companyName}.`
+                : 'Create a new client organization record.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -216,7 +193,7 @@ export function ClientFormDialog({
                 <Input
                   id="client-contact-email"
                   type="email"
-                  placeholder="contact@company-example.test"
+                  placeholder="contact@company.example"
                   disabled={isSubmitting}
                   aria-invalid={errors.contactEmail ? 'true' : 'false'}
                   {...register('contactEmail')}
@@ -247,7 +224,7 @@ export function ClientFormDialog({
               >
                 <Input
                   id="client-owner"
-                  placeholder="e.g. Maya Lin"
+                  placeholder="Owner name or ID"
                   disabled={isSubmitting}
                   aria-invalid={errors.accountOwner ? 'true' : 'false'}
                   {...register('accountOwner')}
@@ -276,12 +253,12 @@ export function ClientFormDialog({
 
               <FormField
                 id="client-city"
-                label="City / Region"
+                label="Country / Location"
                 error={errors.city?.message}
               >
                 <Input
                   id="client-city"
-                  placeholder="e.g. Chicago, IL"
+                  placeholder="e.g. India"
                   disabled={isSubmitting}
                   {...register('city')}
                 />
@@ -291,7 +268,6 @@ export function ClientFormDialog({
             <FormField
               id="client-notes"
               label="Account Notes"
-              hint="Optional context stored in local session memory only."
               error={errors.notes?.message}
             >
               <Textarea
@@ -336,7 +312,7 @@ export function ClientFormDialog({
                   {isSubmitting ? (
                     <>
                       <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                      <span>Saving locally...</span>
+                      <span>Saving...</span>
                     </>
                   ) : (
                     <span>{isEditMode ? 'Update Client' : 'Save Client'}</span>

@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
+  AlertCircle,
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
@@ -8,7 +9,6 @@ import {
   TrendingUp,
   XCircle,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -21,42 +21,28 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { SummaryCard } from '@/components/shared/SummaryCard'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
-import { LEAD_STAGE_OPTIONS } from '@/modules/crm/services/crm.mock'
-import type { CrmDashboardStats } from '@/modules/crm/types/crm.types'
 import {
-  classifyFollowUpDate,
-  getLocalTodayIsoDate,
-} from '@/modules/crm/utils/date.utils'
+  LEAD_STAGE_LABELS,
+  LEAD_STAGE_OPTIONS,
+} from '@/modules/crm/constants/crm.constants'
+import { useLeads } from '@/modules/crm/hooks/useLeads'
+import { getFollowUpBuckets } from '@/modules/crm/services/followups.service'
 
 export function CrmDashboardSection() {
-  const { leads } = useCrmStore()
-  const [isRefreshing, setIsRefreshing] = useState(false)
+  const leadsQuery = useLeads()
 
-  const stats = useMemo<CrmDashboardStats>(() => {
-    const todayIso = getLocalTodayIsoDate()
+  const stats = useMemo(() => {
+    const leads = leadsQuery.data ?? []
     const active = leads.filter(
-      (lead) =>
-        lead.stage !== 'Won' &&
-        lead.stage !== 'Lost' &&
-        lead.status !== 'Closed',
+      (lead) => lead.stage !== 'won' && lead.stage !== 'lost',
     )
-    const won = leads.filter((lead) => lead.stage === 'Won')
-    const lost = leads.filter((lead) => lead.stage === 'Lost')
-
-    let pendingFollowUps = 0
-    let overdueFollowUps = 0
-    for (const lead of active) {
-      const bucket = classifyFollowUpDate(lead.followUpDate, todayIso)
-      if (bucket === 'overdue') {
-        overdueFollowUps += 1
-      } else {
-        pendingFollowUps += 1
-      }
-    }
+    const won = leads.filter((lead) => lead.stage === 'won')
+    const lost = leads.filter((lead) => lead.stage === 'lost')
+    const followUps = getFollowUpBuckets(leads)
 
     const pipelineByStage = LEAD_STAGE_OPTIONS.map((stage) => ({
       stage,
+      label: LEAD_STAGE_LABELS[stage],
       count: leads.filter((lead) => lead.stage === stage).length,
     }))
 
@@ -65,49 +51,70 @@ export function CrmDashboardSection() {
       activeLeads: active.length,
       wonLeads: won.length,
       lostLeads: lost.length,
-      pendingFollowUps,
-      overdueFollowUps,
+      pendingFollowUps: followUps.counts.today + followUps.counts.upcoming,
+      overdueFollowUps: followUps.counts.overdue,
       pipelineByStage,
     }
-  }, [leads])
+  }, [leadsQuery.data])
 
-  const handleRefresh = async () => {
-    if (isRefreshing) return
-    setIsRefreshing(true)
-    await new Promise((resolve) => setTimeout(resolve, 250))
-    setIsRefreshing(false)
+  if (leadsQuery.isLoading) {
+    return <LoadingState label="Loading CRM summary..." rows={4} />
   }
 
-  if (isRefreshing) {
-    return <LoadingState label="Recalculating CRM summary..." rows={4} />
+  if (leadsQuery.isError) {
+    return (
+      <div
+        role="alert"
+        className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+      >
+        <div className="flex items-center gap-2">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+          <span>
+            {leadsQuery.error instanceof Error
+              ? leadsQuery.error.message
+              : 'Failed to load CRM summary.'}
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void leadsQuery.refetch()}
+        >
+          Retry
+        </Button>
+      </div>
+    )
   }
 
-  if (leads.length === 0) {
+  if (stats.totalLeads === 0) {
     return (
       <EmptyState
         icon={<Target className="size-5" />}
-        title="No CRM lead records loaded"
-        description="Add leads in the Leads Pipeline tab to calculate summary metrics."
+        title="No CRM lead records"
+        description="Add leads in the Leads Pipeline tab to view CRM summary metrics."
       />
     )
   }
 
   return (
     <div className="space-y-6">
-      <div
-        role="note"
-        className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <span className="font-medium text-foreground">
-            Computed from Local Synthetic Records:
-          </span>{' '}
-          All counts and stage totals below are derived live from the currently
-          loaded CRM leads in browser state.
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={handleRefresh}>
-          <RefreshCw aria-hidden="true" className="size-3.5" />
-          <span>Recalculate</span>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Metrics calculated from authorized CRM lead records.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={leadsQuery.isFetching}
+          onClick={() => void leadsQuery.refetch()}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={leadsQuery.isFetching ? 'size-3.5 animate-spin' : 'size-3.5'}
+          />
+          <span>Refresh</span>
         </Button>
       </div>
 
@@ -116,13 +123,13 @@ export function CrmDashboardSection() {
           <SummaryCard
             title="Total Leads"
             value={stats.totalLeads}
-            subtitle="All synthetic lead records"
+            subtitle="Active and closed leads"
             icon={<Target className="size-5" />}
           />
           <SummaryCard
             title="Active Leads"
             value={stats.activeLeads}
-            subtitle="Open pipeline (excludes Won, Lost, Closed)"
+            subtitle="Open pipeline (excludes Won and Lost)"
             tone="info"
             icon={<TrendingUp className="size-5" />}
           />
@@ -142,14 +149,14 @@ export function CrmDashboardSection() {
           <SummaryCard
             title="Pending Follow-ups"
             value={stats.pendingFollowUps}
-            subtitle="Active leads due today or upcoming"
+            subtitle="Open leads due today or upcoming"
             tone="warning"
             icon={<CalendarClock className="size-5" />}
           />
           <SummaryCard
             title="Overdue Follow-ups"
             value={stats.overdueFollowUps}
-            subtitle="Active leads past scheduled follow-up date"
+            subtitle="Open leads past scheduled follow-up date"
             tone="warning"
             icon={<AlertTriangle className="size-5" />}
           />
@@ -157,18 +164,15 @@ export function CrmDashboardSection() {
       </section>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-2">
-          <div className="space-y-1">
-            <CardTitle>Pipeline Summary by Stage</CardTitle>
-            <CardDescription>
-              Grouped across approved lead stages (New, Contacted, Qualified,
-              Proposal, Won, Lost)
-            </CardDescription>
-          </div>
-          <Badge variant="outline">Local Synthetic Totals</Badge>
+        <CardHeader>
+          <CardTitle>Pipeline Summary by Stage</CardTitle>
+          <CardDescription>
+            Grouped across approved lead stages (New, Contacted, Qualified,
+            Proposal, Won, Lost)
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {stats.pipelineByStage.map(({ stage, count }) => {
+          {stats.pipelineByStage.map(({ stage, label, count }) => {
             const pct =
               stats.totalLeads > 0
                 ? Math.round((count / stats.totalLeads) * 100)
@@ -176,7 +180,7 @@ export function CrmDashboardSection() {
             return (
               <div key={stage} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <StatusBadge label={stage} />
+                  <StatusBadge label={label} />
                   <span className="font-medium text-foreground tabular-nums">
                     {count} ({pct}%)
                   </span>

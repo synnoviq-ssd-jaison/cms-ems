@@ -9,6 +9,7 @@ import {
   Clock,
   Eye,
   Loader2,
+  PauseCircle,
   RefreshCw,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -24,34 +25,51 @@ import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
-import type { Lead } from '@/modules/crm/types/crm.types'
+import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
+import { useClients } from '@/modules/crm/hooks/useClients'
 import {
-  classifyFollowUpDate,
+  useFollowUpSummary,
+  useUpdateLeadFollowUpMutation,
+} from '@/modules/crm/hooks/useFollowups'
+import { getKolkataDateString } from '@/modules/crm/services/followups.service'
+import type { LeadRecord } from '@/modules/crm/services/leads.service'
+import {
   formatIsoDateDisplay,
-  getLocalTodayIsoDate,
   isValidIsoDate,
 } from '@/modules/crm/utils/date.utils'
 
 export interface FollowUpManagementSectionProps {
-  onInspectLead: (lead: Lead) => void
+  onInspectLead: (lead: LeadRecord) => void
 }
 
 interface FollowUpRowProps {
-  lead: Lead
-  bucket: 'overdue' | 'today' | 'upcoming'
-  onInspectLead: (lead: Lead) => void
-  onUpdateDate: (leadId: string, nextDate: string) => Promise<void>
+  lead: LeadRecord
+  clientName?: string
+  bucket: 'overdue' | 'today' | 'upcoming' | 'stalled'
+  onInspectLead: (lead: LeadRecord) => void
+  onUpdateFollowUp: (
+    leadId: string,
+    nextFollowupAt: string | null,
+    nextAction?: string | null,
+  ) => Promise<void>
 }
 
 function FollowUpRow({
   lead,
+  clientName,
   bucket,
   onInspectLead,
-  onUpdateDate,
+  onUpdateFollowUp,
 }: FollowUpRowProps) {
+  const [initialDate] = useState(() =>
+    lead.next_followup_at
+      ? getKolkataDateString(lead.next_followup_at)
+      : getKolkataDateString(new Date()),
+  )
+
   const [isEditingDate, setIsEditingDate] = useState(false)
-  const [draftDate, setDraftDate] = useState(lead.followUpDate)
+  const [draftDate, setDraftDate] = useState(initialDate)
+  const [draftAction, setDraftAction] = useState(lead.next_action ?? '')
   const [dateError, setDateError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
 
@@ -63,14 +81,19 @@ function FollowUpRow({
       setDateError('Enter a valid calendar date (YYYY-MM-DD).')
       return
     }
+
     setDateError(null)
     setIsSaving(true)
     try {
-      await onUpdateDate(lead.id, draftDate)
+      await onUpdateFollowUp(
+        lead.id,
+        `${draftDate}T09:00:00+05:30`,
+        draftAction.trim() || null,
+      )
       setIsEditingDate(false)
     } catch (err) {
       setDateError(
-        err instanceof Error ? err.message : 'Unable to update follow-up date.',
+        err instanceof Error ? err.message : 'Unable to update follow-up.',
       )
     } finally {
       setIsSaving(false)
@@ -81,22 +104,27 @@ function FollowUpRow({
     <li className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3.5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="font-medium text-foreground">{lead.leadName}</p>
+          <p className="font-medium text-foreground">{lead.title}</p>
           <span className="text-xs text-muted-foreground">
-            ({lead.companyName})
+            {lead.prospect_name}
+            {clientName ? ` · ${clientName}` : ''}
           </span>
-          <StatusBadge label={lead.stage} />
-          <StatusBadge label={lead.status} />
+          <StatusBadge label={LEAD_STAGE_LABELS[lead.stage]} />
           {bucket === 'overdue' ? (
             <Badge variant="destructive">Overdue</Badge>
           ) : bucket === 'today' ? (
             <Badge variant="warning">Due Today</Badge>
+          ) : bucket === 'stalled' ? (
+            <Badge variant="warning">Stalled</Badge>
           ) : (
             <Badge variant="info">Upcoming</Badge>
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Scheduled: {formatIsoDateDisplay(lead.followUpDate)} · Owner: {lead.owner}
+          {lead.next_followup_at
+            ? `Scheduled: ${formatIsoDateDisplay(getKolkataDateString(lead.next_followup_at))}`
+            : 'No follow-up scheduled'}
+          {lead.next_action ? ` · Next: ${lead.next_action}` : ''}
         </p>
       </div>
 
@@ -110,7 +138,7 @@ function FollowUpRow({
             <div className="space-y-1">
               <Input
                 type="date"
-                aria-label={`New follow-up date for ${lead.leadName}`}
+                aria-label={`Follow-up date for ${lead.title}`}
                 value={draftDate}
                 disabled={isSaving}
                 onChange={(event) => {
@@ -125,6 +153,14 @@ function FollowUpRow({
                 </p>
               ) : null}
             </div>
+            <Input
+              aria-label={`Next action for ${lead.title}`}
+              value={draftAction}
+              placeholder="Next action (optional)"
+              disabled={isSaving}
+              onChange={(event) => setDraftAction(event.target.value)}
+              className="h-8 w-44 text-xs"
+            />
             <Button type="submit" size="sm" disabled={isSaving}>
               {isSaving ? (
                 <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
@@ -139,7 +175,8 @@ function FollowUpRow({
               disabled={isSaving}
               onClick={() => {
                 setIsEditingDate(false)
-                setDraftDate(lead.followUpDate)
+                setDraftDate(initialDate)
+                setDraftAction(lead.next_action ?? '')
                 setDateError(null)
               }}
             >
@@ -153,13 +190,14 @@ function FollowUpRow({
               variant="outline"
               size="sm"
               onClick={() => {
-                setDraftDate(lead.followUpDate)
+                setDraftDate(initialDate)
+                setDraftAction(lead.next_action ?? '')
                 setDateError(null)
                 setIsEditingDate(true)
               }}
             >
               <Calendar aria-hidden="true" className="size-3.5" />
-              <span>Reschedule</span>
+              <span>{lead.next_followup_at ? 'Reschedule' : 'Schedule'}</span>
             </Button>
             <Button
               type="button"
@@ -180,73 +218,48 @@ function FollowUpRow({
 export function FollowUpManagementSection({
   onInspectLead,
 }: FollowUpManagementSectionProps) {
-  const { leads, updateLeadFollowUpDate } = useCrmStore()
+  const followUpQuery = useFollowUpSummary()
+  const clientsQuery = useClients()
+  const updateFollowUpMutation = useUpdateLeadFollowUpMutation()
 
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
 
-  const todayIso = getLocalTodayIsoDate()
-
-  const { overdueLeads, todayLeads, upcomingLeads } = useMemo(() => {
-    const active = leads
-      .filter(
-        (lead) =>
-          lead.status !== 'Closed' &&
-          lead.stage !== 'Won' &&
-          lead.stage !== 'Lost',
-      )
-      .sort((a, b) => a.followUpDate.localeCompare(b.followUpDate))
-
-    const overdue: Lead[] = []
-    const today: Lead[] = []
-    const upcoming: Lead[] = []
-
-    for (const lead of active) {
-      const bucket = classifyFollowUpDate(lead.followUpDate, todayIso)
-      if (bucket === 'overdue') overdue.push(lead)
-      else if (bucket === 'today') today.push(lead)
-      else upcoming.push(lead)
+  const clientNameById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const client of clientsQuery.data ?? []) {
+      map.set(client.id, client.companyName)
     }
+    return map
+  }, [clientsQuery.data])
 
-    return {
-      overdueLeads: overdue,
-      todayLeads: today,
-      upcomingLeads: upcoming,
-    }
-  }, [leads, todayIso])
+  const [todayDisplay] = useState(() =>
+    formatIsoDateDisplay(getKolkataDateString(new Date())),
+  )
+  const { summary } = followUpQuery
 
-  const handleUpdateDate = async (leadId: string, nextDate: string) => {
-    await new Promise((resolve) => setTimeout(resolve, 250))
-    const updated = updateLeadFollowUpDate(leadId, nextDate)
-    if (!updated) {
-      throw new Error('Could not update follow-up date in local CRM state.')
-    }
+  const handleUpdateFollowUp = async (
+    leadId: string,
+    nextFollowupAt: string | null,
+    nextAction?: string | null,
+  ) => {
+    const updated = await updateFollowUpMutation.mutateAsync({
+      id: leadId,
+      nextFollowupAt,
+      nextAction,
+    })
     setFeedback(
-      `Rescheduled follow-up for "${updated.leadName}" to ${formatIsoDateDisplay(nextDate)} (local CRM state only).`,
+      nextFollowupAt
+        ? `Updated follow-up for "${updated.title}" to ${formatIsoDateDisplay(getKolkataDateString(nextFollowupAt))}.`
+        : `Cleared follow-up date for "${updated.title}".`,
     )
   }
 
-  const handleRefresh = async () => {
-    if (isRefreshing) return
-    setLoadError(null)
-    setIsRefreshing(true)
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 300))
-    } catch {
-      setLoadError('Unable to refresh follow-up schedule.')
-    } finally {
-      setIsRefreshing(false)
-    }
-  }
-
-  if (isRefreshing) {
-    return <LoadingState label="Refreshing follow-up schedule..." rows={4} />
+  if (followUpQuery.isLoading) {
+    return <LoadingState label="Loading follow-up schedule..." rows={4} />
   }
 
   return (
     <div className="space-y-6">
-      {/* UI Reminders Banner */}
       <div
         role="note"
         className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between"
@@ -255,13 +268,12 @@ export function FollowUpManagementSection({
           <BellRing aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
           <div className="space-y-0.5">
             <p className="font-medium text-foreground">
-              UI Follow-up Reminders ({overdueLeads.length} overdue ·{' '}
-              {todayLeads.length} due today · {upcomingLeads.length} upcoming)
+              Follow-up Reminders ({summary.counts.overdue} overdue ·{' '}
+              {summary.counts.today} due today · {summary.counts.upcoming}{' '}
+              upcoming · {summary.counts.stalled} stalled)
             </p>
             <p className="text-muted-foreground">
-              Reminders are calculated in the browser from local synthetic lead
-              dates ({formatIsoDateDisplay(todayIso)}). Email, SMS, and push
-              notifications are not connected.
+              Categorized in Asia/Kolkata business date ({todayDisplay}).
             </p>
           </div>
         </div>
@@ -269,9 +281,15 @@ export function FollowUpManagementSection({
           type="button"
           variant="outline"
           size="sm"
-          onClick={handleRefresh}
+          disabled={followUpQuery.isFetching}
+          onClick={() => void followUpQuery.refetch()}
         >
-          <RefreshCw aria-hidden="true" className="size-3.5" />
+          <RefreshCw
+            aria-hidden="true"
+            className={
+              followUpQuery.isFetching ? 'size-3.5 animate-spin' : 'size-3.5'
+            }
+          />
           <span>Refresh</span>
         </Button>
       </div>
@@ -296,22 +314,30 @@ export function FollowUpManagementSection({
         </div>
       ) : null}
 
-      {loadError ? (
+      {followUpQuery.isError ? (
         <div
           role="alert"
           className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
         >
           <div className="flex items-center gap-2">
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            <span>{loadError}</span>
+            <span>
+              {followUpQuery.error instanceof Error
+                ? followUpQuery.error.message
+                : 'Unable to load follow-up schedule.'}
+            </span>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={handleRefresh}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void followUpQuery.refetch()}
+          >
             Retry
           </Button>
         </div>
       ) : null}
 
-      {/* Overdue Follow-ups */}
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-2">
           <div className="space-y-1">
@@ -323,28 +349,33 @@ export function FollowUpManagementSection({
               <span>Overdue Follow-ups</span>
             </CardTitle>
             <CardDescription>
-              Active leads whose scheduled follow-up date is earlier than today
+              Open leads with scheduled follow-ups earlier than today
             </CardDescription>
           </div>
-          <Badge variant={overdueLeads.length > 0 ? 'destructive' : 'muted'}>
-            {overdueLeads.length}
+          <Badge variant={summary.counts.overdue > 0 ? 'destructive' : 'muted'}>
+            {summary.counts.overdue}
           </Badge>
         </CardHeader>
         <CardContent>
-          {overdueLeads.length === 0 ? (
+          {summary.overdue.length === 0 ? (
             <EmptyState
               title="No overdue follow-ups"
-              description="All active leads have today or future follow-up dates."
+              description="All active leads are on schedule."
             />
           ) : (
             <ul className="space-y-2.5">
-              {overdueLeads.map((lead) => (
+              {summary.overdue.map((lead) => (
                 <FollowUpRow
                   key={lead.id}
                   lead={lead}
+                  clientName={
+                    lead.client_id
+                      ? clientNameById.get(lead.client_id)
+                      : undefined
+                  }
                   bucket="overdue"
                   onInspectLead={onInspectLead}
-                  onUpdateDate={handleUpdateDate}
+                  onUpdateFollowUp={handleUpdateFollowUp}
                 />
               ))}
             </ul>
@@ -352,7 +383,6 @@ export function FollowUpManagementSection({
         </CardContent>
       </Card>
 
-      {/* Today's Follow-ups */}
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-2">
           <div className="space-y-1">
@@ -361,28 +391,33 @@ export function FollowUpManagementSection({
               <span>Today&apos;s Follow-ups</span>
             </CardTitle>
             <CardDescription>
-              Active leads scheduled for {formatIsoDateDisplay(todayIso)}
+              Open leads scheduled for {todayDisplay}
             </CardDescription>
           </div>
-          <Badge variant={todayLeads.length > 0 ? 'warning' : 'muted'}>
-            {todayLeads.length}
+          <Badge variant={summary.counts.today > 0 ? 'warning' : 'muted'}>
+            {summary.counts.today}
           </Badge>
         </CardHeader>
         <CardContent>
-          {todayLeads.length === 0 ? (
+          {summary.today.length === 0 ? (
             <EmptyState
               title="Nothing scheduled for today"
-              description="No active leads have a follow-up scheduled for today."
+              description="No open leads have a follow-up scheduled for today."
             />
           ) : (
             <ul className="space-y-2.5">
-              {todayLeads.map((lead) => (
+              {summary.today.map((lead) => (
                 <FollowUpRow
                   key={lead.id}
                   lead={lead}
+                  clientName={
+                    lead.client_id
+                      ? clientNameById.get(lead.client_id)
+                      : undefined
+                  }
                   bucket="today"
                   onInspectLead={onInspectLead}
-                  onUpdateDate={handleUpdateDate}
+                  onUpdateFollowUp={handleUpdateFollowUp}
                 />
               ))}
             </ul>
@@ -390,7 +425,6 @@ export function FollowUpManagementSection({
         </CardContent>
       </Card>
 
-      {/* Upcoming Follow-ups */}
       <Card>
         <CardHeader className="flex-row items-center justify-between gap-2">
           <div className="space-y-1">
@@ -402,34 +436,77 @@ export function FollowUpManagementSection({
               <span>Upcoming Follow-ups</span>
             </CardTitle>
             <CardDescription>
-              Active leads scheduled for upcoming dates
+              Open leads scheduled for future dates
             </CardDescription>
           </div>
-          <Badge variant={upcomingLeads.length > 0 ? 'info' : 'muted'}>
-            {upcomingLeads.length}
+          <Badge variant={summary.counts.upcoming > 0 ? 'info' : 'muted'}>
+            {summary.counts.upcoming}
           </Badge>
         </CardHeader>
         <CardContent>
-          {upcomingLeads.length === 0 ? (
+          {summary.upcoming.length === 0 ? (
             <EmptyState
               title="No upcoming follow-ups"
               description="Schedule a future follow-up date on an active lead to see it here."
             />
           ) : (
             <ul className="space-y-2.5">
-              {upcomingLeads.map((lead) => (
+              {summary.upcoming.map((lead) => (
                 <FollowUpRow
                   key={lead.id}
                   lead={lead}
+                  clientName={
+                    lead.client_id
+                      ? clientNameById.get(lead.client_id)
+                      : undefined
+                  }
                   bucket="upcoming"
                   onInspectLead={onInspectLead}
-                  onUpdateDate={handleUpdateDate}
+                  onUpdateFollowUp={handleUpdateFollowUp}
                 />
               ))}
             </ul>
           )}
         </CardContent>
       </Card>
+
+      {summary.stalled.length > 0 ? (
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2">
+                <PauseCircle
+                  aria-hidden="true"
+                  className="size-4 text-amber-600"
+                />
+                <span>Stalled Leads (No Follow-up Set)</span>
+              </CardTitle>
+              <CardDescription>
+                Open leads with no scheduled follow-up and no updates in 7+ days
+              </CardDescription>
+            </div>
+            <Badge variant="warning">{summary.counts.stalled}</Badge>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-2.5">
+              {summary.stalled.map((lead) => (
+                <FollowUpRow
+                  key={lead.id}
+                  lead={lead}
+                  clientName={
+                    lead.client_id
+                      ? clientNameById.get(lead.client_id)
+                      : undefined
+                  }
+                  bucket="stalled"
+                  onInspectLead={onInspectLead}
+                  onUpdateFollowUp={handleUpdateFollowUp}
+                />
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   )
 }

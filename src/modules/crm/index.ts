@@ -1,7 +1,29 @@
 export { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 export { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 export { CrmProvider } from '@/modules/crm/hooks/CrmProvider'
-export { useCrmStore } from '@/modules/crm/hooks/crm-context'
+export {
+  useArchiveClientMutation,
+  useClients,
+  useCreateClientMutation,
+  useRestoreClientMutation,
+  useUpdateClientMutation,
+} from '@/modules/crm/hooks/useClients'
+export {
+  useArchiveLeadMutation,
+  useCreateLeadMutation,
+  useLead,
+  useLeads,
+  useUpdateLeadFollowUpMutation,
+  useUpdateLeadMutation,
+  useUpdateLeadStageMutation,
+} from '@/modules/crm/hooks/useLeads'
+export {
+  useCreateLeadActivityMutation,
+  useLeadActivities,
+  useLeadActivity,
+} from '@/modules/crm/hooks/useLeadActivities'
+export { useFollowUpSummary } from '@/modules/crm/hooks/useFollowups'
+export { useConvertLeadMutation } from '@/modules/crm/hooks/useConvertLead'
 export { ClientFormDialog } from '@/modules/crm/components/ClientFormDialog'
 export { AddClientDialog } from '@/modules/crm/components/AddClientDialog'
 export { ClientDetailsDrawerContent } from '@/modules/crm/components/ClientDetailsDrawerContent'
@@ -13,19 +35,10 @@ export { ConvertLeadDialog } from '@/modules/crm/components/ConvertLeadDialog'
 export { FollowUpManagementSection } from '@/modules/crm/components/FollowUpManagementSection'
 export { CrmDashboardSection } from '@/modules/crm/components/CrmDashboardSection'
 export type {
-  AddCommunicationInput,
   Client,
   ClientFormInput,
   ClientStatus,
-  CommunicationChannel,
-  CommunicationEntityType,
-  CrmCommunication,
-  CrmDashboardStats,
-  Lead,
-  LeadConversionInput,
-  LeadFormInput,
-  LeadProposal,
-  LeadProposalInput,
+  CreateClientInput,
   LeadStage,
-  LeadStatus,
+  LeadStageKey,
 } from '@/modules/crm/types/crm.types'

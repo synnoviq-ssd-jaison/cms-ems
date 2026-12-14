@@ -67,7 +67,7 @@ export interface AddClientDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onClientCreated: (client: Client) => void
-  onCreateClient: (input: CreateClientInput) => Client
+  onCreateClient: (input: CreateClientInput) => Client | Promise<Client>
 }
 
 export function AddClientDialog({
@@ -77,6 +77,7 @@ export function AddClientDialog({
   onCreateClient,
 }: AddClientDialogProps) {
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const {
     register,
@@ -105,11 +106,17 @@ export function AddClientDialog({
   }
 
   const onSubmit = async (values: CreateClientInput) => {
-    await new Promise((resolve) => setTimeout(resolve, 250))
-    const created = onCreateClient(values)
-    reset(DEFAULT_VALUES)
-    onClientCreated(created)
-    onOpenChange(false)
+    setSubmitError(null)
+    try {
+      const created = await onCreateClient(values)
+      reset(DEFAULT_VALUES)
+      onClientCreated(created)
+      onOpenChange(false)
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Unable to add client. Please try again.',
+      )
+    }
   }
 
   return (
@@ -262,6 +269,12 @@ export function AddClientDialog({
                 {...register('notes')}
               />
             </FormField>
+
+            {submitError ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {submitError}
+              </p>
+            ) : null}
 
             <DialogFooter className="sm:justify-between">
               <Button

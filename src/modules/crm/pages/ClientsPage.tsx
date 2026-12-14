@@ -19,7 +19,10 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
+import {
+  useClients,
+  useCreateClientMutation,
+} from '@/modules/crm/hooks/useClients'
 import { CLIENT_STATUS_OPTIONS } from '@/modules/crm/services/crm.mock'
 import { AddClientDialog } from '@/modules/crm/components/AddClientDialog'
 import type { Client, ClientStatus } from '@/modules/crm/types/crm.types'
@@ -90,7 +93,6 @@ function ClientDrawerDetails({ client }: { client: Client }) {
 }
 
 export function ClientsPage() {
-  const { clients, addClient } = useCrmStore()
   const { openDrawer } = useLayoutContext()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -99,6 +101,17 @@ export function ClientsPage() {
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
+
+  const clientsQuery = useClients({
+    search: searchQuery,
+    status: statusFilter,
+  })
+  const createClientMutation = useCreateClientMutation()
+  const clients = clientsQuery.data ?? []
+  const addClient = async (input: Parameters<typeof createClientMutation.mutateAsync>[0]) => {
+    const created = await createClientMutation.mutateAsync(input)
+    return created
+  }
 
   const handleSearchChange = (value: string) => {
     const next = new URLSearchParams(searchParams)
@@ -131,7 +144,7 @@ export function ClientsPage() {
     setSelectedClientId(client.id)
     openDrawer({
       title: client.companyName,
-      subtitle: `${client.id} · Synthetic Client Profile`,
+      subtitle: `${client.industry || 'Client'} · ${client.status}`,
       content: <ClientDrawerDetails client={client} />,
     })
   }

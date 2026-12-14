@@ -1,16 +1,26 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useAuth } from '@/modules/auth'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
 import type { TaskStatus } from '@/modules/tasks/schemas/tasks.schemas'
+import {
+  ActiveTimerBar,
+  useActiveTimer,
+  useStartTimerMutation,
+} from '@/modules/time-logs'
 
 export function MyTasksPage() {
   const { user } = useAuth()
   const myTasksQuery = useMyTasks(user?.id)
+  const activeTimerQuery = useActiveTimer(user?.id)
+  const startTimerMutation = useStartTimerMutation(user?.id)
   const updateMyTaskMutation = useUpdateMyTaskMutation()
   const [actionError, setActionError] = useState<string | null>(null)
 
   const tasks = myTasksQuery.data ?? []
+  const hasActiveTimer = Boolean(activeTimerQuery.data)
 
   const handleStatusChange = async (taskId: string, nextStatus: TaskStatus) => {
     setActionError(null)
@@ -34,6 +44,8 @@ export function MyTasksPage() {
           Tasks assigned to your account.
         </p>
       </div>
+
+      <ActiveTimerBar />
 
       {actionError ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -72,18 +84,38 @@ export function MyTasksPage() {
                 <p className="text-xs text-muted-foreground">DoD: {task.dod_criteria}</p>
               </div>
 
-              <select
-                value={task.status}
-                disabled={updateMyTaskMutation.isPending}
-                onChange={(e) => void handleStatusChange(task.id, e.target.value as TaskStatus)}
-                className="h-9 rounded-md border border-input bg-background px-3 text-sm capitalize"
-              >
-                <option value="todo">To Do</option>
-                <option value="in_progress">In Progress</option>
-                <option value="blocked">Blocked</option>
-                <option value="review">Review</option>
-                <option value="done">Done</option>
-              </select>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={hasActiveTimer || startTimerMutation.isPending}
+                  onClick={() =>
+                    void startTimerMutation
+                      .mutateAsync({ task_id: task.id })
+                      .catch((err) =>
+                        setActionError(
+                          err instanceof Error ? err.message : 'Unable to start timer.',
+                        ),
+                      )
+                  }
+                >
+                  <Play className="mr-1.5 h-3.5 w-3.5" />
+                  Start Timer
+                </Button>
+                <select
+                  value={task.status}
+                  disabled={updateMyTaskMutation.isPending}
+                  onChange={(e) => void handleStatusChange(task.id, e.target.value as TaskStatus)}
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm capitalize"
+                >
+                  <option value="todo">To Do</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="blocked">Blocked</option>
+                  <option value="review">Review</option>
+                  <option value="done">Done</option>
+                </select>
+              </div>
             </div>
           ))}
         </div>

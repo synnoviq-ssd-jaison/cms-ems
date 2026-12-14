@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useTask } from '@/modules/tasks/hooks/useTasks'
+import { ActiveTimerBar } from '@/modules/time-logs'
 
 export function TaskDetailsPage() {
   const { id } = useParams<{ id: string }>()
@@ -42,6 +43,8 @@ export function TaskDetailsPage() {
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">{task.title}</h1>
       </div>
+
+      <ActiveTimerBar />
 
       <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2">
         <div>

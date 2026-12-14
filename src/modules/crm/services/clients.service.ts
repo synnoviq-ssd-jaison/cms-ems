@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { getCurrentAuthenticatedUser } from '@/modules/auth/services/auth.service'
 import type { Client, ClientStatus, CreateClientInput } from '@/modules/crm/types/crm.types'
 
 export interface ClientFilters {
@@ -72,8 +73,8 @@ export async function listClients(filters: ClientFilters = {}): Promise<Client[]
 export async function createClient(input: CreateClientInput): Promise<Client> {
   const companyName = input.companyName.trim()
 
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError || !userData.user) {
+  const authResult = await getCurrentAuthenticatedUser()
+  if (!authResult?.user) {
     throw new ClientsModuleError('UNAUTHORIZED', 'You must be signed in to create a client.')
   }
 
@@ -102,7 +103,7 @@ export async function createClient(input: CreateClientInput): Promise<Client> {
       primary_contact: input.contactName.trim() || null,
       email: input.contactEmail.trim() || null,
       country: input.city.trim() || null,
-      owner_id: userData.user.id,
+      owner_id: authResult.user.id,
     })
     .select('id, company_name, country, primary_contact, email, owner_id, deleted_at, created_at, updated_at')
     .single()

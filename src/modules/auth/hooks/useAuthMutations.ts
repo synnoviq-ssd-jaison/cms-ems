@@ -45,12 +45,7 @@ export function useResetPasswordMutation() {
 }
 
 export function useAcceptInviteMutation() {
-  const { setAuthenticatedUser } = useAuth()
-
   return useMutation({
     mutationFn: (payload: AcceptInvitePayload) => acceptInvite(payload),
-    onSuccess: (result) => {
-      setAuthenticatedUser(result.user, result.session)
-    },
   })
 }

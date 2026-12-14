@@ -5,7 +5,7 @@ import {
   parseSessionCookie,
 } from '../_shared/cookies'
 import { validateOrigin } from '../_shared/csrf'
-import { isAllowedSupabasePath } from '../api/supabase/[...path]'
+import { isAllowedSupabasePath } from '../api/supabase/[[path]]'
 
 describe('Cloudflare BFF auth security', () => {
   it('builds, parses, and clears HttpOnly SameSite=Lax session cookies', () => {

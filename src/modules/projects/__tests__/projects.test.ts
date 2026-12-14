@@ -20,13 +20,14 @@ const mockOrder = vi.fn()
 const mockSingle = vi.fn()
 const mockEq = vi.fn()
 const mockUpdate = vi.fn()
-const mockGetUser = vi.fn()
+const mockGetCurrentAuthenticatedUser = vi.fn()
+
+vi.mock('@/modules/auth/services/auth.service', () => ({
+  getCurrentAuthenticatedUser: () => mockGetCurrentAuthenticatedUser(),
+}))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    auth: {
-      getUser: (...args: unknown[]) => mockGetUser(...args),
-    },
     from: () => ({
       select: () => ({
         is: () => ({
@@ -101,7 +102,7 @@ const syntheticMilestone = {
 describe('projects & milestones module', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'director-1' } }, error: null })
+    mockGetCurrentAuthenticatedUser.mockResolvedValue({ user: { id: 'director-1' } })
     mockOrder.mockResolvedValue({ data: [syntheticProject], error: null })
     mockSingle.mockResolvedValue({ data: syntheticProject, error: null })
     mockEq.mockResolvedValue({ error: null })

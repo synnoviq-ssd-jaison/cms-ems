@@ -8,6 +8,9 @@ import { ResetPasswordPage } from '@/modules/auth/pages/ResetPasswordPage'
 import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
+import { ProjectDetailsPage, ProjectsPage } from '@/modules/projects'
+import { MyTasksPage, TaskDetailsPage, TasksPage } from '@/modules/tasks'
+import { MyTimeLogsPage, TimeLogsManagementPage } from '@/modules/time-logs'
 import { UsersPage } from '@/modules/users'
 
 export const router = createBrowserRouter([
@@ -53,6 +56,39 @@ export const router = createBrowserRouter([
             element: <LeadsPage />,
           },
           {
+            path: 'projects',
+            element: <ProjectsPage />,
+          },
+          {
+            path: 'projects/:id',
+            element: <ProjectDetailsPage />,
+          },
+          {
+            path: 'my-tasks',
+            element: <MyTasksPage />,
+          },
+          {
+            path: 'my-time-logs',
+            element: <MyTimeLogsPage />,
+          },
+          {
+            path: 'tasks/:id',
+            element: <TaskDetailsPage />,
+          },
+          {
+            element: <RoleGuard allowedRoles={['director', 'system_manager', 'dept_lead']} />,
+            children: [
+              {
+                path: 'tasks',
+                element: <TasksPage />,
+              },
+              {
+                path: 'time-logs',
+                element: <TimeLogsManagementPage />,
+              },
+            ],
+          },
+          {
             path: 'employees',
             element: <UsersPage />,
           },
@@ -66,6 +102,15 @@ export const router = createBrowserRouter([
               {
                 path: 'director/users',
                 element: <UsersPage />,
+              },
+              {
+                path: 'director/finance',
+                element: (
+                  <EmptyState
+                    title="Finance"
+                    description="The Finance module is not implemented yet."
+                  />
+                ),
               },
             ],
           },

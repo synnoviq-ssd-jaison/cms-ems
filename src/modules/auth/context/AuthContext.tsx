@@ -1,5 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { supabase } from '@/lib/supabase'
+import { queryClient } from '@/lib/query-client'
 import {
   getCurrentAuthenticatedUser,
   logout as logoutService,
@@ -42,17 +42,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshAuth()
-
-    const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
-        setUser(null)
-        setSession(null)
-      }
-    })
-
-    return () => {
-      subscription.subscription.unsubscribe()
-    }
   }, [refreshAuth])
 
   const setAuthenticatedUser = useCallback((nextUser: UserProfile, nextSession: AuthSession) => {
@@ -62,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await logoutService()
+    queryClient.clear()
     setUser(null)
     setSession(null)
   }, [])

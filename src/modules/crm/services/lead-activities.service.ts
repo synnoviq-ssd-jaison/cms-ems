@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { getCurrentAuthenticatedUser } from '@/modules/auth/services/auth.service'
 import type {
   ActivityChannel,
   CreateLeadActivityPayload,
@@ -58,8 +59,8 @@ export async function getLeadActivityById(id: string): Promise<LeadActivityRecor
 export async function createLeadActivity(
   input: CreateLeadActivityPayload,
 ): Promise<LeadActivityRecord> {
-  const { data: userData, error: userError } = await supabase.auth.getUser()
-  if (userError || !userData.user) {
+  const authResult = await getCurrentAuthenticatedUser()
+  if (!authResult?.user) {
     throw new LeadActivitiesModuleError(
       'UNAUTHORIZED',
       'You must be signed in to log an activity.',
@@ -70,7 +71,7 @@ export async function createLeadActivity(
     .from('lead_activities')
     .insert({
       lead_id: input.lead_id,
-      actor_id: userData.user.id,
+      actor_id: authResult.user.id,
       channel: input.channel,
       summary: input.summary.trim(),
     })

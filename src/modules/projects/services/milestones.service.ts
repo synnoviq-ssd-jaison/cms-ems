@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { getCurrentAuthenticatedUser } from '@/modules/auth/services/auth.service'
 import type {
   CreateMilestonePayload,
   DefectSeverity,
@@ -112,7 +113,7 @@ export async function updateMilestoneQa(
   id: string,
   input: QaSignoffPayload,
 ): Promise<MilestoneRecord> {
-  const { data: userData } = await supabase.auth.getUser()
+  const authResult = await getCurrentAuthenticatedUser()
 
   const { data, error } = await supabase
     .from('milestones_qa')
@@ -122,7 +123,7 @@ export async function updateMilestoneQa(
       completed_deliverables: input.completed_deliverables?.trim() || null,
       handover_url: input.handover_url?.trim() || null,
       client_accepted: input.client_accepted,
-      signoff_by: input.client_accepted ? userData.user?.id ?? null : null,
+      signoff_by: input.client_accepted ? authResult?.user?.id ?? null : null,
     })
     .eq('id', id)
     .select(MILESTONE_COLUMNS)

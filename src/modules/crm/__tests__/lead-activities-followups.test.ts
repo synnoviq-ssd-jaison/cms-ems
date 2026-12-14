@@ -12,15 +12,17 @@ import {
 } from '@/modules/crm/services/followups.service'
 import type { LeadRecord } from '@/modules/crm/services/leads.service'
 
-const mockGetUser = vi.fn()
 const mockOrder = vi.fn()
 const mockSingle = vi.fn()
 
+const mockGetCurrentAuthenticatedUser = vi.fn()
+
+vi.mock('@/modules/auth/services/auth.service', () => ({
+  getCurrentAuthenticatedUser: () => mockGetCurrentAuthenticatedUser(),
+}))
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    auth: {
-      getUser: (...args: unknown[]) => mockGetUser(...args),
-    },
     from: () => ({
       select: () => ({
         eq: () => ({
@@ -71,7 +73,7 @@ function makeLead(overrides: Partial<LeadRecord>): LeadRecord {
 describe('lead activities & follow-up management', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'actor-1' } }, error: null })
+    mockGetCurrentAuthenticatedUser.mockResolvedValue({ user: { id: 'actor-1' } })
     mockOrder.mockResolvedValue({ data: [syntheticActivity], error: null })
     mockSingle.mockResolvedValue({ data: syntheticActivity, error: null })
   })

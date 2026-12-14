@@ -1,24 +1,46 @@
-import { supabase } from '@/lib/supabase'
+import { clearLegacyBrowserTokens, supabase } from '@/lib/supabase'
 import {
   AuthModuleError,
   type AcceptInvitePayload,
+  type AuthErrorCode,
   type AuthSession,
   type ForgotPasswordPayload,
   type LoginCredentials,
   type ResetPasswordPayload,
   type UserProfile,
 } from '@/modules/auth/types/auth.types'
-import { loginRateLimiter } from '@/modules/auth/utils/rate-limiter'
-import {
-  clearSessionStart,
-  getSessionExpiresAt,
-  isSessionExpired,
-  recordSessionStart,
-} from '@/modules/auth/utils/session-expiry'
 
 export interface AuthResult {
   user: UserProfile
   session: AuthSession
+}
+
+interface BffErrorBody {
+  error?: {
+    code?: string
+    message?: string
+  }
+}
+
+async function parseBffError(response: Response, fallbackMessage: string): Promise<AuthModuleError> {
+  let code: AuthErrorCode = 'UNKNOWN_ERROR'
+  let message = fallbackMessage
+
+  try {
+    const body = (await response.json()) as BffErrorBody
+    if (body.error?.message) {
+      message = body.error.message
+    }
+    if (body.error?.code) {
+      code = body.error.code as AuthErrorCode
+    }
+  } catch {
+  }
+
+  const retryAfterHeader = response.headers.get('Retry-After')
+  const retryAfterMs = retryAfterHeader ? Number(retryAfterHeader) * 1000 : undefined
+
+  return new AuthModuleError(code, message, retryAfterMs)
 }
 
 export async function fetchUserProfile(userId: string): Promise<UserProfile> {
@@ -44,56 +66,34 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile> {
 }
 
 export async function loginWithEmailPassword(credentials: LoginCredentials): Promise<AuthResult> {
-  const rateCheck = loginRateLimiter.check(credentials.email)
-  if (!rateCheck.allowed) {
-    throw new AuthModuleError(
-      'RATE_LIMITED',
-      'Too many login attempts. Please try again later.',
-      rateCheck.retryAfterMs,
-    )
-  }
+  clearLegacyBrowserTokens()
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: credentials.email.trim(),
-    password: credentials.password,
+  const response = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({
+      email: credentials.email.trim(),
+      password: credentials.password,
+    }),
   })
 
-  if (error || !data.user) {
-    const failure = loginRateLimiter.recordFailure(credentials.email)
-    if (failure.locked) {
-      throw new AuthModuleError(
-        'RATE_LIMITED',
-        'Too many login attempts. Please try again later.',
-        failure.retryAfterMs,
-      )
-    }
-    throw new AuthModuleError('INVALID_CREDENTIALS', error?.message ?? 'Invalid email or password.')
+  if (!response.ok) {
+    throw await parseBffError(response, 'Invalid email or password.')
   }
 
-  try {
-    const profile = await fetchUserProfile(data.user.id)
-    loginRateLimiter.reset(credentials.email)
-    const expiresAt = recordSessionStart()
-    return {
-      user: profile,
-      session: {
-        userId: profile.id,
-        email: profile.email,
-        expiresAt,
-      },
-    }
-  } catch (err) {
-    await supabase.auth.signOut()
-    clearSessionStart()
-    throw err
-  }
+  return (await response.json()) as AuthResult
 }
 
 export async function logout(): Promise<void> {
-  clearSessionStart()
-  const { error } = await supabase.auth.signOut()
-  if (error) {
-    throw new AuthModuleError('UNKNOWN_ERROR', error.message)
+  clearLegacyBrowserTokens()
+  const response = await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+  })
+
+  if (!response.ok) {
+    throw await parseBffError(response, 'Unable to sign out.')
   }
 }
 
@@ -102,44 +102,49 @@ export async function requestPasswordReset(payload: ForgotPasswordPayload): Prom
     payload.redirectTo ??
     (typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined)
 
-  const { error } = await supabase.auth.resetPasswordForEmail(payload.email.trim(), {
-    redirectTo,
+  const response = await fetch('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({
+      email: payload.email.trim(),
+      redirectTo,
+    }),
   })
 
-  if (error) {
-    throw new AuthModuleError('UNKNOWN_ERROR', error.message)
+  if (!response.ok) {
+    throw await parseBffError(response, 'Unable to send password reset email.')
   }
 }
 
 export async function resetPassword(payload: ResetPasswordPayload): Promise<void> {
-  const { error } = await supabase.auth.updateUser({
-    password: payload.password,
+  const response = await fetch('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ password: payload.password }),
   })
 
-  if (error) {
-    throw new AuthModuleError('UNKNOWN_ERROR', error.message)
+  if (!response.ok) {
+    throw await parseBffError(response, 'Unable to reset password.')
   }
 }
 
-export async function acceptInvite(payload: AcceptInvitePayload): Promise<AuthResult> {
-  const { data, error } = await supabase.auth.updateUser({
-    password: payload.password,
+export async function acceptInvite(
+  payload: AcceptInvitePayload & { access_token?: string },
+): Promise<void> {
+  const response = await fetch('/api/auth/accept-invite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({
+      password: payload.password,
+      access_token: payload.access_token,
+    }),
   })
 
-  if (error || !data.user) {
-    throw new AuthModuleError('UNKNOWN_ERROR', error?.message ?? 'Unable to accept invitation.')
-  }
-
-  const profile = await fetchUserProfile(data.user.id)
-  const expiresAt = recordSessionStart()
-
-  return {
-    user: profile,
-    session: {
-      userId: profile.id,
-      email: profile.email,
-      expiresAt,
-    },
+  if (!response.ok) {
+    throw await parseBffError(response, 'Unable to accept invitation.')
   }
 }
 
@@ -148,39 +153,20 @@ export async function registerPublicUser(): Promise<never> {
 }
 
 export async function getCurrentAuthenticatedUser(): Promise<AuthResult | null> {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-  if (sessionError) {
-    throw new AuthModuleError('UNKNOWN_ERROR', sessionError.message)
-  }
+  clearLegacyBrowserTokens()
 
-  const activeSession = sessionData.session
-  if (!activeSession?.user) {
-    clearSessionStart()
+  const response = await fetch('/api/auth/session', {
+    method: 'GET',
+    credentials: 'include',
+  })
+
+  if (response.status === 401) {
     return null
   }
 
-  let expiresAt = getSessionExpiresAt()
-  if (expiresAt === null) {
-    expiresAt = recordSessionStart()
-  } else if (isSessionExpired(expiresAt)) {
-    await supabase.auth.signOut()
-    clearSessionStart()
-    throw new AuthModuleError('SESSION_EXPIRED', 'Session expired after 8 hours.')
+  if (!response.ok) {
+    throw await parseBffError(response, 'Unable to verify session.')
   }
 
-  try {
-    const profile = await fetchUserProfile(activeSession.user.id)
-    return {
-      user: profile,
-      session: {
-        userId: profile.id,
-        email: profile.email,
-        expiresAt: expiresAt as number,
-      },
-    }
-  } catch (err) {
-    await supabase.auth.signOut()
-    clearSessionStart()
-    throw err
-  }
+  return (await response.json()) as AuthResult
 }

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { getCurrentAuthenticatedUser } from '@/modules/auth/services/auth.service'
 import type {
   CreateLeadPayload,
   DbLeadStage,
@@ -91,11 +92,11 @@ export async function getLeadById(id: string): Promise<LeadRecord> {
 export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> {
   let ownerId = input.owner_id
   if (!ownerId) {
-    const { data: userData, error: userError } = await supabase.auth.getUser()
-    if (userError || !userData.user) {
+    const authResult = await getCurrentAuthenticatedUser()
+    if (!authResult?.user) {
       throw new LeadsModuleError('UNAUTHORIZED', 'You must be signed in to create a lead.')
     }
-    ownerId = userData.user.id
+    ownerId = authResult.user.id
   }
 
   const { data, error } = await supabase

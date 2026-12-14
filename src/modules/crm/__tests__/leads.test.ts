@@ -9,17 +9,19 @@ import {
   updateLeadStage,
 } from '@/modules/crm/services/leads.service'
 
-const mockGetUser = vi.fn()
 const mockOrder = vi.fn()
 const mockSingle = vi.fn()
 const mockEq = vi.fn()
 const mockUpdate = vi.fn()
 
+const mockGetCurrentAuthenticatedUser = vi.fn()
+
+vi.mock('@/modules/auth/services/auth.service', () => ({
+  getCurrentAuthenticatedUser: () => mockGetCurrentAuthenticatedUser(),
+}))
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    auth: {
-      getUser: (...args: unknown[]) => mockGetUser(...args),
-    },
     from: () => ({
       select: () => ({
         is: () => ({
@@ -70,7 +72,7 @@ const syntheticLead = {
 describe('leads module', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'owner-1' } }, error: null })
+    mockGetCurrentAuthenticatedUser.mockResolvedValue({ user: { id: 'owner-1' } })
     mockOrder.mockResolvedValue({ data: [syntheticLead], error: null })
     mockSingle.mockResolvedValue({ data: syntheticLead, error: null })
     mockEq.mockResolvedValue({ error: null })

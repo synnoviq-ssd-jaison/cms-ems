@@ -11,6 +11,8 @@ describe('role-based sidebar navigation', () => {
       'Projects',
       'Tasks',
       'My Tasks',
+      'My Time Logs',
+      'Time Logs',
       'User Management',
       'Finance',
     ])
@@ -20,15 +22,33 @@ describe('role-based sidebar navigation', () => {
     const managerLabels = getNavItemsForRole('system_manager', true).map((i) => i.label)
     const leadLabels = getNavItemsForRole('dept_lead', true).map((i) => i.label)
 
-    expect(managerLabels).toEqual(['Dashboard', 'Clients', 'Leads', 'Projects', 'Tasks', 'My Tasks'])
-    expect(leadLabels).toEqual(['Dashboard', 'Clients', 'Leads', 'Projects', 'Tasks', 'My Tasks'])
+    expect(managerLabels).toEqual([
+      'Dashboard',
+      'Clients',
+      'Leads',
+      'Projects',
+      'Tasks',
+      'My Tasks',
+      'My Time Logs',
+      'Time Logs',
+    ])
+    expect(leadLabels).toEqual([
+      'Dashboard',
+      'Clients',
+      'Leads',
+      'Projects',
+      'Tasks',
+      'My Tasks',
+      'My Time Logs',
+      'Time Logs',
+    ])
     expect(managerLabels).not.toContain('Finance')
     expect(managerLabels).not.toContain('User Management')
   })
 
   it('restricts employee to Dashboard only', () => {
     const labels = getNavItemsForRole('employee', true).map((i) => i.label)
-    expect(labels).toEqual(['Dashboard', 'Projects', 'My Tasks'])
+    expect(labels).toEqual(['Dashboard', 'Projects', 'My Tasks', 'My Time Logs'])
   })
 
   it('returns empty navigation for inactive, missing, or invalid roles', () => {

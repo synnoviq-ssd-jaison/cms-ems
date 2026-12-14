@@ -1,10 +1,12 @@
 import {
   CheckSquare,
+  Clock,
   DollarSign,
   FolderKanban,
   LayoutDashboard,
   ListTodo,
   Target,
+  Timer,
   UserCheck,
   Users,
 } from 'lucide-react'
@@ -62,6 +64,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/my-tasks',
     icon: CheckSquare,
     roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
+    label: 'My Time Logs',
+    to: '/my-time-logs',
+    icon: Timer,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
+    label: 'Time Logs',
+    to: '/time-logs',
+    icon: Clock,
+    roles: ['director', 'system_manager', 'dept_lead'],
   },
   {
     label: 'User Management',

@@ -1,7 +1,9 @@
 import {
+  BarChart3,
   CheckSquare,
   Clock,
   DollarSign,
+  FileSpreadsheet,
   FolderKanban,
   LayoutDashboard,
   ListTodo,
@@ -72,6 +74,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     roles: ['director', 'system_manager', 'dept_lead', 'employee'],
   },
   {
+    label: 'My Submissions',
+    to: '/my-commercial-submissions',
+    icon: FileSpreadsheet,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
+    label: 'Reports',
+    to: '/reports',
+    icon: BarChart3,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
     label: 'Time Logs',
     to: '/time-logs',
     icon: Clock,
@@ -87,6 +101,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Finance',
     to: '/director/finance',
     icon: DollarSign,
+    roles: ['director'],
+  },
+  {
+    label: 'Commercial Review',
+    to: '/director/commercial-submissions',
+    icon: FileSpreadsheet,
     roles: ['director'],
   },
 ]

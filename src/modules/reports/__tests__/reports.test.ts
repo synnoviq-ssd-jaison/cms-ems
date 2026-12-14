@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { reportFiltersSchema } from '@/modules/reports/schemas/reports.schemas';
+import {
+  computeCapacityLeaveReport,
+  computeCommercialReport,
+  computeCrmReport,
+  computeProjectReport,
+  computeTaskReport,
+  computeTimeLogReport,
+  getAuthorizedReportCategories,
+} from '@/modules/reports/services/reports.service';
+import {
+  buildCsvContent,
+  safePercentage,
+  sanitizeCsvCell,
+} from '@/modules/reports/utils/reports.utils';
+
+describe('reports schemas, utils, and calculations', () => {
+  it('validates custom date range ordering', () => {
+    const valid = reportFiltersSchema.safeParse({
+      preset: 'custom',
+      startDate: '2026-12-01',
+      endDate: '2026-12-14',
+    });
+    expect(valid.success).toBe(true);
+
+    const invalid = reportFiltersSchema.safeParse({
+      preset: 'custom',
+      startDate: '2026-12-14',
+      endDate: '2026-12-01',
+    });
+    expect(invalid.success).toBe(false);
+  });
+
+  it('handles zero denominators safely', () => {
+    expect(safePercentage(5, 0)).toBe(0);
+    expect(safePercentage(0, 0)).toBe(0);
+    expect(safePercentage(1, 4)).toBe(25);
+  });
+
+  it('prevents CSV formula injection', () => {
+    expect(sanitizeCsvCell('=CMD()')).toBe("'=CMD()");
+    expect(sanitizeCsvCell('+1+1')).toBe("'+1+1");
+    expect(sanitizeCsvCell('-10')).toBe("'-10");
+    expect(sanitizeCsvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    const csv = buildCsvContent(['Name', 'Formula'], [['Alice', '=1+1']]);
+    expect(csv).toBe("Name,Formula\r\nAlice,'=1+1");
+  });
+
+  it('enforces role-based report category visibility', () => {
+    expect(getAuthorizedReportCategories('director')).toContain('finance');
+    expect(getAuthorizedReportCategories('system_manager')).not.toContain('finance');
+    expect(getAuthorizedReportCategories('dept_lead')).not.toContain('finance');
+    expect(getAuthorizedReportCategories('employee')).not.toContain('finance');
+    expect(getAuthorizedReportCategories('employee')).not.toContain('crm');
+  });
+
+  it('computes CRM conversion rate and follow-up counts', () => {
+    const report = computeCrmReport(
+      [{ id: 'c1' } as never],
+      [
+        {
+          id: 'l1',
+          stage: 'won',
+          source: 'referral',
+          follow_up_date: null,
+          created_at: '2026-12-10T00:00:00Z',
+        } as never,
+        {
+          id: 'l2',
+          stage: 'lost',
+          source: 'website',
+          next_followup_at: null,
+          created_at: '2026-12-10T00:00:00Z',
+        } as never,
+        {
+          id: 'l3',
+          stage: 'contacted',
+          source: 'website',
+          next_followup_at: '2026-12-05',
+          created_at: '2026-12-10T00:00:00Z',
+        } as never,
+      ],
+      { preset: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' },
+      '2026-12-14',
+    );
+
+    expect(report.totalActiveClients).toBe(1);
+    expect(report.totalLeads).toBe(3);
+    expect(report.wonLeads).toBe(1);
+    expect(report.lostLeads).toBe(1);
+    expect(report.conversionRate).toBe(33.3);
+    expect(report.overdueFollowUps).toBe(1);
+  });
+
+  it('computes project, task, time log, leave, and commercial summaries', () => {
+    const projectReport = computeProjectReport(
+      [
+        { id: 'p1', status: 'active', target_end: '2026-12-01' } as never,
+        { id: 'p2', status: 'completed', target_end: '2026-12-01' } as never,
+      ],
+      { preset: 'month' },
+      '2026-12-14',
+    );
+    expect(projectReport.totalProjects).toBe(2);
+    expect(projectReport.overdueProjects).toBe(1);
+
+    const taskReport = computeTaskReport(
+      [
+        { id: 't1', status: 'done', due_date: '2026-12-01', assignee_id: 'u1' } as never,
+        { id: 't2', status: 'todo', due_date: '2026-12-01', assignee_id: 'u1' } as never,
+      ],
+      { preset: 'month' },
+      '2026-12-14',
+    );
+    expect(taskReport.completionRate).toBe(50);
+    expect(taskReport.overdueTasks).toBe(1);
+
+    const timeReport = computeTimeLogReport(
+      [
+        {
+          id: 'tl1',
+          user_id: 'u1',
+          started_at: '2026-12-10T09:00:00Z',
+          ended_at: '2026-12-10T11:00:00Z',
+          verified_at: '2026-12-10T12:00:00Z',
+        } as never,
+        {
+          id: 'tl2',
+          user_id: 'u1',
+          started_at: '2026-12-10T12:00:00Z',
+          ended_at: null,
+          verified_at: null,
+        } as never,
+      ],
+      { preset: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' },
+    );
+    expect(timeReport.totalRecordedHours).toBe(2);
+    expect(timeReport.verifiedHours).toBe(2);
+    expect(timeReport.activeTimersExcluded).toBe(1);
+
+    const leaveReport = computeCapacityLeaveReport(
+      [{ id: 'u1', department: 'Engineering', is_active: true, daily_capacity_hrs: 8 } as never],
+      [
+        {
+          id: 'lv1',
+          user_id: 'u1',
+          status: 'pending',
+          start_date: '2026-12-10',
+          end_date: '2026-12-11',
+        } as never,
+      ],
+      { preset: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' },
+    );
+    expect(leaveReport.activeEmployees).toBe(1);
+    expect(leaveReport.pendingLeaves).toBe(1);
+
+    const commercialReport = computeCommercialReport(
+      [{ id: 'c1', status: 'approved', saved_at: '2026-12-10T00:00:00Z', project_id: null } as never],
+      { preset: 'custom', startDate: '2026-12-01', endDate: '2026-12-31' },
+    );
+    expect(commercialReport.approvedCount).toBe(1);
+  });
+});

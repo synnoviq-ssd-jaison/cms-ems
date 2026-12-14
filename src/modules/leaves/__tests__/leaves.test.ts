@@ -1,308 +1,272 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import routerSource from '@/app/router.tsx?raw'
-import sidebarSource from '@/components/layout/Sidebar.tsx?raw'
+import navigationSource from '@/components/layout/navigation.ts?raw'
 import topNavbarSource from '@/components/layout/TopNavbar.tsx?raw'
 import statusBadgeSource from '@/components/shared/StatusBadge.tsx?raw'
+import applyLeaveDialogSource from '@/modules/leaves/components/ApplyLeaveDialog.tsx?raw'
 import leavesPageSource from '@/modules/leaves/pages/LeavesPage.tsx?raw'
 import {
-  LeaveModuleError,
-  MOCK_LEAVE_REQUESTS,
-  approveLeaveRequest,
+  createLeaveSchema,
+  reviewLeaveSchema,
+} from '@/modules/leaves/schemas/leaves.schemas'
+import {
+  LeavesModuleError,
+  archiveLeaveRequest,
+  createLeaveRequest,
+  listLeaves,
+  reviewLeaveRequest,
+  type LeaveRecord,
+} from '@/modules/leaves/services/leaves.service'
+import {
+  buildLeaveTypeOptions,
   calculateLeaveDays,
   canApproveOrRejectLeave,
-  canCancelLeaveRequest,
-  canSubmitLeaveForEmployee,
-  cancelLeaveRequest,
+  canArchiveLeaveRequest,
   computeLeaveSummary,
-  createLeaveRequest,
-  createLeaveRequestSchema,
-  filterLeaveRequests,
+  filterLeaveRecords,
+  formatKolkataBusinessDate,
   getLeaveStatusBadgeVariant,
-  rejectLeaveRequest,
-  rejectLeaveDecisionSchema,
-  resetLeavesDemoStore,
-} from '@/modules/leaves'
-import { MOCK_EMPLOYEES } from '@/modules/users/services/employees.mock'
-import type { Employee } from '@/modules/users/types/employee.types'
+} from '@/modules/leaves/utils/leave-helpers'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
-function buildEmployeesMap(): Map<string, Employee> {
-  return new Map(MOCK_EMPLOYEES.map((employee) => [employee.id, employee]))
+const mockOrder = vi.fn()
+const mockLimit = vi.fn()
+const mockSingle = vi.fn()
+const mockEq = vi.fn()
+const mockUpdate = vi.fn()
+const mockRpc = vi.fn()
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    rpc: (...args: unknown[]) => mockRpc(...args),
+    from: () => ({
+      select: () => ({
+        is: () => ({
+          order: (...args: unknown[]) => mockOrder(...args),
+        }),
+        eq: () => ({
+          in: () => ({
+            is: () => ({
+              lte: () => ({
+                gte: () => ({
+                  limit: (...args: unknown[]) => mockLimit(...args),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      insert: () => ({
+        select: () => ({
+          single: (...args: unknown[]) => mockSingle(...args),
+        }),
+      }),
+      update: (...args: unknown[]) => {
+        mockUpdate(...args)
+        return {
+          eq: (...eqArgs: unknown[]) => mockEq(...eqArgs),
+        }
+      },
+    }),
+  },
+}))
+
+const syntheticLeave: LeaveRecord = {
+  id: '550e8400-e29b-41d4-a716-446655440010',
+  user_id: 'user-1',
+  start_date: '2026-12-20',
+  end_date: '2026-12-22',
+  leave_type: 'annual',
+  status: 'pending',
+  approved_by: null,
+  deleted_at: null,
+  created_at: '2026-12-14T00:00:00Z',
+  updated_at: '2026-12-14T00:00:00Z',
 }
 
-const directorUser = {
-  role: 'director' as const,
-  email: 'director@example.test',
-  full_name: 'Director User',
-}
+const sampleEmployees: EmployeeRecord[] = [
+  {
+    id: 'user-1',
+    email: 'maya.lin@example.test',
+    full_name: 'Maya Lin',
+    role: 'employee',
+    department: 'Client Operations',
+    daily_capacity_hrs: 8,
+    is_active: true,
+  },
+  {
+    id: 'user-2',
+    email: 'elena.rossi@example.test',
+    full_name: 'Elena Rossi',
+    role: 'employee',
+    department: 'Engineering',
+    daily_capacity_hrs: 8,
+    is_active: true,
+  },
+]
 
-const deptLeadUser = {
-  role: 'dept_lead' as const,
-  email: 'lead@example.test',
-  full_name: 'Dept Lead User',
-}
-
-const mayaEmployeeUser = {
-  role: 'employee' as const,
-  email: 'maya.lin@cms-ems-example.test',
-  full_name: 'Maya Lin',
-}
-
-const externalEmployeeUser = {
-  role: 'employee' as const,
-  email: 'staff@example.test',
-  full_name: 'Staff User',
-}
+const sampleLeaves: LeaveRecord[] = [
+  syntheticLeave,
+  {
+    id: '550e8400-e29b-41d4-a716-446655440011',
+    user_id: 'user-2',
+    start_date: '2026-12-24',
+    end_date: '2026-12-25',
+    leave_type: 'sick',
+    status: 'approved',
+    approved_by: 'dir-1',
+    deleted_at: null,
+    created_at: '2026-12-10T00:00:00Z',
+    updated_at: '2026-12-11T00:00:00Z',
+  },
+  {
+    id: '550e8400-e29b-41d4-a716-446655440012',
+    user_id: 'user-1',
+    start_date: '2026-11-10',
+    end_date: '2026-11-10',
+    leave_type: 'casual',
+    status: 'rejected',
+    approved_by: 'dir-1',
+    deleted_at: null,
+    created_at: '2026-11-08T00:00:00Z',
+    updated_at: '2026-11-09T00:00:00Z',
+  },
+  {
+    id: '550e8400-e29b-41d4-a716-446655440013',
+    user_id: 'user-1',
+    start_date: '2026-10-01',
+    end_date: '2026-10-01',
+    leave_type: 'annual',
+    status: 'pending',
+    approved_by: null,
+    deleted_at: '2026-10-01T10:00:00Z',
+    created_at: '2026-09-29T00:00:00Z',
+    updated_at: '2026-10-01T10:00:00Z',
+  },
+]
 
 describe('leaves module', () => {
   beforeEach(() => {
-    resetLeavesDemoStore()
+    vi.clearAllMocks()
+    mockOrder.mockResolvedValue({ data: [syntheticLeave], error: null })
+    mockLimit.mockResolvedValue({ data: [], error: null })
+    mockSingle.mockResolvedValue({ data: syntheticLeave, error: null })
+    mockEq.mockResolvedValue({ error: null })
+    mockRpc.mockResolvedValue({ error: null })
   })
 
-  it('calculates inclusive leave duration across valid and invalid date ranges', () => {
-    expect(calculateLeaveDays('2026-12-18', '2026-12-18')).toBe(1)
-    expect(calculateLeaveDays('2026-12-29', '2026-12-30')).toBe(2)
+  it('validates leave request and review schemas', () => {
+    expect(
+      createLeaveSchema.safeParse({
+        start_date: '2026-12-20',
+        end_date: '2026-12-22',
+        leave_type: 'annual',
+      }).success,
+    ).toBe(true)
+
+    expect(
+      createLeaveSchema.safeParse({
+        start_date: '2026-12-25',
+        end_date: '2026-12-20',
+        leave_type: 'annual',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      reviewLeaveSchema.safeParse({
+        leave_id: syntheticLeave.id,
+        decision: 'approved',
+      }).success,
+    ).toBe(true)
+  })
+
+  it('lists, creates, prevents overlap, and archives leave without select()', async () => {
+    const leaves = await listLeaves()
+    expect(leaves).toHaveLength(1)
+
+    const created = await createLeaveRequest('user-1', {
+      start_date: '2026-12-20',
+      end_date: '2026-12-22',
+      leave_type: 'annual',
+    })
+    expect(created.id).toBe(syntheticLeave.id)
+
+    mockLimit.mockResolvedValueOnce({ data: [{ id: 'existing' }], error: null })
+    await expect(
+      createLeaveRequest('user-1', {
+        start_date: '2026-12-21',
+        end_date: '2026-12-23',
+        leave_type: 'annual',
+      }),
+    ).rejects.toMatchObject({ code: 'OVERLAPPING_LEAVE' })
+
+    await archiveLeaveRequest(syntheticLeave.id)
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ deleted_at: expect.any(String) }),
+    )
+  })
+
+  it('calls review_leave RPC with exact parameters and handles unauthorized errors', async () => {
+    await reviewLeaveRequest({
+      leave_id: syntheticLeave.id,
+      decision: 'approved',
+    })
+    expect(mockRpc).toHaveBeenCalledWith('review_leave', {
+      leave_id: syntheticLeave.id,
+      decision: 'approved',
+    })
+
+    mockRpc.mockResolvedValueOnce({ error: { message: 'permission denied' } })
+    await expect(
+      reviewLeaveRequest({
+        leave_id: syntheticLeave.id,
+        decision: 'rejected',
+      }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+  })
+
+  it('throws LeavesModuleError on database errors', async () => {
+    mockOrder.mockResolvedValueOnce({ data: null, error: { message: 'DB error' } })
+    await expect(listLeaves()).rejects.toBeInstanceOf(LeavesModuleError)
+  })
+
+  it('calculates inclusive leave durations and Kolkata business dates', () => {
+    expect(calculateLeaveDays('2026-12-20', '2026-12-22')).toBe(3)
+    expect(calculateLeaveDays('2026-12-20', '2026-12-20')).toBe(1)
     expect(calculateLeaveDays('2026-12-30', '2027-01-02')).toBe(4)
-    expect(calculateLeaveDays('2026-12-20', '2026-12-18')).toBe(0)
+    expect(calculateLeaveDays('2026-12-22', '2026-12-20')).toBe(0)
     expect(calculateLeaveDays('2026-02-30', '2026-03-01')).toBe(0)
-    expect(calculateLeaveDays('', '2026-12-18')).toBe(0)
+    expect(formatKolkataBusinessDate('2026-12-14T20:30:00Z')).toBe('2026-12-15')
   })
 
-  it('validates create and reject schemas', () => {
-    expect(
-      createLeaveRequestSchema.safeParse({
-        employeeId: 'EMP-101',
-        leaveType: 'Annual',
-        startDate: '2026-12-20',
-        endDate: '2026-12-22',
-        reason: 'Scheduled holiday break',
-      }).success,
-    ).toBe(true)
+  it('filters leave records, excludes deleted rows, and computes summaries', () => {
+    const employeesMap = new Map(sampleEmployees.map((e) => [e.id, e]))
 
-    expect(
-      createLeaveRequestSchema.safeParse({
-        employeeId: 'EMP-101',
-        leaveType: 'Annual',
-        startDate: '2026-12-22',
-        endDate: '2026-12-20',
-        reason: 'Invalid range',
-      }).success,
-    ).toBe(false)
-
-    expect(
-      rejectLeaveDecisionSchema.safeParse({ decisionNote: '' }).success,
-    ).toBe(false)
-    expect(
-      rejectLeaveDecisionSchema.safeParse({
-        decisionNote: 'Release freeze window',
-      }).success,
-    ).toBe(true)
-  })
-
-  it('creates a new pending leave request and computes duration', () => {
-    const created = createLeaveRequest(
-      {
-        employeeId: 'EMP-101',
-        leaveType: 'Annual',
-        startDate: '2027-01-05',
-        endDate: '2027-01-07',
-        reason: 'Family winter trip',
-      },
-      mayaEmployeeUser,
-      MOCK_EMPLOYEES,
-    )
-
-    expect(created.id).toMatch(/^LR-/)
-    expect(created.status).toBe('Pending')
-    expect(created.days).toBe(3)
-    expect(created.employeeId).toBe('EMP-101')
-    expect(created.submittedByEmail).toBe(mayaEmployeeUser.email)
-
-    expect(() =>
-      createLeaveRequest(
-        {
-          employeeId: 'EMP-106', // Inactive employee
-          leaveType: 'Sick',
-          startDate: '2027-01-05',
-          endDate: '2027-01-05',
-          reason: 'Medical checkup',
-        },
-        directorUser,
-        MOCK_EMPLOYEES,
-      ),
-    ).toThrow(LeaveModuleError)
-  })
-
-  it('enforces valid leave status transitions', () => {
-    // LR-1001 is Pending
-    const approved = approveLeaveRequest(
-      'LR-1001',
-      directorUser,
-      'Coverage confirmed',
-    )
-    expect(approved.status).toBe('Approved')
-    expect(approved.reviewedBy).toBe('Director User')
-    expect(approved.decisionNote).toBe('Coverage confirmed')
-
-    // Re-approving or rejecting an Approved request must fail
-    expect(() => approveLeaveRequest('LR-1001', directorUser)).toThrow(
-      LeaveModuleError,
-    )
-    expect(() =>
-      rejectLeaveRequest('LR-1001', directorUser, 'Too late'),
-    ).toThrow(LeaveModuleError)
-
-    // LR-1003 is Pending -> Reject
-    const rejected = rejectLeaveRequest(
-      'LR-1003',
-      deptLeadUser,
-      'High workload',
-    )
-    expect(rejected.status).toBe('Rejected')
-    expect(rejected.reviewedBy).toBe('Dept Lead User')
-
-    // Rejecting or cancelling already Rejected request must fail
-    expect(() => cancelLeaveRequest('LR-1003', directorUser)).toThrow(
-      LeaveModuleError,
-    )
-  })
-
-  it('enforces role-based authorization for approvals, submissions, and cancellations', () => {
-    expect(canApproveOrRejectLeave('director')).toBe(true)
-    expect(canApproveOrRejectLeave('system_manager')).toBe(true)
-    expect(canApproveOrRejectLeave('dept_lead')).toBe(true)
-    expect(canApproveOrRejectLeave('employee')).toBe(false)
-    expect(canApproveOrRejectLeave(null)).toBe(false)
-
-    // Employee cannot approve or reject
-    expect(() => approveLeaveRequest('LR-1001', mayaEmployeeUser)).toThrow(
-      /Only directors, system managers, or department leads/,
-    )
-    expect(() =>
-      rejectLeaveRequest('LR-1001', mayaEmployeeUser, 'Not allowed'),
-    ).toThrow(/Only directors, system managers, or department leads/)
-
-    // Matched employee can submit for self, not for another employee
-    expect(
-      canSubmitLeaveForEmployee(mayaEmployeeUser, MOCK_EMPLOYEES[0], MOCK_EMPLOYEES),
-    ).toBe(true)
-    expect(
-      canSubmitLeaveForEmployee(mayaEmployeeUser, MOCK_EMPLOYEES[1], MOCK_EMPLOYEES),
-    ).toBe(false)
-  })
-
-  it('enforces cancellation rules for pending vs non-pending and ownership', () => {
-    const employeesMap = buildEmployeesMap()
-    const mayaRequest = MOCK_LEAVE_REQUESTS.find((r) => r.id === 'LR-1001')!
-    const liamRequest = MOCK_LEAVE_REQUESTS.find((r) => r.id === 'LR-1003')!
-    const approvedRequest = MOCK_LEAVE_REQUESTS.find((r) => r.id === 'LR-1002')!
-
-    // Owner can cancel own pending request
-    expect(
-      canCancelLeaveRequest(
-        mayaEmployeeUser,
-        mayaRequest,
-        employeesMap.get(mayaRequest.employeeId),
-      ),
-    ).toBe(true)
-
-    // Maya cannot cancel Liam's pending request
-    expect(
-      canCancelLeaveRequest(
-        mayaEmployeeUser,
-        liamRequest,
-        employeesMap.get(liamRequest.employeeId),
-      ),
-    ).toBe(false)
-
-    // Approver can cancel pending request, but nobody can cancel Approved request
-    expect(
-      canCancelLeaveRequest(
-        directorUser,
-        liamRequest,
-        employeesMap.get(liamRequest.employeeId),
-      ),
-    ).toBe(true)
-    expect(
-      canCancelLeaveRequest(
-        directorUser,
-        approvedRequest,
-        employeesMap.get(approvedRequest.employeeId),
-      ),
-    ).toBe(false)
-
-    // Self-submitted request by external demo employee can be cancelled by that submitter
-    const createdByExternal = createLeaveRequest(
-      {
-        employeeId: 'EMP-102',
-        leaveType: 'Casual',
-        startDate: '2027-02-01',
-        endDate: '2027-02-01',
-        reason: 'Personal errand',
-      },
-      externalEmployeeUser,
-      MOCK_EMPLOYEES,
-    )
-    const cancelled = cancelLeaveRequest(
-      createdByExternal.id,
-      externalEmployeeUser,
-      employeesMap.get('EMP-102'),
-    )
-    expect(cancelled.status).toBe('Cancelled')
-  })
-
-  it('filters leave requests by search, department, leave type, status, and date range', () => {
-    const employeesMap = buildEmployeesMap()
-
-    const byName = filterLeaveRequests(MOCK_LEAVE_REQUESTS, employeesMap, {
+    const byName = filterLeaveRecords(sampleLeaves, employeesMap, {
       searchQuery: 'maya',
-      department: 'All',
-      leaveType: 'All',
-      status: 'All',
+      department: 'all',
+      leaveType: 'all',
+      status: 'all',
       dateFrom: '',
       dateTo: '',
     })
-    expect(byName.map((r) => r.id)).toEqual(['LR-1001', 'LR-1006'])
+    expect(byName).toHaveLength(2)
 
-    const byId = filterLeaveRequests(MOCK_LEAVE_REQUESTS, employeesMap, {
-      searchQuery: 'EMP-104',
-      department: 'All',
-      leaveType: 'All',
-      status: 'All',
-      dateFrom: '',
-      dateTo: '',
-    })
-    expect(byId.map((r) => r.id)).toEqual(['LR-1002'])
-
-    const byDepartmentAndStatus = filterLeaveRequests(
-      MOCK_LEAVE_REQUESTS,
-      employeesMap,
-      {
-        searchQuery: '',
-        department: 'Client Operations',
-        leaveType: 'All',
-        status: 'Pending',
-        dateFrom: '',
-        dateTo: '',
-      },
-    )
-    expect(byDepartmentAndStatus.map((r) => r.id)).toEqual(['LR-1001', 'LR-1003'])
-
-    const byDateRange = filterLeaveRequests(MOCK_LEAVE_REQUESTS, employeesMap, {
+    const byDepartment = filterLeaveRecords(sampleLeaves, employeesMap, {
       searchQuery: '',
-      department: 'All',
-      leaveType: 'Annual',
-      status: 'All',
-      dateFrom: '2026-12-15',
-      dateTo: '2026-12-25',
+      department: 'Engineering',
+      leaveType: 'all',
+      status: 'approved',
+      dateFrom: '2026-12-20',
+      dateTo: '2026-12-31',
     })
-    expect(byDateRange.map((r) => r.id)).toEqual(['LR-1002', 'LR-1005'])
-  })
+    expect(byDepartment).toHaveLength(1)
+    expect(byDepartment[0]?.user_id).toBe('user-2')
 
-  it('computes summary metrics and handles empty states accurately', () => {
-    expect(computeLeaveSummary(MOCK_LEAVE_REQUESTS)).toEqual({
-      total: 7,
-      pending: 3,
-      approved: 2,
+    expect(computeLeaveSummary(sampleLeaves)).toEqual({
+      total: 3,
+      pending: 1,
+      approved: 1,
       rejected: 1,
     })
 
@@ -313,38 +277,59 @@ describe('leaves module', () => {
       rejected: 0,
     })
 
-    const noMatches = filterLeaveRequests(
-      MOCK_LEAVE_REQUESTS,
-      buildEmployeesMap(),
-      {
-        searchQuery: 'non-existent-employee',
-        department: 'All',
-        leaveType: 'All',
-        status: 'All',
-        dateFrom: '',
-        dateTo: '',
-      },
-    )
-    expect(noMatches).toHaveLength(0)
-    expect(leavesPageSource).toContain('No leave requests submitted')
-    expect(leavesPageSource).toContain('No matching leave requests')
+    expect(buildLeaveTypeOptions(sampleLeaves).map((o) => o.value)).toEqual([
+      'all',
+      'annual',
+      'sick',
+      'casual',
+      'unpaid',
+    ])
   })
 
-  it('uses module-specific badge variants and integrates /leaves without altering StatusBadge or exposing financial data', () => {
-    expect(getLeaveStatusBadgeVariant('Pending')).toBe('warning')
-    expect(getLeaveStatusBadgeVariant('Approved')).toBe('success')
-    expect(getLeaveStatusBadgeVariant('Rejected')).toBe('destructive')
-    expect(getLeaveStatusBadgeVariant('Cancelled')).toBe('muted')
+  it('enforces archive and role authorization rules cleanly', () => {
+    expect(canApproveOrRejectLeave('director')).toBe(true)
+    expect(canApproveOrRejectLeave('system_manager')).toBe(true)
+    expect(canApproveOrRejectLeave('dept_lead')).toBe(true)
+    expect(canApproveOrRejectLeave('employee')).toBe(false)
 
+    expect(
+      canArchiveLeaveRequest({ id: 'user-1', role: 'employee' }, syntheticLeave),
+    ).toBe(true)
+    expect(
+      canArchiveLeaveRequest({ id: 'user-2', role: 'employee' }, syntheticLeave),
+    ).toBe(false)
+    expect(
+      canArchiveLeaveRequest({ id: 'dir-1', role: 'director' }, syntheticLeave),
+    ).toBe(true)
+    expect(
+      canArchiveLeaveRequest({ id: 'dir-1', role: 'director' }, sampleLeaves[1]),
+    ).toBe(false)
+
+    expect(getLeaveStatusBadgeVariant('pending')).toBe('warning')
+    expect(getLeaveStatusBadgeVariant('approved')).toBe('success')
+    expect(getLeaveStatusBadgeVariant('rejected')).toBe('destructive')
+  })
+
+  it('integrates real leave hooks, BFF compatibility, and /leaves routing without mock stores', () => {
     expect(routerSource).toContain("path: 'leaves'")
     expect(routerSource).toContain('element: <LeavesPage />')
-    expect(sidebarSource).toContain("to: '/leaves'")
+    expect(navigationSource).toContain("to: '/leaves'")
     expect(topNavbarSource).toContain("'/leaves': 'Leave Management'")
-    expect(statusBadgeSource).not.toContain('Approved')
+    expect(statusBadgeSource).not.toContain('approved')
 
-    const serialized = JSON.stringify(MOCK_LEAVE_REQUESTS).toLowerCase()
-    for (const forbiddenTerm of ['salary', 'payroll', 'compensation', 'wage', 'bank']) {
-      expect(serialized).not.toContain(forbiddenTerm)
+    expect(leavesPageSource).toContain('useMyLeaves')
+    expect(leavesPageSource).toContain('useLeaves')
+    expect(leavesPageSource).toContain('useCreateLeaveMutation')
+    expect(leavesPageSource).toContain('useReviewLeaveMutation')
+    expect(leavesPageSource).toContain('useArchiveLeaveMutation')
+    expect(applyLeaveDialogSource).toContain('getKolkataTodayString')
+
+    for (const source of [leavesPageSource, applyLeaveDialogSource]) {
+      expect(source).not.toContain('supabase.auth.getUser')
+      expect(source).not.toContain('supabase.auth.getSession')
+      expect(source).not.toContain('signInWithPassword')
+      expect(source).not.toContain('leaves.mock')
+      expect(source).not.toContain('leaves.store')
     }
   })
 })

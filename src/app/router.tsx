@@ -9,10 +9,19 @@ import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
 import {
+  DirectorCommercialSubmissionsPage,
+  FinancePage,
+  MyCommercialSubmissionsPage,
+} from '@/modules/finance'
+import {
   EmployeeLeaveHistoryPage,
   LeaveApprovalsPage,
   LeavesPage,
 } from '@/modules/leaves'
+import { ProjectDetailsPage, ProjectsPage } from '@/modules/projects'
+import { ReportsPage } from '@/modules/reports'
+import { MyTasksPage, TaskDetailsPage, TasksPage } from '@/modules/tasks'
+import { MyTimeLogsPage, TimeLogsManagementPage } from '@/modules/time-logs'
 import {
   EmployeeDirectoryPage,
   EmployeeProfilePage,
@@ -62,6 +71,47 @@ export const router = createBrowserRouter([
             element: <LeadsPage />,
           },
           {
+            path: 'projects',
+            element: <ProjectsPage />,
+          },
+          {
+            path: 'projects/:id',
+            element: <ProjectDetailsPage />,
+          },
+          {
+            path: 'my-tasks',
+            element: <MyTasksPage />,
+          },
+          {
+            path: 'my-time-logs',
+            element: <MyTimeLogsPage />,
+          },
+          {
+            path: 'my-commercial-submissions',
+            element: <MyCommercialSubmissionsPage />,
+          },
+          {
+            path: 'reports',
+            element: <ReportsPage />,
+          },
+          {
+            path: 'tasks/:id',
+            element: <TaskDetailsPage />,
+          },
+          {
+            element: <RoleGuard allowedRoles={['director', 'system_manager', 'dept_lead']} />,
+            children: [
+              {
+                path: 'tasks',
+                element: <TasksPage />,
+              },
+              {
+                path: 'time-logs',
+                element: <TimeLogsManagementPage />,
+              },
+            ],
+          },
+          {
             path: 'employees',
             element: <EmployeeDirectoryPage />,
           },
@@ -100,6 +150,14 @@ export const router = createBrowserRouter([
               {
                 path: 'director/users',
                 element: <UsersPage />,
+              },
+              {
+                path: 'director/finance',
+                element: <FinancePage />,
+              },
+              {
+                path: 'director/commercial-submissions',
+                element: <DirectorCommercialSubmissionsPage />,
               },
             ],
           },

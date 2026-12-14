@@ -5,46 +5,57 @@ export { ApplyLeaveDialog } from '@/modules/leaves/components/ApplyLeaveDialog'
 export { LeaveDecisionDialog } from '@/modules/leaves/components/LeaveDecisionDialog'
 export { LeaveDetailsDrawerContent } from '@/modules/leaves/components/LeaveDetailsDrawerContent'
 export {
-  approveLeaveRequest,
-  cancelLeaveRequest,
+  useArchiveLeaveMutation,
+  useCreateLeaveMutation,
+  useLeave,
+  useLeaves,
+  useMyLeaves,
+  usePendingLeaves,
+  useReviewLeaveMutation,
+} from '@/modules/leaves/hooks/useLeaves'
+export {
+  LeavesModuleError,
+  archiveLeaveRequest,
   createLeaveRequest,
-  getLeaveRequestById,
-  rejectLeaveRequest,
-  resetLeavesDemoStore,
-  useLeaveStore,
-} from '@/modules/leaves/services/leaves.store'
+  getLeaveById,
+  listLeaves,
+  listMyLeaves,
+  reviewLeaveRequest,
+} from '@/modules/leaves/services/leaves.service'
+export type {
+  LeaveFilters,
+  LeaveRecord,
+} from '@/modules/leaves/services/leaves.service'
 export {
-  LEAVE_STATUS_OPTIONS,
-  LEAVE_TYPE_OPTIONS,
-  MOCK_LEAVE_REQUESTS,
-} from '@/modules/leaves/services/leaves.mock'
-export {
-  createLeaveRequestSchema,
+  createLeaveSchema,
   leaveDecisionSchema,
-  leaveTypeSchema,
-  rejectLeaveDecisionSchema,
-} from '@/modules/leaves/schemas/leave.schemas'
+  reviewLeaveSchema,
+  reviewStatusSchema,
+} from '@/modules/leaves/schemas/leaves.schemas'
+export type {
+  CreateLeavePayload,
+  LeaveDecision,
+  ReviewLeavePayload,
+  ReviewStatus,
+} from '@/modules/leaves/schemas/leaves.schemas'
 export {
+  LEAVE_TYPE_SUGGESTIONS,
+  buildLeaveTypeOptions,
   calculateLeaveDays,
   canApproveOrRejectLeave,
-  canCancelLeaveRequest,
+  canArchiveLeaveRequest,
   canReviewLeaveRequest,
-  canSubmitLeaveForEmployee,
   computeLeaveSummary,
   filterApprovalsQueue,
   filterEmployeeLeaveHistory,
-  filterLeaveRequests,
+  filterLeaveRecords,
+  formatKolkataBusinessDate,
+  formatLeaveStatusLabel,
+  formatLeaveTypeLabel,
   getLeaveStatusBadgeVariant,
-  isOwnLeaveRequest,
 } from '@/modules/leaves/utils/leave-helpers'
-export type { EmployeeLeaveHistoryFilters } from '@/modules/leaves/utils/leave-helpers'
-export { LeaveModuleError } from '@/modules/leaves/types/leave.types'
 export type {
-  CreateLeaveRequestInput,
-  LeaveErrorCode,
-  LeaveRequest,
+  EmployeeLeaveHistoryFilters,
   LeaveRequestFilters,
-  LeaveStatus,
   LeaveSummaryMetrics,
-  LeaveType,
 } from '@/modules/leaves/types/leave.types'

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Lock,
-  RotateCcw,
+  RefreshCw,
   XCircle,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -21,94 +21,82 @@ import { SearchInput } from '@/components/shared/SearchInput'
 import { StatusFilter, type FilterOption } from '@/components/shared/StatusFilter'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { useAuth } from '@/modules/auth'
-import { LEAVE_TYPE_OPTIONS } from '@/modules/leaves/services/leaves.mock'
 import {
-  approveLeaveRequest,
-  rejectLeaveRequest,
-  resetLeavesDemoStore,
-  useLeaveStore,
-} from '@/modules/leaves/services/leaves.store'
+  useLeaves,
+  usePendingLeaves,
+  useReviewLeaveMutation,
+} from '@/modules/leaves/hooks/useLeaves'
+import type {
+  LeaveDecision,
+  ReviewStatus,
+} from '@/modules/leaves/schemas/leaves.schemas'
+import type { LeaveRecord } from '@/modules/leaves/services/leaves.service'
 import {
+  buildLeaveTypeOptions,
+  calculateLeaveDays,
   canApproveOrRejectLeave,
   canReviewLeaveRequest,
   computeLeaveSummary,
   filterApprovalsQueue,
+  formatKolkataBusinessDate,
+  formatLeaveStatusLabel,
+  formatLeaveTypeLabel,
   getLeaveStatusBadgeVariant,
 } from '@/modules/leaves/utils/leave-helpers'
-import {
-  LeaveDecisionDialog,
-  type LeaveDecisionMode,
-} from '@/modules/leaves/components/LeaveDecisionDialog'
+import { LeaveDecisionDialog } from '@/modules/leaves/components/LeaveDecisionDialog'
 import { LeaveDetailsDrawerContent } from '@/modules/leaves/components/LeaveDetailsDrawerContent'
-import type {
-  LeaveRequest,
-  LeaveStatus,
-  LeaveType,
-} from '@/modules/leaves/types/leave.types'
-import { EMPLOYEE_DEPARTMENTS } from '@/modules/users/services/employees.mock'
-import { buildDepartmentOptions } from '@/modules/users/utils/employee-directory'
-import type { Employee } from '@/modules/users/types/employee.types'
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import { buildDirectoryDepartmentOptions } from '@/modules/users/utils/employee-directory'
 
-type LeaveTypeFilter = 'All' | LeaveType
-type ApprovalStatusFilter = 'All' | Exclude<LeaveStatus, 'Cancelled'>
-
-const LEAVE_TYPE_FILTER_OPTIONS: readonly FilterOption<LeaveTypeFilter>[] = [
-  { label: 'All types', value: 'All' },
-  ...LEAVE_TYPE_OPTIONS.map((type) => ({ label: type, value: type })),
-]
+type ApprovalStatusFilter = 'all' | ReviewStatus
 
 const APPROVAL_STATUS_FILTER_OPTIONS: readonly FilterOption<ApprovalStatusFilter>[] =
   [
-    { label: 'Pending Review', value: 'Pending' },
-    { label: 'Approved', value: 'Approved' },
-    { label: 'Rejected', value: 'Rejected' },
-    { label: 'All Decisions', value: 'All' },
+    { label: 'Pending Review', value: 'pending' },
+    { label: 'Approved', value: 'approved' },
+    { label: 'Rejected', value: 'rejected' },
+    { label: 'All Decisions', value: 'all' },
   ]
 
-export function LeaveApprovalsPage() {
+function AuthorizedLeaveApprovalsWorkspace() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { openDrawer, closeDrawer } = useLayoutContext()
-  const { requests, hasDemoChanges, employees } = useLeaveStore()
 
-  const [isLoading, setIsLoading] = useState(true)
+  const allLeavesQuery = useLeaves({})
+  const pendingLeavesQuery = usePendingLeaves()
+  const directoryQuery = useDirectoryEmployees({})
+  const reviewLeaveMutation = useReviewLeaveMutation()
+
   const [searchQuery, setSearchQuery] = useState('')
-  const [departmentFilter, setDepartmentFilter] = useState<string>('All')
-  const [leaveTypeFilter, setLeaveTypeFilter] = useState<LeaveTypeFilter>('All')
+  const [departmentFilter, setDepartmentFilter] = useState<string>('all')
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] =
-    useState<ApprovalStatusFilter>('Pending')
+    useState<ApprovalStatusFilter>('pending')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
-    null,
-  )
+  const [selectedLeaveId, setSelectedLeaveId] = useState<string | null>(null)
 
   const [decisionDialogState, setDecisionDialogState] = useState<{
     open: boolean
-    mode: LeaveDecisionMode
-    request: LeaveRequest | null
-  }>({ open: false, mode: 'approve', request: null })
-
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+    decision: LeaveDecision
+    leave: LeaveRecord | null
+  }>({ open: false, decision: 'approved', leave: null })
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setIsLoading(false)
-    }, 100)
-    return () => window.clearTimeout(timer)
-  }, [])
-
-  const isAuthorizedReviewer = canApproveOrRejectLeave(user?.role)
   const isDepartmentLead = user?.role === 'dept_lead'
+  const employees = useMemo(
+    () => directoryQuery.data ?? [],
+    [directoryQuery.data],
+  )
 
   const employeesById = useMemo(() => {
-    const map = new Map<string, Employee>()
+    const map = new Map<string, EmployeeRecord>()
     for (const employee of employees) {
       map.set(employee.id, employee)
     }
@@ -119,25 +107,37 @@ export function LeaveApprovalsPage() {
     if (isDepartmentLead && user?.department?.trim()) {
       return [{ label: user.department, value: user.department }]
     }
-    return buildDepartmentOptions(EMPLOYEE_DEPARTMENTS, employees)
-  }, [isDepartmentLead, user?.department, employees])
+    return buildDirectoryDepartmentOptions(employees)
+  }, [isDepartmentLead, user, employees])
 
-  const scopedRequests = useMemo(
+  const allLeaves = useMemo(
+    () => allLeavesQuery.data ?? [],
+    [allLeavesQuery.data],
+  )
+  const pendingLeaves = useMemo(
+    () => pendingLeavesQuery.data ?? [],
+    [pendingLeavesQuery.data],
+  )
+
+  const scopedAllLeaves = useMemo(
     () =>
-      filterApprovalsQueue(requests, employeesById, user, {
+      filterApprovalsQueue(allLeaves, employeesById, user, {
         searchQuery: '',
-        department: 'All',
-        leaveType: 'All',
-        status: 'All',
+        department: 'all',
+        leaveType: 'all',
+        status: 'all',
         dateFrom: '',
         dateTo: '',
-      }).filter((request) => request.status !== 'Cancelled'),
-    [requests, employeesById, user],
+      }),
+    [allLeaves, employeesById, user],
   )
+
+  const activeSourceLeaves =
+    statusFilter === 'pending' ? pendingLeaves : allLeaves
 
   const filteredQueue = useMemo(
     () =>
-      filterApprovalsQueue(scopedRequests, employeesById, user, {
+      filterApprovalsQueue(activeSourceLeaves, employeesById, user, {
         searchQuery,
         department:
           isDepartmentLead && user?.department?.trim()
@@ -149,7 +149,7 @@ export function LeaveApprovalsPage() {
         dateTo,
       }),
     [
-      scopedRequests,
+      activeSourceLeaves,
       employeesById,
       user,
       searchQuery,
@@ -163,31 +163,39 @@ export function LeaveApprovalsPage() {
   )
 
   const summary = useMemo(
-    () => computeLeaveSummary(scopedRequests),
-    [scopedRequests],
+    () => computeLeaveSummary(scopedAllLeaves),
+    [scopedAllLeaves],
   )
+
+  const leaveTypeOptions = useMemo(
+    () => buildLeaveTypeOptions(allLeaves),
+    [allLeaves],
+  )
+
+  const activeQuery =
+    statusFilter === 'pending' ? pendingLeavesQuery : allLeavesQuery
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
-    (!isDepartmentLead && departmentFilter !== 'All') ||
-    leaveTypeFilter !== 'All' ||
-    statusFilter !== 'Pending' ||
+    (!isDepartmentLead && departmentFilter !== 'all') ||
+    leaveTypeFilter !== 'all' ||
+    statusFilter !== 'pending' ||
     dateFrom.length > 0 ||
     dateTo.length > 0
 
   const resetFilters = () => {
     setSearchQuery('')
-    setDepartmentFilter('All')
-    setLeaveTypeFilter('All')
-    setStatusFilter('Pending')
+    setDepartmentFilter('all')
+    setLeaveTypeFilter('all')
+    setStatusFilter('pending')
     setDateFrom('')
     setDateTo('')
   }
 
   const openDecisionDialog = useCallback(
-    (request: LeaveRequest, mode: LeaveDecisionMode) => {
+    (leave: LeaveRecord, decision: LeaveDecision) => {
       setErrorMessage(null)
-      setDecisionDialogState({ open: true, mode, request })
+      setDecisionDialogState({ open: true, decision, leave })
     },
     [],
   )
@@ -208,23 +216,27 @@ export function LeaveApprovalsPage() {
     [closeDrawer, navigate],
   )
 
-  const inspectRequest = useCallback(
-    (request: LeaveRequest) => {
-      const employee = employeesById.get(request.employeeId)
-      const canReview = canReviewLeaveRequest(user, request, employee)
-      setSelectedRequestId(request.id)
+  const inspectLeave = useCallback(
+    (leave: LeaveRecord) => {
+      const employee = employeesById.get(leave.user_id)
+      const reviewerName = leave.approved_by
+        ? (employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by)
+        : undefined
+      const canReview = canReviewLeaveRequest(user, leave, employee)
+      setSelectedLeaveId(leave.id)
       openDrawer({
-        title: `${request.leaveType} Leave · ${request.id}`,
-        subtitle: `${employee?.fullName ?? request.employeeId} · ${request.status}`,
+        title: `${formatLeaveTypeLabel(leave.leave_type)} Leave`,
+        subtitle: `${employee?.full_name ?? leave.user_id} · ${formatLeaveStatusLabel(leave.status)}`,
         content: (
           <LeaveDetailsDrawerContent
-            request={request}
+            leave={leave}
             employee={employee}
+            reviewerName={reviewerName}
             canApproveOrReject={canReview}
-            canCancel={false}
-            onApprove={(target) => openDecisionDialog(target, 'approve')}
-            onReject={(target) => openDecisionDialog(target, 'reject')}
-            onCancelRequest={() => {}}
+            canArchive={false}
+            onApprove={(target) => openDecisionDialog(target, 'approved')}
+            onReject={(target) => openDecisionDialog(target, 'rejected')}
+            onArchive={() => {}}
             onViewEmployeeProfile={openEmployeeProfile}
             onViewEmployeeLeaveHistory={openEmployeeLeaveHistory}
           />
@@ -241,71 +253,36 @@ export function LeaveApprovalsPage() {
     ],
   )
 
-  const handleConfirmDecision = (
-    requestId: string,
-    mode: LeaveDecisionMode,
-    decisionNote: string,
+  const handleConfirmDecision = async (
+    leaveId: string,
+    decision: LeaveDecision,
   ) => {
     setErrorMessage(null)
-    const updated =
-      mode === 'approve'
-        ? approveLeaveRequest(requestId, user, decisionNote)
-        : rejectLeaveRequest(requestId, user, decisionNote)
-
-    const employee = employeesById.get(updated.employeeId)
+    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision })
+    const targetLeave = activeSourceLeaves.find((item) => item.id === leaveId)
+    const employeeName = targetLeave
+      ? (employeesById.get(targetLeave.user_id)?.full_name ??
+        targetLeave.user_id)
+      : leaveId
     setFeedbackMessage(
-      `${mode === 'approve' ? 'Approved' : 'Rejected'} ${updated.id} for ${employee?.fullName ?? updated.employeeId} — reviewed by ${updated.reviewedBy ?? 'Reviewer'} on ${updated.reviewedAt ?? 'today'}.`,
+      `${decision === 'approved' ? 'Approved' : 'Rejected'} leave request ${leaveId} for ${employeeName}.`,
     )
-    inspectRequest(updated)
-  }
-
-  const handleResetDemoData = () => {
-    resetLeavesDemoStore()
-    setSelectedRequestId(null)
-    setErrorMessage(null)
     closeDrawer()
-    setFeedbackMessage('Restored initial synthetic leave approval queue.')
   }
 
-  if (!isAuthorizedReviewer) {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Leave Approval Management"
-          description="Reviewer workspace for pending employee leave requests."
-        />
-        <EmptyState
-          icon={<Lock className="size-5" />}
-          title="Reviewer access required"
-          description="Only directors, system managers, and department leads can access Leave Approval Management."
-          action={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/leaves')}
-            >
-              Go to Leave Management
-            </Button>
-          }
-        />
-      </div>
-    )
-  }
-
-  const columns: readonly DataTableColumn<LeaveRequest>[] = [
+  const columns: readonly DataTableColumn<LeaveRecord>[] = [
     {
       key: 'employee',
       header: 'Employee',
-      cell: (request) => {
-        const employee = employeesById.get(request.employeeId)
+      cell: (leave) => {
+        const employee = employeesById.get(leave.user_id)
         return (
           <div className="min-w-40">
             <p className="font-medium text-foreground">
-              {employee?.fullName ?? 'Unknown Employee'}
+              {employee?.full_name ?? leave.user_id}
             </p>
             <p className="font-mono text-xs text-muted-foreground">
-              {request.employeeId}
+              {leave.user_id}
             </p>
           </div>
         )
@@ -314,70 +291,63 @@ export function LeaveApprovalsPage() {
     {
       key: 'department',
       header: 'Department',
-      cell: (request) => (
+      cell: (leave) => (
         <span className="text-foreground">
-          {employeesById.get(request.employeeId)?.department ?? 'Unassigned'}
+          {employeesById.get(leave.user_id)?.department ?? 'Unassigned'}
         </span>
       ),
     },
     {
-      key: 'leaveType',
+      key: 'leave_type',
       header: 'Leave Type',
-      cell: (request) => (
-        <span className="font-medium text-foreground">{request.leaveType}</span>
+      cell: (leave) => (
+        <span className="font-medium text-foreground">
+          {formatLeaveTypeLabel(leave.leave_type)}
+        </span>
       ),
     },
     {
       key: 'dates',
       header: 'Dates',
-      cell: (request) => (
+      cell: (leave) => (
         <div className="min-w-32 text-xs tabular-nums">
-          <p className="text-foreground">{request.startDate}</p>
-          <p className="text-muted-foreground">to {request.endDate}</p>
+          <p className="text-foreground">{leave.start_date}</p>
+          <p className="text-muted-foreground">to {leave.end_date}</p>
         </div>
       ),
     },
     {
       key: 'days',
       header: 'Total Days',
-      cell: (request) => (
-        <span className="text-xs font-medium text-foreground tabular-nums">
-          {request.days} {request.days === 1 ? 'day' : 'days'}
-        </span>
-      ),
+      cell: (leave) => {
+        const days = calculateLeaveDays(leave.start_date, leave.end_date)
+        return (
+          <span className="text-xs font-medium text-foreground tabular-nums">
+            {days} {days === 1 ? 'day' : 'days'}
+          </span>
+        )
+      },
     },
     {
-      key: 'reason',
-      header: 'Reason',
-      cell: (request) => (
-        <p
-          title={request.reason}
-          className="max-w-44 truncate text-xs text-muted-foreground"
-        >
-          {request.reason}
-        </p>
-      ),
-    },
-    {
-      key: 'submittedAt',
+      key: 'submitted',
       header: 'Submitted',
-      cell: (request) => (
+      cell: (leave) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {request.submittedAt}
+          {formatKolkataBusinessDate(leave.created_at)}
         </span>
       ),
     },
     {
       key: 'status',
       header: 'Status',
-      cell: (request) => (
+      cell: (leave) => (
         <div className="space-y-0.5">
-          <Badge variant={getLeaveStatusBadgeVariant(request.status)}>
-            {request.status}
+          <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
+            {formatLeaveStatusLabel(leave.status)}
           </Badge>
-          {request.reviewedBy ? (
+          {leave.approved_by ? (
             <p className="text-[11px] text-muted-foreground">
-              by {request.reviewedBy}
+              by {employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by}
             </p>
           ) : null}
         </div>
@@ -387,9 +357,9 @@ export function LeaveApprovalsPage() {
       key: 'actions',
       header: 'Actions',
       className: 'text-right',
-      cell: (request) => {
-        const employee = employeesById.get(request.employeeId)
-        const canReview = canReviewLeaveRequest(user, request, employee)
+      cell: (leave) => {
+        const employee = employeesById.get(leave.user_id)
+        const canReview = canReviewLeaveRequest(user, leave, employee)
         return (
           <div className="flex items-center justify-end gap-1">
             {canReview ? (
@@ -400,9 +370,9 @@ export function LeaveApprovalsPage() {
                   size="sm"
                   onClick={(event) => {
                     event.stopPropagation()
-                    openDecisionDialog(request, 'approve')
+                    openDecisionDialog(leave, 'approved')
                   }}
-                  aria-label={`Approve ${request.id}`}
+                  aria-label={`Approve ${leave.id}`}
                 >
                   <CheckCircle2
                     aria-hidden="true"
@@ -416,9 +386,9 @@ export function LeaveApprovalsPage() {
                   size="sm"
                   onClick={(event) => {
                     event.stopPropagation()
-                    openDecisionDialog(request, 'reject')
+                    openDecisionDialog(leave, 'rejected')
                   }}
-                  aria-label={`Reject ${request.id}`}
+                  aria-label={`Reject ${leave.id}`}
                 >
                   <XCircle
                     aria-hidden="true"
@@ -434,7 +404,7 @@ export function LeaveApprovalsPage() {
               size="sm"
               onClick={(event) => {
                 event.stopPropagation()
-                inspectRequest(request)
+                inspectLeave(leave)
               }}
             >
               Inspect
@@ -449,30 +419,13 @@ export function LeaveApprovalsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Leave Approval Management"
-        description="Review, approve, or reject employee leave requests with confirmation and audit notes."
+        description="Review, approve, or reject employee leave requests through the authorized review_leave workflow."
         badge={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {isDepartmentLead && user?.department ? (
-              <Badge variant="info">
-                Department Scope: {user.department}
-              </Badge>
-            ) : (
-              <Badge variant="info">All Departments</Badge>
-            )}
-            <Badge variant="warning">Local Demo State</Badge>
-          </div>
-        }
-        actions={
-          hasDemoChanges ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setResetConfirmOpen(true)}
-            >
-              <RotateCcw aria-hidden="true" className="size-4" />
-              <span>Reset Demo Data</span>
-            </Button>
-          ) : undefined
+          isDepartmentLead && user?.department ? (
+            <Badge variant="info">Department Scope: {user.department}</Badge>
+          ) : (
+            <Badge variant="info">All Departments</Badge>
+          )
         }
       />
 
@@ -515,40 +468,38 @@ export function LeaveApprovalsPage() {
         </div>
       ) : null}
 
-      {/* Summary Cards */}
       <section aria-label="Leave approval summary">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <SummaryCard
             title="Pending Approvals"
-            value={summary.pending}
+            value={allLeavesQuery.isLoading ? '...' : summary.pending}
             subtitle="Requests awaiting reviewer decision"
             tone="warning"
             icon={<CalendarClock className="size-5" />}
           />
           <SummaryCard
             title="Approved Requests"
-            value={summary.approved}
+            value={allLeavesQuery.isLoading ? '...' : summary.approved}
             subtitle="Approved within your review scope"
             tone="success"
             icon={<CalendarCheck2 className="size-5" />}
           />
           <SummaryCard
             title="Rejected Requests"
-            value={summary.rejected}
+            value={allLeavesQuery.isLoading ? '...' : summary.rejected}
             subtitle="Declined within your review scope"
             icon={<CalendarX2 className="size-5" />}
           />
         </div>
       </section>
 
-      {/* Search & Filters */}
       <Card>
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SearchInput
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder="Search by employee name, employee ID, or request ID..."
+              placeholder="Search by employee name, ID, or leave ID..."
               ariaLabel="Search leave approval queue"
               className="lg:max-w-sm"
             />
@@ -568,7 +519,7 @@ export function LeaveApprovalsPage() {
                 id="approvals-type-filter"
                 label="Type"
                 value={leaveTypeFilter}
-                options={LEAVE_TYPE_FILTER_OPTIONS}
+                options={leaveTypeOptions}
                 onChange={setLeaveTypeFilter}
               />
               <StatusFilter
@@ -626,32 +577,55 @@ export function LeaveApprovalsPage() {
             </div>
 
             <span className="text-xs text-muted-foreground tabular-nums">
-              {filteredQueue.length} of {scopedRequests.length} shown
+              {filteredQueue.length} shown
             </span>
           </div>
         </CardContent>
       </Card>
 
-      {isLoading ? (
+      {activeQuery.isLoading ? (
         <LoadingState label="Loading approval queue..." rows={5} />
+      ) : activeQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive sm:flex-row sm:items-center"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              {activeQuery.error instanceof Error
+                ? activeQuery.error.message
+                : 'Unable to load approval queue.'}
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void activeQuery.refetch()}
+          >
+            <RefreshCw aria-hidden="true" className="size-3.5" />
+            <span>Retry</span>
+          </Button>
+        </div>
       ) : (
         <DataTable
           data={filteredQueue}
           columns={columns}
-          getRowKey={(request) => request.id}
-          selectedKey={selectedRequestId}
-          onRowClick={inspectRequest}
-          caption="Leave requests awaiting or reviewed for approval"
+          getRowKey={(leave) => leave.id}
+          selectedKey={selectedLeaveId}
+          onRowClick={inspectLeave}
+          caption="Leave requests awaiting review"
           emptyState={
             <EmptyState
               icon={<ClipboardCheck className="size-5" />}
               title={
-                statusFilter === 'Pending'
+                statusFilter === 'pending'
                   ? 'No pending approvals'
                   : 'No matching approval records'
               }
               description={
-                statusFilter === 'Pending'
+                statusFilter === 'pending'
                   ? 'All leave requests within your review scope have been processed.'
                   : 'No leave requests match your current search or filter criteria.'
               }
@@ -670,7 +644,7 @@ export function LeaveApprovalsPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setStatusFilter('All')}
+                    onClick={() => setStatusFilter('all')}
                   >
                     View All Decisions
                   </Button>
@@ -686,27 +660,50 @@ export function LeaveApprovalsPage() {
         onOpenChange={(open) =>
           setDecisionDialogState((prev) => ({ ...prev, open }))
         }
-        mode={decisionDialogState.mode}
-        request={decisionDialogState.request}
+        decision={decisionDialogState.decision}
+        leave={decisionDialogState.leave}
         employeeName={
-          decisionDialogState.request
-            ? (employeesById.get(decisionDialogState.request.employeeId)
-                ?.fullName ?? decisionDialogState.request.employeeId)
+          decisionDialogState.leave
+            ? (employeesById.get(decisionDialogState.leave.user_id)
+                ?.full_name ?? decisionDialogState.leave.user_id)
             : ''
         }
+        isSubmittingExternal={reviewLeaveMutation.isPending}
         onConfirmDecision={handleConfirmDecision}
-      />
-
-      <ConfirmDialog
-        open={resetConfirmOpen}
-        onOpenChange={setResetConfirmOpen}
-        title="Restore initial synthetic approval queue?"
-        description="This discards all local approval and rejection decisions in this view."
-        confirmLabel="Restore demo data"
-        cancelLabel="Cancel"
-        destructive
-        onConfirm={handleResetDemoData}
       />
     </div>
   )
+}
+
+export function LeaveApprovalsPage() {
+  const navigate = useNavigate()
+  const { user } = useAuth()
+
+  if (!canApproveOrRejectLeave(user?.role)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Leave Approval Management"
+          description="Reviewer workspace for pending employee leave requests."
+        />
+        <EmptyState
+          icon={<Lock className="size-5" />}
+          title="Reviewer access required"
+          description="Only directors, system managers, and department leads can access Leave Approval Management."
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/leaves')}
+            >
+              Go to Leave Management
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+
+  return <AuthorizedLeaveApprovalsWorkspace />
 }

@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import {
-  Ban,
+  Archive,
   Building2,
   CalendarDays,
   CheckCircle2,
@@ -14,58 +15,86 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { getLeaveStatusBadgeVariant } from '@/modules/leaves/utils/leave-helpers'
-import type { LeaveRequest } from '@/modules/leaves/types/leave.types'
-import type { Employee } from '@/modules/users/types/employee.types'
+import { useLeave } from '@/modules/leaves/hooks/useLeaves'
+import type { LeaveRecord } from '@/modules/leaves/services/leaves.service'
+import {
+  calculateLeaveDays,
+  formatKolkataBusinessDate,
+  formatLeaveStatusLabel,
+  formatLeaveTypeLabel,
+  getLeaveStatusBadgeVariant,
+} from '@/modules/leaves/utils/leave-helpers'
+import { useEmployeeCapacity } from '@/modules/users/hooks/useEmployeeDirectory'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import { getCapacityWindow } from '@/modules/users/utils/employee-directory'
+import { getAvailabilityBadge } from '@/modules/users/utils/employee-profile'
 
 export interface LeaveDetailsDrawerContentProps {
-  request: LeaveRequest
-  employee: Employee | undefined
+  leave: LeaveRecord
+  employee: EmployeeRecord | undefined
+  reviewerName?: string
   canApproveOrReject: boolean
-  canCancel: boolean
-  onApprove: (request: LeaveRequest) => void
-  onReject: (request: LeaveRequest) => void
-  onCancelRequest: (request: LeaveRequest) => void
+  canArchive: boolean
+  onApprove: (leave: LeaveRecord) => void
+  onReject: (leave: LeaveRecord) => void
+  onArchive: (leave: LeaveRecord) => void
   onViewEmployeeProfile: (employeeId: string) => void
   onViewEmployeeLeaveHistory?: (employeeId: string) => void
 }
 
 export function LeaveDetailsDrawerContent({
-  request,
+  leave: initialLeave,
   employee,
+  reviewerName,
   canApproveOrReject,
-  canCancel,
+  canArchive,
   onApprove,
   onReject,
-  onCancelRequest,
+  onArchive,
   onViewEmployeeProfile,
   onViewEmployeeLeaveHistory,
 }: LeaveDetailsDrawerContentProps) {
-  const isPending = request.status === 'Pending'
+  const detailQuery = useLeave(initialLeave.id)
+  const leave = detailQuery.data ?? initialLeave
+
+  const capacityWindow = useMemo(() => getCapacityWindow('week'), [])
+  const capacityState = useEmployeeCapacity({
+    employeeId: leave.user_id,
+    workingDays: capacityWindow.workingDays,
+    rangeStart: capacityWindow.rangeStart,
+    rangeEnd: capacityWindow.rangeEnd,
+  })
+
+  const days = calculateLeaveDays(leave.start_date, leave.end_date)
+  const isPending = leave.status === 'pending'
+  const availabilityBadge = capacityState.capacity
+    ? getAvailabilityBadge(capacityState.capacity.availabilityStatus)
+    : null
 
   return (
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={getLeaveStatusBadgeVariant(request.status)}>
-            {request.status}
+          <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
+            {formatLeaveStatusLabel(leave.status)}
           </Badge>
-          <Badge variant="outline">{request.leaveType} Leave</Badge>
+          <Badge variant="outline">
+            {formatLeaveTypeLabel(leave.leave_type)} Leave
+          </Badge>
         </div>
-        <span className="font-mono text-xs text-muted-foreground">
-          {request.id}
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {leave.id}
         </span>
       </div>
 
-      {/* Action controls */}
-      {(isPending && canApproveOrReject) || canCancel || employee ? (
+      {(isPending && canApproveOrReject) || canArchive || employee ? (
         <div className="flex flex-wrap gap-2">
           {isPending && canApproveOrReject ? (
             <>
               <Button
                 type="button"
                 size="sm"
-                onClick={() => onApprove(request)}
+                onClick={() => onApprove(leave)}
               >
                 <CheckCircle2 aria-hidden="true" className="size-3.5" />
                 <span>Approve</span>
@@ -74,7 +103,7 @@ export function LeaveDetailsDrawerContent({
                 type="button"
                 variant="destructive"
                 size="sm"
-                onClick={() => onReject(request)}
+                onClick={() => onReject(leave)}
               >
                 <XCircle aria-hidden="true" className="size-3.5" />
                 <span>Reject</span>
@@ -82,15 +111,15 @@ export function LeaveDetailsDrawerContent({
             </>
           ) : null}
 
-          {canCancel ? (
+          {canArchive ? (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onCancelRequest(request)}
+              onClick={() => onArchive(leave)}
             >
-              <Ban aria-hidden="true" className="size-3.5" />
-              <span>Cancel Request</span>
+              <Archive aria-hidden="true" className="size-3.5" />
+              <span>Archive</span>
             </Button>
           ) : null}
 
@@ -121,27 +150,22 @@ export function LeaveDetailsDrawerContent({
         </div>
       ) : null}
 
-      {/* Employee details */}
       <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3.5 text-xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-foreground">
             <User aria-hidden="true" className="size-3.5 text-muted-foreground" />
             <span className="font-medium">
-              {employee?.fullName ?? 'Unknown Employee'}
+              {employee?.full_name ?? leave.user_id}
             </span>
           </div>
-          <span className="font-mono text-muted-foreground">
-            {request.employeeId}
+          <span className="truncate font-mono text-muted-foreground">
+            {leave.user_id}
           </span>
         </div>
 
         <div className="flex items-center gap-2 text-muted-foreground">
           <Building2 aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>
-            {employee
-              ? `${employee.department} · ${employee.jobTitle}`
-              : 'Department unavailable'}
-          </span>
+          <span>{employee?.department || 'Department unavailable'}</span>
         </div>
 
         {employee ? (
@@ -150,42 +174,48 @@ export function LeaveDetailsDrawerContent({
               <Mail aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">{employee.email}</span>
             </div>
-            <StatusBadge label={employee.activeStatus} />
+            <StatusBadge label={employee.is_active ? 'Active' : 'Inactive'} />
           </div>
         ) : null}
       </div>
 
-      {/* Capacity presentation slot (ready for backend useEmployeeCapacity hook) */}
-      {employee ? (
-        <div className="space-y-2 rounded-lg border border-border p-3.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Gauge aria-hidden="true" className="size-3.5 text-muted-foreground" />
-              <span>Employee Capacity</span>
-            </span>
-            <StatusBadge label={employee.availability} />
-          </div>
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span>Current Workload Allocation</span>
-            <span className="font-medium text-foreground tabular-nums">
-              {employee.capacity}%
-            </span>
-          </div>
-          <div
-            aria-hidden="true"
-            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{
-                width: `${Math.min(100, Math.max(0, employee.capacity))}%`,
-              }}
-            />
-          </div>
+      <div className="space-y-2 rounded-lg border border-border p-3.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 font-medium text-foreground">
+            <Gauge aria-hidden="true" className="size-3.5 text-muted-foreground" />
+            <span>Employee Capacity ({capacityWindow.rangeStart} to {capacityWindow.rangeEnd})</span>
+          </span>
+          {availabilityBadge ? (
+            <Badge variant={availabilityBadge.variant}>
+              {availabilityBadge.label}
+            </Badge>
+          ) : null}
         </div>
-      ) : null}
+        {capacityState.isLoading ? (
+          <p className="text-muted-foreground">Loading capacity...</p>
+        ) : capacityState.isError || !capacityState.capacity ? (
+          <p className="text-muted-foreground">
+            Daily capacity:{' '}
+            {employee ? `${employee.daily_capacity_hrs} hrs/day` : 'Unavailable'}
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <p className="text-muted-foreground">Available Capacity</p>
+              <p className="font-semibold text-foreground tabular-nums">
+                {capacityState.capacity.remainingCapacityHours} hrs
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Assigned Workload</p>
+              <p className="font-semibold text-foreground tabular-nums">
+                {capacityState.capacity.assignedWorkloadHours} hrs
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
 
-      {/* Duration & dates */}
       <div className="grid grid-cols-2 gap-3 text-xs">
         <div className="rounded-lg border border-border p-3">
           <p className="flex items-center gap-1.5 text-muted-foreground">
@@ -193,7 +223,7 @@ export function LeaveDetailsDrawerContent({
             <span>Start Date</span>
           </p>
           <p className="mt-1 font-medium text-foreground tabular-nums">
-            {request.startDate}
+            {leave.start_date}
           </p>
         </div>
         <div className="rounded-lg border border-border p-3">
@@ -202,53 +232,52 @@ export function LeaveDetailsDrawerContent({
             <span>End Date</span>
           </p>
           <p className="mt-1 font-medium text-foreground tabular-nums">
-            {request.endDate}
+            {leave.end_date}
           </p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="flex items-center gap-1.5 text-muted-foreground">
             <Clock aria-hidden="true" className="size-3.5" />
-            <span>Number of Days</span>
+            <span>Total Days</span>
           </p>
           <p className="mt-1 font-semibold text-foreground tabular-nums">
-            {request.days} {request.days === 1 ? 'day' : 'days'}
+            {days} {days === 1 ? 'day' : 'days'}
           </p>
         </div>
         <div className="rounded-lg border border-border p-3">
-          <p className="text-muted-foreground">Submitted On</p>
+          <p className="text-muted-foreground">Submitted Date</p>
           <p className="mt-1 font-medium text-foreground tabular-nums">
-            {request.submittedAt}
+            {formatKolkataBusinessDate(leave.created_at)}
           </p>
         </div>
       </div>
 
-      {/* Reason */}
-      <div className="space-y-1.5 rounded-lg border border-border p-3.5 text-xs">
-        <p className="font-medium text-foreground">Reason</p>
-        <p className="leading-relaxed text-muted-foreground">{request.reason}</p>
-      </div>
-
-      {/* Review / decision metadata */}
       <div className="space-y-2 rounded-lg border border-border p-3.5 text-xs">
         <p className="font-medium text-foreground">Review &amp; Status Details</p>
-        {request.reviewedBy || request.decisionNote ? (
+        {leave.status !== 'pending' ? (
           <div className="space-y-1 text-muted-foreground">
-            {request.reviewedBy ? (
-              <p>
-                Reviewed by{' '}
-                <span className="font-medium text-foreground">
-                  {request.reviewedBy}
-                </span>
-                {request.reviewedAt ? ` on ${request.reviewedAt}` : ''}
-              </p>
-            ) : null}
-            {request.decisionNote ? (
-              <p className="leading-relaxed">{request.decisionNote}</p>
-            ) : null}
+            <p>
+              Status:{' '}
+              <span className="font-medium text-foreground">
+                {formatLeaveStatusLabel(leave.status)}
+              </span>
+            </p>
+            <p>
+              Reviewer:{' '}
+              <span className="font-medium text-foreground">
+                {reviewerName ?? leave.approved_by ?? 'Authorized Reviewer'}
+              </span>
+            </p>
+            <p>
+              Updated:{' '}
+              <span className="tabular-nums">
+                {formatKolkataBusinessDate(leave.updated_at)}
+              </span>
+            </p>
           </div>
         ) : (
           <p className="text-muted-foreground">
-            Awaiting review from an authorized lead, system manager, or director.
+            Awaiting review via authorized reviewer.
           </p>
         )}
       </div>

@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { UserRole } from '@/modules/auth'
+import { requestPasswordReset } from '@/modules/auth/services/auth.service'
 import {
   UsersModuleError,
   type EmployeeFilters,
@@ -158,18 +159,16 @@ export async function resendEmployeeInvite(
   const redirectTo =
     typeof window !== 'undefined' ? `${window.location.origin}/accept-invite` : undefined
 
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-    redirectTo,
-  })
-
-  if (error) {
-    const isRateLimited =
-      error.status === 429 || error.message.toLowerCase().includes('rate limit')
+  try {
+    await requestPasswordReset({ email: email.trim(), redirectTo })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to send password setup link.'
+    const isRateLimited = message.toLowerCase().includes('rate limit')
     throw new UsersModuleError(
       'INVITE_ERROR',
       isRateLimited
         ? 'Email rate limit reached. Please wait a few minutes before sending another invitation email.'
-        : error.message,
+        : message,
     )
   }
 }

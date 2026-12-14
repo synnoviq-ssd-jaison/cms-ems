@@ -2,34 +2,13 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   Building2,
-  CalendarDays,
-  ClipboardCheck,
-  LayoutDashboard,
   LogOut,
-  Shield,
-  Target,
-  UserCheck,
-  Users,
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { queryClient } from '@/lib/query-client'
+import { getNavItemsForRole } from '@/components/layout/navigation'
 import { useAuth } from '@/modules/auth'
-
-interface NavItem {
-  label: string
-  to: string
-  icon: typeof LayoutDashboard
-  end?: boolean
-}
-
-const NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Dashboard', to: '/', icon: LayoutDashboard, end: true },
-  { label: 'Clients', to: '/clients', icon: Users },
-  { label: 'Leads', to: '/leads', icon: Target },
-  { label: 'Employee Directory', to: '/employees', icon: UserCheck },
-  { label: 'Leave Management', to: '/leaves', icon: CalendarDays },
-]
 
 export interface SidebarProps {
   mobileOpen: boolean
@@ -39,29 +18,9 @@ export interface SidebarProps {
 function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
+  const navItems = getNavItemsForRole(user?.role, user?.is_active)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
-
-  const canReviewLeaves =
-    user?.role === 'director' ||
-    user?.role === 'system_manager' ||
-    user?.role === 'dept_lead'
-
-  const navItems: readonly NavItem[] = [
-    ...NAV_ITEMS,
-    ...(canReviewLeaves
-      ? [
-          {
-            label: 'Leave Approvals',
-            to: '/leave-approvals',
-            icon: ClipboardCheck,
-          },
-        ]
-      : []),
-    ...(user?.role === 'director'
-      ? [{ label: 'User Management', to: '/director/users', icon: Shield }]
-      : []),
-  ]
 
   const handleLogout = async () => {
     if (isLoggingOut) {

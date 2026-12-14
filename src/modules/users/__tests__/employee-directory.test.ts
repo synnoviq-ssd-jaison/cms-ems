@@ -1,81 +1,148 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import routerSource from '@/app/router.tsx?raw'
-import sidebarSource from '@/components/layout/Sidebar.tsx?raw'
-import { MOCK_EMPLOYEES, EMPLOYEE_DEPARTMENTS } from '@/modules/users/services/employees.mock'
+import navigationSource from '@/components/layout/navigation.ts?raw'
+import employeeDirectoryPageSource from '@/modules/users/pages/EmployeeDirectoryPage.tsx?raw'
+import employeeCapacityServiceSource from '@/modules/users/services/employee-capacity.service.ts?raw'
 import {
-  buildDepartmentOptions,
+  getDirectoryEmployeeById,
+  listDirectoryEmployees,
+} from '@/modules/users/services/employee-capacity.service'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import {
+  buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
-  filterEmployees,
+  formatUserRoleLabel,
+  getCapacityWindow,
 } from '@/modules/users/utils/employee-directory'
 
-describe('employee directory', () => {
-  it('filters employees by search query across name, email, department, location, and role', () => {
-    const byName = filterEmployees(MOCK_EMPLOYEES, {
-      searchQuery: 'maya',
-      department: 'All',
-      activeStatus: 'All',
-      availability: 'All',
-    })
-    expect(byName).toHaveLength(1)
-    expect(byName[0]?.id).toBe('EMP-101')
+const mockOrder = vi.fn()
+const mockSingle = vi.fn()
+const mockSelect = vi.fn()
 
-    const byLocation = filterEmployees(MOCK_EMPLOYEES, {
-      searchQuery: 'seattle',
-      department: 'All',
-      activeStatus: 'All',
-      availability: 'All',
-    })
-    expect(byLocation).toHaveLength(1)
-    expect(byLocation[0]?.fullName).toBe('Noah Alvarez')
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    from: () => ({
+      select: (...args: unknown[]) => {
+        mockSelect(...args)
+        return {
+          order: (...orderArgs: unknown[]) => mockOrder(...orderArgs),
+          eq: () => ({
+            single: (...singleArgs: unknown[]) => mockSingle(...singleArgs),
+          }),
+        }
+      },
+    }),
+  },
+}))
+
+const sampleDirectoryEmployees: EmployeeRecord[] = [
+  {
+    id: 'emp-1',
+    email: 'maya.lin@example.test',
+    full_name: 'Maya Lin',
+    role: 'dept_lead',
+    department: 'Client Operations',
+    daily_capacity_hrs: 8,
+    is_active: true,
+    created_at: '2026-01-10T00:00:00Z',
+  },
+  {
+    id: 'emp-2',
+    email: 'elena.rossi@example.test',
+    full_name: 'Elena Rossi',
+    role: 'employee',
+    department: 'Engineering',
+    daily_capacity_hrs: 6,
+    is_active: true,
+    created_at: '2026-02-12T00:00:00Z',
+  },
+  {
+    id: 'emp-3',
+    email: 'victor.mensah@example.test',
+    full_name: 'Victor Mensah',
+    role: 'employee',
+    department: 'Operations',
+    daily_capacity_hrs: 8,
+    is_active: false,
+    created_at: '2025-11-01T00:00:00Z',
+  },
+]
+
+describe('employee directory backend integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOrder.mockResolvedValue({ data: sampleDirectoryEmployees, error: null })
+    mockSingle.mockResolvedValue({ data: sampleDirectoryEmployees[0], error: null })
   })
 
-  it('filters employees by department, active status, and availability', () => {
-    const engineeringActive = filterEmployees(MOCK_EMPLOYEES, {
-      searchQuery: '',
-      department: 'Engineering',
-      activeStatus: 'Active',
-      availability: 'Available',
-    })
-    expect(engineeringActive.map((e) => e.id)).toEqual(['EMP-103', 'EMP-105'])
+  it('lists directory employees and filters by search without querying financial columns', async () => {
+    const all = await listDirectoryEmployees()
+    expect(all).toHaveLength(3)
+    expect(mockSelect).toHaveBeenCalledWith(
+      'id, email, full_name, role, department, daily_capacity_hrs, is_active, created_at, updated_at',
+    )
+    expect(employeeCapacityServiceSource).not.toContain('employee_finance_meta')
+    expect(employeeCapacityServiceSource).not.toContain('salary')
 
-    const onLeave = filterEmployees(MOCK_EMPLOYEES, {
-      searchQuery: '',
-      department: 'All',
-      activeStatus: 'All',
-      availability: 'On Leave',
-    })
-    expect(onLeave).toHaveLength(1)
-    expect(onLeave[0]?.id).toBe('EMP-104')
+    const filtered = await listDirectoryEmployees({ search: 'elena' })
+    expect(filtered).toHaveLength(1)
+    expect(filtered[0]?.id).toBe('emp-2')
+
+    const detail = await getDirectoryEmployeeById('emp-1')
+    expect(detail.full_name).toBe('Maya Lin')
   })
 
-  it('computes directory summary metrics accurately', () => {
-    const summary = computeEmployeeDirectorySummary(MOCK_EMPLOYEES)
-    expect(summary).toEqual({
-      total: 6,
-      active: 5,
+  it('propagates backend errors instead of returning fabricated employees', async () => {
+    mockOrder.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'Directory unavailable' },
+    })
+    await expect(listDirectoryEmployees()).rejects.toThrow('Directory unavailable')
+  })
+
+  it('computes directory summary metrics and department options from EmployeeRecord data', () => {
+    expect(computeEmployeeDirectorySummary(sampleDirectoryEmployees)).toEqual({
+      total: 3,
+      active: 2,
       inactive: 1,
-      onLeave: 1,
-      averageCapacity: 83,
+      averageDailyCapacityHrs: 7,
     })
-  })
 
-  it('builds sorted department options with All first', () => {
-    const options = buildDepartmentOptions(EMPLOYEE_DEPARTMENTS, MOCK_EMPLOYEES)
-    expect(options[0]).toEqual({ label: 'All departments', value: 'All' })
-    expect(options.slice(1).map((o) => o.value)).toEqual([
-      'Client Operations',
-      'Design',
-      'Engineering',
-      'Human Resources',
-      'Operations',
+    expect(computeEmployeeDirectorySummary([])).toEqual({
+      total: 0,
+      active: 0,
+      inactive: 0,
+      averageDailyCapacityHrs: 0,
+    })
+
+    const deptOptions = buildDirectoryDepartmentOptions(sampleDirectoryEmployees)
+    expect(deptOptions).toEqual([
+      { label: 'All departments', value: 'all' },
+      { label: 'Client Operations', value: 'Client Operations' },
+      { label: 'Engineering', value: 'Engineering' },
+      { label: 'Operations', value: 'Operations' },
     ])
   })
 
-  it('routes /employees to EmployeeDirectoryPage and keeps /director/users on UsersPage', () => {
+  it('formats role labels and derives valid Kolkata capacity windows', () => {
+    expect(formatUserRoleLabel('director')).toBe('Director')
+    expect(formatUserRoleLabel('system_manager')).toBe('System Manager')
+    expect(formatUserRoleLabel('dept_lead')).toBe('Department Lead')
+    expect(formatUserRoleLabel('employee')).toBe('Employee')
+
+    const todayWindow = getCapacityWindow('today')
+    expect(todayWindow.workingDays).toBe(1)
+    expect(todayWindow.rangeStart).toBe(todayWindow.rangeEnd)
+  })
+
+  it('wires /employees to EmployeeDirectoryPage using real backend hooks and centralized navigation', () => {
     expect(routerSource).toContain("path: 'employees'")
     expect(routerSource).toContain('element: <EmployeeDirectoryPage />')
     expect(routerSource).toContain("path: 'director/users'")
     expect(routerSource).toContain('element: <UsersPage />')
-    expect(sidebarSource).toContain("to: '/employees'")
+    expect(navigationSource).toContain("to: '/employees'")
+    expect(employeeDirectoryPageSource).toContain('useDirectoryEmployees')
+    expect(employeeDirectoryPageSource).toContain('useEmployeeCapacity')
+    expect(employeeDirectoryPageSource).not.toContain('MOCK_EMPLOYEES')
   })
 })

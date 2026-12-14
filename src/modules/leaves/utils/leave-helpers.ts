@@ -1,12 +1,16 @@
 import type { BadgeVariant } from '@/components/ui/badge'
+import type { FilterOption } from '@/components/shared/StatusFilter'
 import type { UserProfile, UserRole } from '@/modules/auth'
+import type { ReviewStatus } from '@/modules/leaves/schemas/leaves.schemas'
+import type { LeaveRecord } from '@/modules/leaves/services/leaves.service'
 import type {
-  LeaveRequest,
+  EmployeeLeaveHistoryFilters,
   LeaveRequestFilters,
-  LeaveStatus,
   LeaveSummaryMetrics,
 } from '@/modules/leaves/types/leave.types'
-import type { Employee } from '@/modules/users/types/employee.types'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
+
+export const LEAVE_TYPE_SUGGESTIONS = ['annual', 'sick', 'casual', 'unpaid'] as const
 
 const APPROVER_ROLES = new Set<UserRole>([
   'director',
@@ -14,11 +18,10 @@ const APPROVER_ROLES = new Set<UserRole>([
   'dept_lead',
 ])
 
-const LEAVE_STATUS_VARIANTS: Record<LeaveStatus, BadgeVariant> = {
-  Pending: 'warning',
-  Approved: 'success',
-  Rejected: 'destructive',
-  Cancelled: 'muted',
+const LEAVE_STATUS_VARIANTS: Record<ReviewStatus, BadgeVariant> = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'destructive',
 }
 
 const MS_PER_DAY = 86_400_000
@@ -52,8 +55,58 @@ export function calculateLeaveDays(startDate: string, endDate: string): number {
   return Math.floor((end - start) / MS_PER_DAY) + 1
 }
 
-export function getLeaveStatusBadgeVariant(status: LeaveStatus): BadgeVariant {
+export function getLeaveStatusBadgeVariant(status: ReviewStatus): BadgeVariant {
   return LEAVE_STATUS_VARIANTS[status]
+}
+
+export function formatLeaveStatusLabel(status: ReviewStatus): string {
+  return status.charAt(0).toUpperCase() + status.slice(1)
+}
+
+export function formatLeaveTypeLabel(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed) return 'Leave'
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+}
+
+export function formatKolkataBusinessDate(
+  isoTimestamp: string | null | undefined,
+): string {
+  if (!isoTimestamp) {
+    return '—'
+  }
+  const date = new Date(isoTimestamp)
+  if (Number.isNaN(date.getTime())) {
+    return isoTimestamp.slice(0, 10)
+  }
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}
+
+export function buildLeaveTypeOptions(
+  leaves: readonly LeaveRecord[],
+): readonly FilterOption<string>[] {
+  const seen = new Map<string, string>()
+  for (const type of LEAVE_TYPE_SUGGESTIONS) {
+    seen.set(type.toLowerCase(), type)
+  }
+  for (const leave of leaves) {
+    const trimmed = leave.leave_type.trim()
+    if (trimmed && !seen.has(trimmed.toLowerCase())) {
+      seen.set(trimmed.toLowerCase(), trimmed)
+    }
+  }
+  return [
+    { label: 'All types', value: 'all' },
+    ...Array.from(seen.values()).map((value) => ({
+      label: formatLeaveTypeLabel(value),
+      value,
+    })),
+  ]
 }
 
 export function canApproveOrRejectLeave(
@@ -65,149 +118,25 @@ export function canApproveOrRejectLeave(
   return APPROVER_ROLES.has(role)
 }
 
-export function canCancelLeaveRequest(
-  viewer: Pick<UserProfile, 'role' | 'email'> | null | undefined,
-  request: Pick<LeaveRequest, 'status' | 'submittedByEmail'>,
-  employee: Pick<Employee, 'email'> | undefined,
-): boolean {
-  if (!viewer || request.status !== 'Pending') {
-    return false
-  }
-  if (canApproveOrRejectLeave(viewer.role)) {
-    return true
-  }
-  const viewerEmail = viewer.email.trim().toLowerCase()
-  if (
-    request.submittedByEmail &&
-    request.submittedByEmail.trim().toLowerCase() === viewerEmail
-  ) {
-    return true
-  }
-  if (employee && employee.email.trim().toLowerCase() === viewerEmail) {
-    return true
-  }
-  return false
-}
-
-export function canSubmitLeaveForEmployee(
-  viewer: Pick<UserProfile, 'role' | 'email'> | null | undefined,
-  targetEmployee: Pick<Employee, 'email' | 'activeStatus'> | undefined,
-  allEmployees: readonly Pick<Employee, 'email'>[],
-): boolean {
-  if (!viewer || !targetEmployee || targetEmployee.activeStatus !== 'Active') {
-    return false
-  }
-  if (canApproveOrRejectLeave(viewer.role)) {
-    return true
-  }
-  const viewerEmail = viewer.email.trim().toLowerCase()
-  const viewerHasMatchingProfile = allEmployees.some(
-    (item) => item.email.trim().toLowerCase() === viewerEmail,
-  )
-  if (!viewerHasMatchingProfile) {
-    // In frontend demo mode, authenticated employees without a matching mock email
-    // can still submit against active demo employees.
-    return true
-  }
-  return targetEmployee.email.trim().toLowerCase() === viewerEmail
-}
-
-export function filterLeaveRequests(
-  requests: readonly LeaveRequest[],
-  employeesById: ReadonlyMap<string, Employee>,
-  filters: LeaveRequestFilters,
-): LeaveRequest[] {
-  const query = filters.searchQuery.trim().toLowerCase()
-
-  return requests.filter((request) => {
-    const employee = employeesById.get(request.employeeId)
-
-    if (
-      filters.department !== 'All' &&
-      employee?.department !== filters.department
-    ) {
-      return false
-    }
-
-    if (
-      filters.leaveType !== 'All' &&
-      request.leaveType !== filters.leaveType
-    ) {
-      return false
-    }
-
-    if (filters.status !== 'All' && request.status !== filters.status) {
-      return false
-    }
-
-    if (filters.dateFrom && request.endDate < filters.dateFrom) {
-      return false
-    }
-
-    if (filters.dateTo && request.startDate > filters.dateTo) {
-      return false
-    }
-
-    if (!query) {
-      return true
-    }
-
-    return (
-      request.id.toLowerCase().includes(query) ||
-      request.employeeId.toLowerCase().includes(query) ||
-      (employee?.fullName.toLowerCase().includes(query) ?? false)
-    )
-  })
-}
-
-export interface EmployeeLeaveHistoryFilters {
-  searchQuery: string
-  leaveType: 'All' | LeaveRequest['leaveType']
-  status: 'All' | LeaveStatus
-  dateFrom: string
-  dateTo: string
-}
-
-export function isOwnLeaveRequest(
-  viewer: Pick<UserProfile, 'email'> | null | undefined,
-  request: Pick<LeaveRequest, 'submittedByEmail'>,
-  employee: Pick<Employee, 'email'> | undefined,
-): boolean {
-  if (!viewer?.email) {
-    return false
-  }
-  const viewerEmail = viewer.email.trim().toLowerCase()
-  if (
-    request.submittedByEmail &&
-    request.submittedByEmail.trim().toLowerCase() === viewerEmail
-  ) {
-    return true
-  }
-  if (employee && employee.email.trim().toLowerCase() === viewerEmail) {
-    return true
-  }
-  return false
-}
-
 export function canReviewLeaveRequest(
   viewer:
-    | (Pick<UserProfile, 'role'> & { email?: string; department?: string })
+    | Pick<UserProfile, 'id' | 'role' | 'department'>
     | null
     | undefined,
-  request: Pick<LeaveRequest, 'status' | 'submittedByEmail'>,
-  employee: Pick<Employee, 'email' | 'department'> | undefined,
+  leave: Pick<LeaveRecord, 'user_id' | 'status' | 'deleted_at'>,
+  employee: Pick<EmployeeRecord, 'department'> | undefined,
 ): boolean {
-  if (!viewer || request.status !== 'Pending') {
+  if (!viewer || leave.deleted_at !== null || leave.status !== 'pending') {
     return false
   }
   if (!canApproveOrRejectLeave(viewer.role)) {
     return false
   }
-  if (viewer.email && isOwnLeaveRequest({ email: viewer.email }, request, employee)) {
+  if (viewer.id === leave.user_id) {
     return false
   }
-  if (viewer.role === 'dept_lead' && viewer.department?.trim()) {
-    if (!employee) {
+  if (viewer.role === 'dept_lead') {
+    if (!viewer.department?.trim() || !employee) {
       return false
     }
     return (
@@ -218,34 +147,57 @@ export function canReviewLeaveRequest(
   return true
 }
 
-export function filterEmployeeLeaveHistory(
-  requests: readonly LeaveRequest[],
-  employeeId: string,
-  filters: EmployeeLeaveHistoryFilters,
-): LeaveRequest[] {
+export function canArchiveLeaveRequest(
+  viewer: Pick<UserProfile, 'id' | 'role'> | null | undefined,
+  leave: Pick<LeaveRecord, 'user_id' | 'status' | 'deleted_at'>,
+): boolean {
+  if (!viewer || leave.deleted_at !== null || leave.status !== 'pending') {
+    return false
+  }
+  if (viewer.id === leave.user_id) {
+    return true
+  }
+  return viewer.role === 'director' || viewer.role === 'system_manager'
+}
+
+export function filterLeaveRecords(
+  leaves: readonly LeaveRecord[],
+  employeesById: ReadonlyMap<string, EmployeeRecord>,
+  filters: LeaveRequestFilters,
+): LeaveRecord[] {
   const query = filters.searchQuery.trim().toLowerCase()
 
-  return requests.filter((request) => {
-    if (request.employeeId !== employeeId) {
+  return leaves.filter((leave) => {
+    if (leave.deleted_at !== null) {
       return false
     }
 
+    const employee = employeesById.get(leave.user_id)
+
     if (
-      filters.leaveType !== 'All' &&
-      request.leaveType !== filters.leaveType
+      filters.department !== 'all' &&
+      employee?.department !== filters.department
     ) {
       return false
     }
 
-    if (filters.status !== 'All' && request.status !== filters.status) {
+    if (
+      filters.leaveType !== 'all' &&
+      leave.leave_type.trim().toLowerCase() !==
+        filters.leaveType.trim().toLowerCase()
+    ) {
       return false
     }
 
-    if (filters.dateFrom && request.endDate < filters.dateFrom) {
+    if (filters.status !== 'all' && leave.status !== filters.status) {
       return false
     }
 
-    if (filters.dateTo && request.startDate > filters.dateTo) {
+    if (filters.dateFrom && leave.end_date < filters.dateFrom) {
+      return false
+    }
+
+    if (filters.dateTo && leave.start_date > filters.dateTo) {
       return false
     }
 
@@ -254,56 +206,107 @@ export function filterEmployeeLeaveHistory(
     }
 
     return (
-      request.id.toLowerCase().includes(query) ||
-      request.reason.toLowerCase().includes(query) ||
-      request.leaveType.toLowerCase().includes(query) ||
-      (request.reviewedBy?.toLowerCase().includes(query) ?? false)
+      leave.id.toLowerCase().includes(query) ||
+      leave.user_id.toLowerCase().includes(query) ||
+      (employee?.full_name.toLowerCase().includes(query) ?? false) ||
+      (employee?.email.toLowerCase().includes(query) ?? false)
+    )
+  })
+}
+
+export function filterEmployeeLeaveHistory(
+  leaves: readonly LeaveRecord[],
+  employeeId: string,
+  reviewersById: ReadonlyMap<string, EmployeeRecord>,
+  filters: EmployeeLeaveHistoryFilters,
+): LeaveRecord[] {
+  const query = filters.searchQuery.trim().toLowerCase()
+
+  return leaves.filter((leave) => {
+    if (leave.deleted_at !== null || leave.user_id !== employeeId) {
+      return false
+    }
+
+    if (
+      filters.leaveType !== 'all' &&
+      leave.leave_type.trim().toLowerCase() !==
+        filters.leaveType.trim().toLowerCase()
+    ) {
+      return false
+    }
+
+    if (filters.status !== 'all' && leave.status !== filters.status) {
+      return false
+    }
+
+    if (filters.dateFrom && leave.end_date < filters.dateFrom) {
+      return false
+    }
+
+    if (filters.dateTo && leave.start_date > filters.dateTo) {
+      return false
+    }
+
+    if (!query) {
+      return true
+    }
+
+    const reviewerName = leave.approved_by
+      ? (reviewersById.get(leave.approved_by)?.full_name ?? leave.approved_by)
+      : ''
+
+    return (
+      leave.id.toLowerCase().includes(query) ||
+      leave.leave_type.toLowerCase().includes(query) ||
+      reviewerName.toLowerCase().includes(query)
     )
   })
 }
 
 export function filterApprovalsQueue(
-  requests: readonly LeaveRequest[],
-  employeesById: ReadonlyMap<string, Employee>,
+  leaves: readonly LeaveRecord[],
+  employeesById: ReadonlyMap<string, EmployeeRecord>,
   viewer:
-    | (Pick<UserProfile, 'role'> & { department?: string })
+    | Pick<UserProfile, 'id' | 'role' | 'department'>
     | null
     | undefined,
   filters: LeaveRequestFilters,
-): LeaveRequest[] {
+): LeaveRecord[] {
   if (!viewer || !canApproveOrRejectLeave(viewer.role)) {
     return []
   }
 
-  const scopedRequests =
-    viewer.role === 'dept_lead' && viewer.department?.trim()
-      ? requests.filter((request) => {
-          const employee = employeesById.get(request.employeeId)
+  const scoped =
+    viewer.role === 'dept_lead'
+      ? leaves.filter((leave) => {
+          if (!viewer.department?.trim()) return false
+          const employee = employeesById.get(leave.user_id)
           return (
             employee?.department.trim().toLowerCase() ===
-            viewer.department!.trim().toLowerCase()
+            viewer.department.trim().toLowerCase()
           )
         })
-      : requests
+      : leaves
 
-  return filterLeaveRequests(scopedRequests, employeesById, filters)
+  return filterLeaveRecords(scoped, employeesById, filters)
 }
 
 export function computeLeaveSummary(
-  requests: readonly LeaveRequest[],
+  leaves: readonly LeaveRecord[],
 ): LeaveSummaryMetrics {
   let pending = 0
   let approved = 0
   let rejected = 0
 
-  for (const request of requests) {
-    if (request.status === 'Pending') pending += 1
-    else if (request.status === 'Approved') approved += 1
-    else if (request.status === 'Rejected') rejected += 1
+  for (const leave of leaves) {
+    if (leave.deleted_at !== null) continue
+    if (leave.status === 'pending') pending += 1
+    else if (leave.status === 'approved') approved += 1
+    else if (leave.status === 'rejected') rejected += 1
   }
 
   return {
-    total: requests.length,
+    total: pending + approved + rejected,
     pending,
     approved,
     rejected,

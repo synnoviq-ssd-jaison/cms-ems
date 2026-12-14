@@ -1,15 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
+  AlertCircle,
   Briefcase,
-  CheckCircle2,
   ExternalLink,
   Gauge,
+  History,
   Mail,
-  MapPin,
-  Pencil,
-  Plus,
-  RotateCcw,
+  RefreshCw,
   Shield,
   UserCheck,
   UserMinus,
@@ -24,289 +22,259 @@ import { SearchInput } from '@/components/shared/SearchInput'
 import { StatusFilter, type FilterOption } from '@/components/shared/StatusFilter'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { useAuth } from '@/modules/auth'
 import {
-  EMPLOYEE_DEPARTMENTS,
-  getSampleRoleLabel,
-} from '@/modules/users/services/employees.mock'
+  useDirectoryEmployees,
+  useEmployeeCapacity,
+} from '@/modules/users/hooks/useEmployeeDirectory'
 import {
-  assignEmployeeSampleRole,
-  resetEmployeeDemoStore,
-  saveEmployeeProfile,
-  useEmployeeStore,
-} from '@/modules/users/services/employees.store'
-import { UserProfileFormDialog } from '@/modules/users/components/UserProfileFormDialog'
-import { AssignRoleDialog } from '@/modules/users/components/AssignRoleDialog'
-import type {
-  Employee,
-  SampleEmployeeRole,
-  UserProfileFormInput,
-} from '@/modules/users/types/employee.types'
-import {
-  buildDepartmentOptions,
+  buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
-  filterEmployees,
-  type ActiveStatusFilter,
-  type AvailabilityFilter,
+  formatUserRoleLabel,
+  getCapacityWindow,
+  type DirectoryRoleFilter,
+  type DirectoryStatusFilter,
 } from '@/modules/users/utils/employee-directory'
+import {
+  canViewEmployeeLeaveDetails,
+  getAvailabilityBadge,
+} from '@/modules/users/utils/employee-profile'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
-const ACTIVE_STATUS_OPTIONS: readonly FilterOption<ActiveStatusFilter>[] = [
-  { label: 'All statuses', value: 'All' },
-  { label: 'Active', value: 'Active' },
-  { label: 'Inactive', value: 'Inactive' },
+const ROLE_FILTER_OPTIONS: readonly FilterOption<DirectoryRoleFilter>[] = [
+  { label: 'All roles', value: 'all' },
+  { label: 'Director', value: 'director' },
+  { label: 'System Manager', value: 'system_manager' },
+  { label: 'Department Lead', value: 'dept_lead' },
+  { label: 'Employee', value: 'employee' },
 ]
 
-const AVAILABILITY_OPTIONS: readonly FilterOption<AvailabilityFilter>[] = [
-  { label: 'All availability', value: 'All' },
-  { label: 'Available', value: 'Available' },
-  { label: 'Busy', value: 'Busy' },
-  { label: 'On Leave', value: 'On Leave' },
+const STATUS_FILTER_OPTIONS: readonly FilterOption<DirectoryStatusFilter>[] = [
+  { label: 'All statuses', value: 'all' },
+  { label: 'Active', value: 'active' },
+  { label: 'Inactive', value: 'inactive' },
 ]
 
-function EmployeeDetailsContent({
+function EmployeeDrawerContent({
   employee,
-  onEdit,
-  onAssignRole,
+  canViewLeaves,
   onViewFullProfile,
+  onViewLeaveHistory,
 }: {
-  employee: Employee
-  onEdit: (target: Employee) => void
-  onAssignRole: (target: Employee) => void
-  onViewFullProfile: (target: Employee) => void
+  employee: EmployeeRecord
+  canViewLeaves: boolean
+  onViewFullProfile: (employeeId: string) => void
+  onViewLeaveHistory: (employeeId: string) => void
 }) {
+  const windowParams = useMemo(() => getCapacityWindow('week'), [])
+  const {
+    capacity,
+    isLoading: isCapacityLoading,
+    isError: isCapacityError,
+  } = useEmployeeCapacity({
+    employeeId: employee.id,
+    workingDays: windowParams.workingDays,
+    rangeStart: windowParams.rangeStart,
+    rangeEnd: windowParams.rangeEnd,
+  })
+
+  const availabilityBadge = capacity
+    ? getAvailabilityBadge(capacity.availabilityStatus)
+    : null
+
   return (
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge label={employee.activeStatus} />
-          <StatusBadge label={employee.availability} />
+          <StatusBadge label={employee.is_active ? 'Active' : 'Inactive'} />
+          {availabilityBadge ? (
+            <Badge variant={availabilityBadge.variant}>
+              {availabilityBadge.label}
+            </Badge>
+          ) : null}
         </div>
-        <Badge variant="outline">{getSampleRoleLabel(employee.sampleRole)}</Badge>
+        <Badge variant="outline">{formatUserRoleLabel(employee.role)}</Badge>
       </div>
 
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
-          onClick={() => onViewFullProfile(employee)}
+          onClick={() => onViewFullProfile(employee.id)}
         >
           <ExternalLink aria-hidden="true" className="size-3.5" />
           <span>View Full Profile</span>
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onEdit(employee)}
-        >
-          <Pencil aria-hidden="true" className="size-3.5" />
-          <span>Edit Profile</span>
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onAssignRole(employee)}
-        >
-          <Shield aria-hidden="true" className="size-3.5" />
-          <span>Assign Sample Role</span>
-        </Button>
+        {canViewLeaves ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onViewLeaveHistory(employee.id)}
+          >
+            <History aria-hidden="true" className="size-3.5" />
+            <span>Leave History</span>
+          </Button>
+        ) : null}
       </div>
 
       <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3.5 text-xs">
         <div className="flex items-center gap-2 text-foreground">
-          <Briefcase aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          <Briefcase
+            aria-hidden="true"
+            className="size-3.5 text-muted-foreground"
+          />
           <span className="font-medium">
-            {employee.jobTitle} · {employee.department}
+            {employee.department || 'Unassigned'} · {formatUserRoleLabel(employee.role)}
           </span>
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">
           <Mail aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="truncate">{employee.email}</span>
         </div>
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <MapPin aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>{employee.location}</span>
-        </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 text-xs">
-        <div className="rounded-lg border border-border p-3">
-          <p className="text-muted-foreground">Capacity</p>
-          <p className="mt-1 font-medium text-foreground tabular-nums">
-            {employee.capacity}%
+      <div className="space-y-2 rounded-lg border border-border p-3.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-medium text-foreground">
+            Capacity Overview ({windowParams.rangeStart} to {windowParams.rangeEnd})
+          </span>
+        </div>
+        {isCapacityLoading ? (
+          <p className="text-muted-foreground">Calculating capacity...</p>
+        ) : isCapacityError || !capacity ? (
+          <p className="text-muted-foreground">
+            Daily capacity: {employee.daily_capacity_hrs} hrs/day
           </p>
-        </div>
-        <div className="rounded-lg border border-border p-3">
-          <p className="text-muted-foreground">Sample Role</p>
-          <p className="mt-1 font-medium text-foreground">
-            {getSampleRoleLabel(employee.sampleRole)}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border p-3">
-          <p className="text-muted-foreground">Manager</p>
-          <p className="mt-1 font-medium text-foreground">{employee.manager}</p>
-        </div>
-        <div className="rounded-lg border border-border p-3">
-          <p className="text-muted-foreground">Assigned Projects</p>
-          <p className="mt-1 font-medium text-foreground tabular-nums">
-            {employee.assignedProjectsCount}
-          </p>
-        </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="rounded-md border border-border p-2.5">
+              <p className="text-muted-foreground">Daily Capacity</p>
+              <p className="mt-1 font-medium text-foreground tabular-nums">
+                {capacity.dailyCapacityHrs} hrs/day
+              </p>
+            </div>
+            <div className="rounded-md border border-border p-2.5">
+              <p className="text-muted-foreground">Available Capacity</p>
+              <p className="mt-1 font-medium text-foreground tabular-nums">
+                {capacity.remainingCapacityHours} hrs
+              </p>
+            </div>
+            <div className="rounded-md border border-border p-2.5">
+              <p className="text-muted-foreground">Assigned Workload</p>
+              <p className="mt-1 font-medium text-foreground tabular-nums">
+                {capacity.assignedWorkloadHours} hrs
+              </p>
+            </div>
+            <div className="rounded-md border border-border p-2.5">
+              <p className="text-muted-foreground">Approved Leave Days</p>
+              <p className="mt-1 font-medium text-foreground tabular-nums">
+                {capacity.approvedLeaveDays}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
-
-      <p className="rounded-lg border border-dashed border-border p-3 text-[11px] leading-relaxed text-muted-foreground">
-        Local demo profile only. Edits and sample role assignments reset when the
-        page refreshes.
-      </p>
     </div>
   )
 }
 
 export function EmployeeDirectoryPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { openDrawer, closeDrawer } = useLayoutContext()
 
-  const { employees, hasDemoChanges } = useEmployeeStore()
   const [searchQuery, setSearchQuery] = useState('')
-  const [departmentFilter, setDepartmentFilter] = useState<string>('All')
-  const [activeFilter, setActiveFilter] = useState<ActiveStatusFilter>('All')
-  const [availabilityFilter, setAvailabilityFilter] =
-    useState<AvailabilityFilter>('All')
+  const [departmentFilter, setDepartmentFilter] = useState<string>('all')
+  const [roleFilter, setRoleFilter] = useState<DirectoryRoleFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<DirectoryStatusFilter>('all')
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(
     null,
   )
 
-  const [profileDialogOpen, setProfileDialogOpen] = useState(false)
-  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null)
+  const allEmployeesQuery = useDirectoryEmployees({})
+  const filteredQuery = useDirectoryEmployees({
+    search: searchQuery,
+    department: departmentFilter,
+    role: roleFilter,
+    status: statusFilter,
+  })
 
-  const [roleDialogOpen, setRoleDialogOpen] = useState(false)
-  const [roleTargetEmployee, setRoleTargetEmployee] = useState<Employee | null>(
-    null,
+  const allEmployees = useMemo(
+    () => allEmployeesQuery.data ?? [],
+    [allEmployeesQuery.data],
+  )
+  const employees = filteredQuery.data ?? []
+
+  const departmentOptions = useMemo<readonly FilterOption<string>[]>(
+    () => buildDirectoryDepartmentOptions(allEmployees),
+    [allEmployees],
   )
 
-  const [resetDemoConfirmOpen, setResetDemoConfirmOpen] = useState(false)
-  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
+  const summaryStats = useMemo(
+    () => computeEmployeeDirectorySummary(allEmployees),
+    [allEmployees],
+  )
 
-  const openCreateDialog = useCallback(() => {
-    setEditingEmployee(null)
-    setProfileDialogOpen(true)
-  }, [])
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    departmentFilter !== 'all' ||
+    roleFilter !== 'all' ||
+    statusFilter !== 'all'
 
-  const openEditDialog = useCallback((employee: Employee) => {
-    setEditingEmployee(employee)
-    setProfileDialogOpen(true)
-  }, [])
-
-  const openRoleDialog = useCallback((employee: Employee) => {
-    setRoleTargetEmployee(employee)
-    setRoleDialogOpen(true)
-  }, [])
+  const resetFilters = () => {
+    setSearchQuery('')
+    setDepartmentFilter('all')
+    setRoleFilter('all')
+    setStatusFilter('all')
+  }
 
   const openFullProfile = useCallback(
-    (employee: Employee) => {
+    (employeeId: string) => {
       closeDrawer()
-      navigate(`/employees/${employee.id}`)
+      navigate(`/employees/${employeeId}`)
+    },
+    [closeDrawer, navigate],
+  )
+
+  const openLeaveHistory = useCallback(
+    (employeeId: string) => {
+      closeDrawer()
+      navigate(`/employees/${employeeId}/leaves`)
     },
     [closeDrawer, navigate],
   )
 
   const inspectEmployee = useCallback(
-    (employee: Employee) => {
+    (employee: EmployeeRecord) => {
       setSelectedEmployeeId(employee.id)
+      const canViewLeaves = canViewEmployeeLeaveDetails(user, employee)
       openDrawer({
-        title: employee.fullName,
-        subtitle: `${employee.id} · Local Demo Profile`,
+        title: employee.full_name,
+        subtitle: `${employee.department || 'Unassigned'} · ${formatUserRoleLabel(employee.role)}`,
         content: (
-          <EmployeeDetailsContent
+          <EmployeeDrawerContent
             employee={employee}
-            onEdit={openEditDialog}
-            onAssignRole={openRoleDialog}
+            canViewLeaves={canViewLeaves}
             onViewFullProfile={openFullProfile}
+            onViewLeaveHistory={openLeaveHistory}
           />
         ),
       })
     },
-    [openDrawer, openEditDialog, openRoleDialog, openFullProfile],
+    [user, openDrawer, openFullProfile, openLeaveHistory],
   )
 
-  const handleSaveProfile = (
-    values: UserProfileFormInput,
-    editingEmployeeId?: string,
-  ) => {
-    const saved = saveEmployeeProfile(values, editingEmployeeId)
-    if (!saved) return
-
-    if (editingEmployeeId) {
-      setFeedbackMessage(
-        `Updated "${saved.fullName}" in local demo state. Changes are temporary and reset on refresh.`,
-      )
-      inspectEmployee(saved)
-      return
-    }
-
-    setFeedbackMessage(
-      `Created "${saved.fullName}" in local demo state. No database record was saved.`,
-    )
-    inspectEmployee(saved)
-  }
-
-  const handleAssignRole = (
-    employeeId: string,
-    newRole: SampleEmployeeRole,
-  ) => {
-    const updated = assignEmployeeSampleRole(employeeId, newRole)
-    if (updated) {
-      setFeedbackMessage(
-        `Assigned placeholder role "${getSampleRoleLabel(newRole)}" to ${updated.fullName} in local demo state only.`,
-      )
-      inspectEmployee(updated)
-    }
-  }
-
-  const departmentOptions = useMemo<readonly FilterOption<string>[]>(
-    () => buildDepartmentOptions(EMPLOYEE_DEPARTMENTS, employees),
-    [employees],
-  )
-
-  const filteredEmployees = useMemo(
-    () =>
-      filterEmployees(employees, {
-        searchQuery,
-        department: departmentFilter,
-        activeStatus: activeFilter,
-        availability: availabilityFilter,
-      }),
-    [employees, searchQuery, departmentFilter, activeFilter, availabilityFilter],
-  )
-
-  const summaryStats = useMemo(
-    () => computeEmployeeDirectorySummary(employees),
-    [employees],
-  )
-
-  const resetFilters = () => {
-    setSearchQuery('')
-    setDepartmentFilter('All')
-    setActiveFilter('All')
-    setAvailabilityFilter('All')
-  }
-
-  const handleResetDemoData = () => {
-    resetEmployeeDemoStore()
-    setSelectedEmployeeId(null)
-    setFeedbackMessage('Restored initial synthetic employee directory records.')
-  }
-
-  const columns: readonly DataTableColumn<Employee>[] = [
+  const columns: readonly DataTableColumn<EmployeeRecord>[] = [
     {
       key: 'name',
-      header: 'Profile',
+      header: 'Employee',
       cell: (employee) => (
         <div className="min-w-44">
-          <p className="font-medium text-foreground">{employee.fullName}</p>
+          <p className="font-medium text-foreground">{employee.full_name}</p>
           <p className="text-xs text-muted-foreground">{employee.email}</p>
         </div>
       ),
@@ -315,48 +283,33 @@ export function EmployeeDirectoryPage() {
       key: 'department',
       header: 'Department',
       cell: (employee) => (
-        <div className="min-w-36">
-          <p className="text-foreground">{employee.department}</p>
-          <p className="text-xs text-muted-foreground">{employee.jobTitle}</p>
-        </div>
+        <span className="text-foreground">
+          {employee.department || 'Unassigned'}
+        </span>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      cell: (employee) => (
+        <Badge variant="outline">{formatUserRoleLabel(employee.role)}</Badge>
       ),
     },
     {
       key: 'capacity',
-      header: 'Capacity',
+      header: 'Daily Capacity',
       cell: (employee) => (
-        <div className="flex min-w-24 items-center gap-2">
-          <div
-            aria-hidden="true"
-            className="h-1.5 w-14 overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${Math.min(100, Math.max(0, employee.capacity))}%` }}
-            />
-          </div>
-          <span className="text-xs font-medium text-foreground tabular-nums">
-            {employee.capacity}%
-          </span>
-        </div>
+        <span className="text-xs font-medium text-foreground tabular-nums">
+          {employee.daily_capacity_hrs} hrs/day
+        </span>
       ),
-    },
-    {
-      key: 'sampleRole',
-      header: 'Sample Role',
-      cell: (employee) => (
-        <Badge variant="outline">{getSampleRoleLabel(employee.sampleRole)}</Badge>
-      ),
-    },
-    {
-      key: 'availability',
-      header: 'Availability',
-      cell: (employee) => <StatusBadge label={employee.availability} />,
     },
     {
       key: 'status',
       header: 'Status',
-      cell: (employee) => <StatusBadge label={employee.activeStatus} />,
+      cell: (employee) => (
+        <StatusBadge label={employee.is_active ? 'Active' : 'Inactive'} />
+      ),
     },
     {
       key: 'actions',
@@ -370,35 +323,9 @@ export function EmployeeDirectoryPage() {
             size="sm"
             onClick={(event) => {
               event.stopPropagation()
-              openEditDialog(employee)
+              openFullProfile(employee.id)
             }}
-            aria-label={`Edit ${employee.fullName}`}
-          >
-            <Pencil aria-hidden="true" className="size-3.5" />
-            <span>Edit</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(event) => {
-              event.stopPropagation()
-              openRoleDialog(employee)
-            }}
-            aria-label={`Assign sample role for ${employee.fullName}`}
-          >
-            <Shield aria-hidden="true" className="size-3.5" />
-            <span>Role</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(event) => {
-              event.stopPropagation()
-              openFullProfile(employee)
-            }}
-            aria-label={`View profile for ${employee.fullName}`}
+            aria-label={`View profile for ${employee.full_name}`}
           >
             <ExternalLink aria-hidden="true" className="size-3.5" />
             <span>Profile</span>
@@ -423,88 +350,63 @@ export function EmployeeDirectoryPage() {
     <div className="space-y-6">
       <PageHeader
         title="Employee Directory"
-        description="Manage employee profiles, capacity, active status, and sample role placeholders."
-        badge={<Badge variant="warning">Local Demo State</Badge>}
+        description="Browse active employees, departments, roles, and daily working capacity."
         actions={
-          <>
-            {hasDemoChanges ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setResetDemoConfirmOpen(true)}
-              >
-                <RotateCcw aria-hidden="true" className="size-4" />
-                <span>Reset Demo Data</span>
-              </Button>
-            ) : null}
-            <Button type="button" onClick={openCreateDialog}>
-              <Plus aria-hidden="true" className="size-4" />
-              <span>Create User Profile</span>
+          user?.role === 'director' ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/director/users')}
+            >
+              <Shield aria-hidden="true" className="size-4" />
+              <span>User Management</span>
             </Button>
-          </>
+          ) : undefined
         }
       />
 
-      {feedbackMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-            <span>{feedbackMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedbackMessage(null)}
-            className="font-medium underline underline-offset-4"
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-
-      {/* Summary metrics */}
       <section aria-label="Employee directory summary">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
-            title="Total Profiles"
-            value={summaryStats.total}
-            subtitle="Synthetic directory records"
+            title="Total Employees"
+            value={allEmployeesQuery.isLoading ? '...' : summaryStats.total}
+            subtitle="Authorized directory records"
             icon={<Users className="size-5" />}
           />
           <SummaryCard
             title="Active"
-            value={summaryStats.active}
-            subtitle="Currently active in demo list"
+            value={allEmployeesQuery.isLoading ? '...' : summaryStats.active}
+            subtitle="Currently active accounts"
             tone="success"
             icon={<UserCheck className="size-5" />}
           />
           <SummaryCard
             title="Inactive"
-            value={summaryStats.inactive}
-            subtitle="Marked inactive in directory"
+            value={allEmployeesQuery.isLoading ? '...' : summaryStats.inactive}
+            subtitle="Deactivated accounts"
             tone="warning"
             icon={<UserMinus className="size-5" />}
           />
           <SummaryCard
-            title="Avg Active Capacity"
-            value={`${summaryStats.averageCapacity}%`}
-            subtitle="Across active sample profiles"
+            title="Avg Daily Capacity"
+            value={
+              allEmployeesQuery.isLoading
+                ? '...'
+                : `${summaryStats.averageDailyCapacityHrs} hrs/day`
+            }
+            subtitle="Across active employees"
             tone="info"
             icon={<Gauge className="size-5" />}
           />
         </div>
       </section>
 
-      {/* Search & Filter Toolbar */}
       <Card>
         <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
           <SearchInput
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Search by name, department, role, or email..."
+            placeholder="Search by employee name or email..."
             ariaLabel="Search employees"
             className="lg:max-w-sm"
           />
@@ -517,82 +419,98 @@ export function EmployeeDirectoryPage() {
               onChange={setDepartmentFilter}
             />
             <StatusFilter
-              id="employee-status-filter"
-              label="Status"
-              value={activeFilter}
-              options={ACTIVE_STATUS_OPTIONS}
-              onChange={setActiveFilter}
+              id="employee-role-filter"
+              label="Role"
+              value={roleFilter}
+              options={ROLE_FILTER_OPTIONS}
+              onChange={setRoleFilter}
             />
             <StatusFilter
-              id="employee-availability-filter"
-              label="Availability"
-              value={availabilityFilter}
-              options={AVAILABILITY_OPTIONS}
-              onChange={setAvailabilityFilter}
+              id="employee-status-filter"
+              label="Status"
+              value={statusFilter}
+              options={STATUS_FILTER_OPTIONS}
+              onChange={setStatusFilter}
             />
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={resetFilters}
+              >
+                Reset
+              </Button>
+            ) : null}
             <span className="text-xs text-muted-foreground tabular-nums">
-              {filteredEmployees.length} of {employees.length} shown
+              {employees.length} shown
             </span>
           </div>
         </CardContent>
       </Card>
 
-      {/* Directory Table */}
-      <DataTable
-        data={filteredEmployees}
-        columns={columns}
-        getRowKey={(employee) => employee.id}
-        selectedKey={selectedEmployeeId}
-        onRowClick={inspectEmployee}
-        caption="Employee directory using synthetic sample data and local state"
-        emptyState={
-          <EmptyState
-            icon={<Users className="size-5" />}
-            title="No matching employees"
-            description="No synthetic employee entries match your current search or filters."
-            action={
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={resetFilters}
-                >
-                  Reset filters
-                </Button>
-                <Button type="button" size="sm" onClick={openCreateDialog}>
-                  Create User Profile
-                </Button>
-              </div>
-            }
-          />
-        }
-      />
-
-      <UserProfileFormDialog
-        open={profileDialogOpen}
-        onOpenChange={setProfileDialogOpen}
-        editingEmployee={editingEmployee}
-        onSaveProfile={handleSaveProfile}
-      />
-
-      <AssignRoleDialog
-        open={roleDialogOpen}
-        onOpenChange={setRoleDialogOpen}
-        employee={roleTargetEmployee}
-        onAssignRole={handleAssignRole}
-      />
-
-      <ConfirmDialog
-        open={resetDemoConfirmOpen}
-        onOpenChange={setResetDemoConfirmOpen}
-        title="Restore initial synthetic data?"
-        description="This discards all local profile additions, edits, and sample role updates in this view."
-        confirmLabel="Restore demo data"
-        cancelLabel="Cancel"
-        destructive
-        onConfirm={handleResetDemoData}
-      />
+      {filteredQuery.isLoading ? (
+        <LoadingState label="Loading employee directory..." rows={5} />
+      ) : filteredQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive sm:flex-row sm:items-center"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              {filteredQuery.error instanceof Error
+                ? filteredQuery.error.message
+                : 'Unable to load employee directory.'}
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void filteredQuery.refetch()}
+          >
+            <RefreshCw aria-hidden="true" className="size-3.5" />
+            <span>Retry</span>
+          </Button>
+        </div>
+      ) : (
+        <DataTable
+          data={employees}
+          columns={columns}
+          getRowKey={(employee) => employee.id}
+          selectedKey={selectedEmployeeId}
+          onRowClick={inspectEmployee}
+          caption="Employee directory"
+          emptyState={
+            <EmptyState
+              icon={<Users className="size-5" />}
+              title={
+                hasActiveFilters
+                  ? 'No matching employees'
+                  : 'No employees found'
+              }
+              description={
+                hasActiveFilters
+                  ? 'No employees match your current search, department, role, or status filters.'
+                  : 'No employee records were returned for your account.'
+              }
+              action={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={resetFilters}
+                  >
+                    Reset filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        />
+      )}
     </div>
   )
 }

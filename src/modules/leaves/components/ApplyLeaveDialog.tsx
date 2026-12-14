@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, CalendarDays, Info, Loader2, RotateCcw } from 'lucide-react'
+import { AlertCircle, CalendarDays, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -13,50 +13,47 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { LEAVE_TYPE_OPTIONS } from '@/modules/leaves/services/leaves.mock'
 import {
-  createLeaveRequestSchema,
-  type CreateLeaveRequestFormValues,
-} from '@/modules/leaves/schemas/leave.schemas'
-import { calculateLeaveDays } from '@/modules/leaves/utils/leave-helpers'
-import type { CreateLeaveRequestInput } from '@/modules/leaves/types/leave.types'
-import type { Employee } from '@/modules/users/types/employee.types'
+  createLeaveSchema,
+  type CreateLeavePayload,
+} from '@/modules/leaves/schemas/leaves.schemas'
+import {
+  LEAVE_TYPE_SUGGESTIONS,
+  calculateLeaveDays,
+  formatLeaveTypeLabel,
+} from '@/modules/leaves/utils/leave-helpers'
+import { getKolkataTodayString } from '@/modules/reports/utils/reports.utils'
 
 export interface ApplyLeaveDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  eligibleEmployees: readonly Employee[]
-  defaultEmployeeId?: string
-  onSubmitLeave: (input: CreateLeaveRequestInput) => Promise<void> | void
-}
-
-function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+  employeeName: string
+  department: string
+  isSubmittingExternal?: boolean
+  onSubmitLeave: (input: CreateLeavePayload) => Promise<void>
 }
 
 export function ApplyLeaveDialog({
   open,
   onOpenChange,
-  eligibleEmployees,
-  defaultEmployeeId,
+  employeeName,
+  department,
+  isSubmittingExternal = false,
   onSubmitLeave,
 }: ApplyLeaveDialogProps) {
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const initialValues = useMemo<CreateLeaveRequestFormValues>(() => {
-    const today = getTodayIso()
+  const initialValues = useMemo<CreateLeavePayload>(() => {
+    const today = getKolkataTodayString()
     return {
-      employeeId: defaultEmployeeId || eligibleEmployees[0]?.id || '',
-      leaveType: 'Annual',
-      startDate: today,
-      endDate: today,
-      reason: '',
+      leave_type: 'annual',
+      start_date: today,
+      end_date: today,
     }
-  }, [defaultEmployeeId, eligibleEmployees])
+  }, [])
 
   const {
     register,
@@ -64,28 +61,22 @@ export function ApplyLeaveDialog({
     handleSubmit,
     reset,
     formState: { errors, isDirty, isSubmitting },
-  } = useForm<CreateLeaveRequestFormValues>({
-    resolver: zodResolver(createLeaveRequestSchema),
+  } = useForm<CreateLeavePayload>({
+    resolver: zodResolver(createLeaveSchema),
     mode: 'onTouched',
     defaultValues: initialValues,
   })
 
   const [watchedStart, watchedEnd] = useWatch({
     control,
-    name: ['startDate', 'endDate'],
+    name: ['start_date', 'end_date'],
   })
 
   const calculatedDays = calculateLeaveDays(watchedStart ?? '', watchedEnd ?? '')
-
-  useEffect(() => {
-    if (open) {
-      setSubmitError(null)
-      reset(initialValues)
-    }
-  }, [open, initialValues, reset])
+  const busy = isSubmitting || isSubmittingExternal
 
   const handleCloseAttempt = (nextOpen: boolean) => {
-    if (!nextOpen && isDirty && !isSubmitting) {
+    if (!nextOpen && isDirty && !busy) {
       setDiscardConfirmOpen(true)
       return
     }
@@ -101,10 +92,9 @@ export function ApplyLeaveDialog({
     reset(initialValues)
   }
 
-  const onSubmit = async (values: CreateLeaveRequestFormValues) => {
+  const onSubmit = async (values: CreateLeavePayload) => {
     setSubmitError(null)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 150))
       await onSubmitLeave(values)
       reset(initialValues)
       onOpenChange(false)
@@ -112,7 +102,7 @@ export function ApplyLeaveDialog({
       setSubmitError(
         error instanceof Error
           ? error.message
-          : 'Unable to submit leave request. Please check your entries.',
+          : 'Unable to submit leave request.',
       )
     }
   }
@@ -124,71 +114,40 @@ export function ApplyLeaveDialog({
           <DialogHeader>
             <DialogTitle>Submit Leave Request</DialogTitle>
             <DialogDescription>
-              Create a new leave request in local demo state. Submitted requests
-              start with Pending status.
+              Submit a leave request for your authenticated account. Overlapping
+              pending or approved dates are not permitted.
             </DialogDescription>
           </DialogHeader>
 
-          <div
-            role="note"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground"
-          >
-            <Info
-              aria-hidden="true"
-              className="mt-0.5 size-3.5 shrink-0 text-foreground"
-            />
-            <span>
-              Frontend demo only: requests are stored in local memory and reset
-              on browser refresh.
-            </span>
+          <div className="mb-4 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+            <p className="font-medium text-foreground">{employeeName}</p>
+            <p className="mt-0.5 text-muted-foreground">
+              {department || 'Unassigned'}
+            </p>
           </div>
 
           <form
             onSubmit={handleSubmit(onSubmit)}
             noValidate
             className="space-y-4"
-            aria-busy={isSubmitting}
+            aria-busy={busy}
           >
-            <FormField
-              id="leave-employee"
-              label="Employee"
-              required
-              error={errors.employeeId?.message}
-            >
-              <Select
-                id="leave-employee"
-                disabled={isSubmitting || eligibleEmployees.length === 0}
-                aria-invalid={errors.employeeId ? 'true' : 'false'}
-                {...register('employeeId')}
-              >
-                {eligibleEmployees.length === 0 ? (
-                  <option value="">No eligible active employees</option>
-                ) : (
-                  eligibleEmployees.map((employee) => (
-                    <option key={employee.id} value={employee.id}>
-                      {employee.fullName} ({employee.id} · {employee.department})
-                    </option>
-                  ))
-                )}
-              </Select>
-            </FormField>
-
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
                 id="leave-type"
                 label="Leave Type"
                 required
-                error={errors.leaveType?.message}
+                error={errors.leave_type?.message}
               >
                 <Select
                   id="leave-type"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.leaveType ? 'true' : 'false'}
-                  {...register('leaveType')}
+                  disabled={busy}
+                  aria-invalid={errors.leave_type ? 'true' : 'false'}
+                  {...register('leave_type')}
                 >
-                  {LEAVE_TYPE_OPTIONS.map((type) => (
+                  {LEAVE_TYPE_SUGGESTIONS.map((type) => (
                     <option key={type} value={type}>
-                      {type}
+                      {formatLeaveTypeLabel(type)}
                     </option>
                   ))}
                 </Select>
@@ -214,14 +173,14 @@ export function ApplyLeaveDialog({
                 id="leave-start-date"
                 label="Start Date"
                 required
-                error={errors.startDate?.message}
+                error={errors.start_date?.message}
               >
                 <Input
                   id="leave-start-date"
                   type="date"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.startDate ? 'true' : 'false'}
-                  {...register('startDate')}
+                  disabled={busy}
+                  aria-invalid={errors.start_date ? 'true' : 'false'}
+                  {...register('start_date')}
                 />
               </FormField>
 
@@ -229,34 +188,17 @@ export function ApplyLeaveDialog({
                 id="leave-end-date"
                 label="End Date"
                 required
-                error={errors.endDate?.message}
+                error={errors.end_date?.message}
               >
                 <Input
                   id="leave-end-date"
                   type="date"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.endDate ? 'true' : 'false'}
-                  {...register('endDate')}
+                  disabled={busy}
+                  aria-invalid={errors.end_date ? 'true' : 'false'}
+                  {...register('end_date')}
                 />
               </FormField>
             </div>
-
-            <FormField
-              id="leave-reason"
-              label="Reason"
-              required
-              hint="Briefly describe the reason for leave (5–500 characters)."
-              error={errors.reason?.message}
-            >
-              <Textarea
-                id="leave-reason"
-                rows={3}
-                placeholder="e.g. Scheduled family travel or medical appointment"
-                disabled={isSubmitting}
-                aria-invalid={errors.reason ? 'true' : 'false'}
-                {...register('reason')}
-              />
-            </FormField>
 
             {submitError ? (
               <div
@@ -276,7 +218,7 @@ export function ApplyLeaveDialog({
                 type="button"
                 variant="ghost"
                 onClick={handleReset}
-                disabled={isSubmitting || !isDirty}
+                disabled={busy || !isDirty}
               >
                 <RotateCcw aria-hidden="true" className="size-3.5" />
                 <span>Reset</span>
@@ -286,15 +228,12 @@ export function ApplyLeaveDialog({
                   type="button"
                   variant="outline"
                   onClick={() => handleCloseAttempt(false)}
-                  disabled={isSubmitting}
+                  disabled={busy}
                 >
                   Cancel
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting || eligibleEmployees.length === 0}
-                >
-                  {isSubmitting ? (
+                <Button type="submit" disabled={busy}>
+                  {busy ? (
                     <>
                       <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                       <span>Submitting...</span>

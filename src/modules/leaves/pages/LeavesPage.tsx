@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
-  Ban,
+  Archive,
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
   CalendarX2,
   CheckCircle2,
   Plus,
-  RotateCcw,
+  RefreshCw,
   XCircle,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -27,120 +27,112 @@ import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { useAuth } from '@/modules/auth'
 import {
-  LEAVE_STATUS_OPTIONS,
-  LEAVE_TYPE_OPTIONS,
-} from '@/modules/leaves/services/leaves.mock'
+  useArchiveLeaveMutation,
+  useCreateLeaveMutation,
+  useLeaves,
+  useMyLeaves,
+  useReviewLeaveMutation,
+} from '@/modules/leaves/hooks/useLeaves'
+import type {
+  CreateLeavePayload,
+  LeaveDecision,
+  ReviewStatus,
+} from '@/modules/leaves/schemas/leaves.schemas'
+import type { LeaveRecord } from '@/modules/leaves/services/leaves.service'
 import {
-  approveLeaveRequest,
-  cancelLeaveRequest,
-  createLeaveRequest,
-  rejectLeaveRequest,
-  resetLeavesDemoStore,
-  useLeaveStore,
-} from '@/modules/leaves/services/leaves.store'
-import {
-  canCancelLeaveRequest,
+  buildLeaveTypeOptions,
+  calculateLeaveDays,
+  canArchiveLeaveRequest,
   canReviewLeaveRequest,
-  canSubmitLeaveForEmployee,
   computeLeaveSummary,
-  filterLeaveRequests,
+  filterLeaveRecords,
+  formatKolkataBusinessDate,
+  formatLeaveStatusLabel,
+  formatLeaveTypeLabel,
   getLeaveStatusBadgeVariant,
 } from '@/modules/leaves/utils/leave-helpers'
 import { ApplyLeaveDialog } from '@/modules/leaves/components/ApplyLeaveDialog'
-import {
-  LeaveDecisionDialog,
-  type LeaveDecisionMode,
-} from '@/modules/leaves/components/LeaveDecisionDialog'
+import { LeaveDecisionDialog } from '@/modules/leaves/components/LeaveDecisionDialog'
 import { LeaveDetailsDrawerContent } from '@/modules/leaves/components/LeaveDetailsDrawerContent'
-import type {
-  CreateLeaveRequestInput,
-  LeaveRequest,
-  LeaveStatus,
-  LeaveType,
-} from '@/modules/leaves/types/leave.types'
-import { EMPLOYEE_DEPARTMENTS } from '@/modules/users/services/employees.mock'
-import { buildDepartmentOptions } from '@/modules/users/utils/employee-directory'
-import type { Employee } from '@/modules/users/types/employee.types'
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import { buildDirectoryDepartmentOptions } from '@/modules/users/utils/employee-directory'
 
-type LeaveTypeFilter = 'All' | LeaveType
-type LeaveStatusFilter = 'All' | LeaveStatus
-
-const LEAVE_TYPE_FILTER_OPTIONS: readonly FilterOption<LeaveTypeFilter>[] = [
-  { label: 'All types', value: 'All' },
-  ...LEAVE_TYPE_OPTIONS.map((type) => ({ label: type, value: type })),
-]
+type LeaveStatusFilter = 'all' | ReviewStatus
 
 const LEAVE_STATUS_FILTER_OPTIONS: readonly FilterOption<LeaveStatusFilter>[] = [
-  { label: 'All statuses', value: 'All' },
-  ...LEAVE_STATUS_OPTIONS.map((status) => ({ label: status, value: status })),
+  { label: 'All statuses', value: 'all' },
+  { label: 'Pending', value: 'pending' },
+  { label: 'Approved', value: 'approved' },
+  { label: 'Rejected', value: 'rejected' },
 ]
 
-export function LeavesPage() {
+function LeavesWorkspace({
+  leaves,
+  isLoading,
+  isError,
+  error,
+  onRetry,
+}: {
+  leaves: readonly LeaveRecord[]
+  isLoading: boolean
+  isError: boolean
+  error: unknown
+  onRetry: () => void
+}) {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { openDrawer, closeDrawer } = useLayoutContext()
-  const { requests, hasDemoChanges, employees } = useLeaveStore()
 
-  const [isLoading, setIsLoading] = useState(true)
+  const directoryQuery = useDirectoryEmployees({})
+  const createLeaveMutation = useCreateLeaveMutation(user?.id)
+  const reviewLeaveMutation = useReviewLeaveMutation()
+  const archiveLeaveMutation = useArchiveLeaveMutation()
+
   const [searchQuery, setSearchQuery] = useState('')
-  const [departmentFilter, setDepartmentFilter] = useState<string>('All')
-  const [leaveTypeFilter, setLeaveTypeFilter] = useState<LeaveTypeFilter>('All')
-  const [statusFilter, setStatusFilter] = useState<LeaveStatusFilter>('All')
+  const [departmentFilter, setDepartmentFilter] = useState<string>('all')
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState<string>('all')
+  const [statusFilter, setStatusFilter] = useState<LeaveStatusFilter>('all')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
-    null,
-  )
+  const [selectedLeaveId, setSelectedLeaveId] = useState<string | null>(null)
 
   const [applyDialogOpen, setApplyDialogOpen] = useState(false)
   const [decisionDialogState, setDecisionDialogState] = useState<{
     open: boolean
-    mode: LeaveDecisionMode
-    request: LeaveRequest | null
-  }>({ open: false, mode: 'approve', request: null })
-
-  const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null)
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+    decision: LeaveDecision
+    leave: LeaveRecord | null
+  }>({ open: false, decision: 'approved', leave: null })
+  const [archiveTarget, setArchiveTarget] = useState<LeaveRecord | null>(null)
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setIsLoading(false)
-    }, 100)
-    return () => window.clearTimeout(timer)
-  }, [])
+  const employees = useMemo(
+    () => directoryQuery.data ?? [],
+    [directoryQuery.data],
+  )
 
   const employeesById = useMemo(() => {
-    const map = new Map<string, Employee>()
+    const map = new Map<string, EmployeeRecord>()
     for (const employee of employees) {
       map.set(employee.id, employee)
     }
     return map
   }, [employees])
 
-  const eligibleSubmitEmployees = useMemo(
-    () =>
-      employees.filter((employee) =>
-        canSubmitLeaveForEmployee(user, employee, employees),
-      ),
-    [employees, user],
-  )
-
-  const matchedSelfEmployeeId = useMemo(() => {
-    if (!user) return undefined
-    const email = user.email.trim().toLowerCase()
-    return employees.find((item) => item.email.trim().toLowerCase() === email)?.id
-  }, [employees, user])
-
   const departmentOptions = useMemo<readonly FilterOption<string>[]>(
-    () => buildDepartmentOptions(EMPLOYEE_DEPARTMENTS, employees),
+    () => buildDirectoryDepartmentOptions(employees),
     [employees],
   )
 
-  const filteredRequests = useMemo(
+  const leaveTypeOptions = useMemo(
+    () => buildLeaveTypeOptions(leaves),
+    [leaves],
+  )
+
+  const filteredLeaves = useMemo(
     () =>
-      filterLeaveRequests(requests, employeesById, {
+      filterLeaveRecords(leaves, employeesById, {
         searchQuery,
         department: departmentFilter,
         leaveType: leaveTypeFilter,
@@ -149,7 +141,7 @@ export function LeavesPage() {
         dateTo,
       }),
     [
-      requests,
+      leaves,
       employeesById,
       searchQuery,
       departmentFilter,
@@ -160,36 +152,36 @@ export function LeavesPage() {
     ],
   )
 
-  const summary = useMemo(() => computeLeaveSummary(requests), [requests])
+  const summary = useMemo(() => computeLeaveSummary(leaves), [leaves])
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
-    departmentFilter !== 'All' ||
-    leaveTypeFilter !== 'All' ||
-    statusFilter !== 'All' ||
+    departmentFilter !== 'all' ||
+    leaveTypeFilter !== 'all' ||
+    statusFilter !== 'all' ||
     dateFrom.length > 0 ||
     dateTo.length > 0
 
   const resetFilters = () => {
     setSearchQuery('')
-    setDepartmentFilter('All')
-    setLeaveTypeFilter('All')
-    setStatusFilter('All')
+    setDepartmentFilter('all')
+    setLeaveTypeFilter('all')
+    setStatusFilter('all')
     setDateFrom('')
     setDateTo('')
   }
 
   const openDecisionDialog = useCallback(
-    (request: LeaveRequest, mode: LeaveDecisionMode) => {
+    (leave: LeaveRecord, decision: LeaveDecision) => {
       setErrorMessage(null)
-      setDecisionDialogState({ open: true, mode, request })
+      setDecisionDialogState({ open: true, decision, leave })
     },
     [],
   )
 
-  const openCancelConfirm = useCallback((request: LeaveRequest) => {
+  const openArchiveConfirm = useCallback((leave: LeaveRecord) => {
     setErrorMessage(null)
-    setCancelTarget(request)
+    setArchiveTarget(leave)
   }, [])
 
   const openEmployeeProfile = useCallback(
@@ -208,24 +200,28 @@ export function LeavesPage() {
     [closeDrawer, navigate],
   )
 
-  const inspectRequest = useCallback(
-    (request: LeaveRequest) => {
-      const employee = employeesById.get(request.employeeId)
-      const canReview = canReviewLeaveRequest(user, request, employee)
-      const canCancel = canCancelLeaveRequest(user, request, employee)
-      setSelectedRequestId(request.id)
+  const inspectLeave = useCallback(
+    (leave: LeaveRecord) => {
+      const employee = employeesById.get(leave.user_id)
+      const reviewerName = leave.approved_by
+        ? (employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by)
+        : undefined
+      const canReview = canReviewLeaveRequest(user, leave, employee)
+      const canArchive = canArchiveLeaveRequest(user, leave)
+      setSelectedLeaveId(leave.id)
       openDrawer({
-        title: `${request.leaveType} Leave · ${request.id}`,
-        subtitle: `${employee?.fullName ?? request.employeeId} · ${request.status}`,
+        title: `${formatLeaveTypeLabel(leave.leave_type)} Leave`,
+        subtitle: `${employee?.full_name ?? leave.user_id} · ${formatLeaveStatusLabel(leave.status)}`,
         content: (
           <LeaveDetailsDrawerContent
-            request={request}
+            leave={leave}
             employee={employee}
+            reviewerName={reviewerName}
             canApproveOrReject={canReview}
-            canCancel={canCancel}
-            onApprove={(target) => openDecisionDialog(target, 'approve')}
-            onReject={(target) => openDecisionDialog(target, 'reject')}
-            onCancelRequest={openCancelConfirm}
+            canArchive={canArchive}
+            onApprove={(target) => openDecisionDialog(target, 'approved')}
+            onReject={(target) => openDecisionDialog(target, 'rejected')}
+            onArchive={openArchiveConfirm}
             onViewEmployeeProfile={openEmployeeProfile}
             onViewEmployeeLeaveHistory={openEmployeeLeaveHistory}
           />
@@ -237,82 +233,64 @@ export function LeavesPage() {
       user,
       openDrawer,
       openDecisionDialog,
-      openCancelConfirm,
+      openArchiveConfirm,
       openEmployeeProfile,
       openEmployeeLeaveHistory,
     ],
   )
 
-  const handleSubmitLeave = (input: CreateLeaveRequestInput) => {
+  const handleCreateLeave = async (input: CreateLeavePayload) => {
     setErrorMessage(null)
-    const created = createLeaveRequest(input, user, employees)
-    const employee = employeesById.get(created.employeeId)
+    const created = await createLeaveMutation.mutateAsync(input)
+    const days = calculateLeaveDays(created.start_date, created.end_date)
     setFeedbackMessage(
-      `Submitted leave request ${created.id} for ${employee?.fullName ?? created.employeeId} (${created.days} ${created.days === 1 ? 'day' : 'days'}).`,
+      `Submitted ${formatLeaveTypeLabel(created.leave_type)} leave request (${days} ${days === 1 ? 'day' : 'days'}).`,
     )
-    inspectRequest(created)
+    inspectLeave(created)
   }
 
-  const handleConfirmDecision = (
-    requestId: string,
-    mode: LeaveDecisionMode,
-    decisionNote: string,
+  const handleConfirmDecision = async (
+    leaveId: string,
+    decision: LeaveDecision,
   ) => {
     setErrorMessage(null)
-    const updated =
-      mode === 'approve'
-        ? approveLeaveRequest(requestId, user, decisionNote)
-        : rejectLeaveRequest(requestId, user, decisionNote)
-
-    const employee = employeesById.get(updated.employeeId)
+    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision })
     setFeedbackMessage(
-      `${mode === 'approve' ? 'Approved' : 'Rejected'} leave request ${updated.id} for ${employee?.fullName ?? updated.employeeId}.`,
+      `${decision === 'approved' ? 'Approved' : 'Rejected'} leave request ${leaveId}.`,
     )
-    inspectRequest(updated)
+    closeDrawer()
   }
 
-  const handleConfirmCancel = () => {
-    if (!cancelTarget) return
+  const handleConfirmArchive = async () => {
+    if (!archiveTarget) return
     setErrorMessage(null)
     try {
-      const employee = employeesById.get(cancelTarget.employeeId)
-      const updated = cancelLeaveRequest(cancelTarget.id, user, employee)
-      setFeedbackMessage(
-        `Cancelled leave request ${updated.id} for ${employee?.fullName ?? updated.employeeId}.`,
-      )
-      inspectRequest(updated)
-    } catch (error) {
+      await archiveLeaveMutation.mutateAsync(archiveTarget.id)
+      setFeedbackMessage(`Archived leave request ${archiveTarget.id}.`)
+      closeDrawer()
+    } catch (err) {
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Unable to cancel this leave request.',
+        err instanceof Error ? err.message : 'Unable to archive leave request.',
       )
     } finally {
-      setCancelTarget(null)
+      setArchiveTarget(null)
     }
   }
 
-  const handleResetDemoData = () => {
-    resetLeavesDemoStore()
-    setSelectedRequestId(null)
-    setErrorMessage(null)
-    closeDrawer()
-    setFeedbackMessage('Restored initial synthetic leave requests.')
-  }
-
-  const columns: readonly DataTableColumn<LeaveRequest>[] = [
+  const columns: readonly DataTableColumn<LeaveRecord>[] = [
     {
       key: 'employee',
       header: 'Employee',
-      cell: (request) => {
-        const employee = employeesById.get(request.employeeId)
+      cell: (leave) => {
+        const employee = employeesById.get(leave.user_id)
         return (
           <div className="min-w-40">
             <p className="font-medium text-foreground">
-              {employee?.fullName ?? 'Unknown Employee'}
+              {employee?.full_name ??
+                (leave.user_id === user?.id ? user.full_name : leave.user_id)}
             </p>
             <p className="font-mono text-xs text-muted-foreground">
-              {request.employeeId}
+              {leave.user_id}
             </p>
           </div>
         )
@@ -321,65 +299,74 @@ export function LeavesPage() {
     {
       key: 'department',
       header: 'Department',
-      cell: (request) => (
-        <span className="text-foreground">
-          {employeesById.get(request.employeeId)?.department ?? 'Unassigned'}
-        </span>
-      ),
+      cell: (leave) => {
+        const employee = employeesById.get(leave.user_id)
+        const dept =
+          employee?.department ??
+          (leave.user_id === user?.id ? user.department : undefined)
+        return <span className="text-foreground">{dept || 'Unassigned'}</span>
+      },
     },
     {
-      key: 'leaveType',
+      key: 'leave_type',
       header: 'Leave Type',
-      cell: (request) => (
-        <span className="font-medium text-foreground">{request.leaveType}</span>
+      cell: (leave) => (
+        <span className="font-medium text-foreground">
+          {formatLeaveTypeLabel(leave.leave_type)}
+        </span>
       ),
     },
     {
       key: 'dates',
       header: 'Dates',
-      cell: (request) => (
+      cell: (leave) => (
         <div className="min-w-32 text-xs tabular-nums">
-          <p className="text-foreground">{request.startDate}</p>
-          <p className="text-muted-foreground">to {request.endDate}</p>
+          <p className="text-foreground">{leave.start_date}</p>
+          <p className="text-muted-foreground">to {leave.end_date}</p>
         </div>
       ),
     },
     {
       key: 'days',
       header: 'Days',
-      cell: (request) => (
-        <span className="text-xs font-medium text-foreground tabular-nums">
-          {request.days} {request.days === 1 ? 'day' : 'days'}
-        </span>
-      ),
-    },
-    {
-      key: 'reason',
-      header: 'Reason',
-      cell: (request) => (
-        <p
-          title={request.reason}
-          className="max-w-48 truncate text-xs text-muted-foreground"
-        >
-          {request.reason}
-        </p>
-      ),
+      cell: (leave) => {
+        const days = calculateLeaveDays(leave.start_date, leave.end_date)
+        return (
+          <span className="text-xs font-medium text-foreground tabular-nums">
+            {days} {days === 1 ? 'day' : 'days'}
+          </span>
+        )
+      },
     },
     {
       key: 'status',
       header: 'Status',
-      cell: (request) => (
-        <Badge variant={getLeaveStatusBadgeVariant(request.status)}>
-          {request.status}
+      cell: (leave) => (
+        <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
+          {formatLeaveStatusLabel(leave.status)}
         </Badge>
       ),
     },
     {
-      key: 'submittedAt',
+      key: 'submitted',
       header: 'Submitted',
-      cell: (request) => (
+      cell: (leave) => (
         <span className="text-xs text-muted-foreground tabular-nums">
-          {request.submittedAt}
+          {formatKolkataBusinessDate(leave.created_at)}
+        </span>
+      ),
+    },
+    {
+      key: 'reviewer',
+      header: 'Reviewer',
+      cell: (leave) => (
+        <span className="text-xs text-muted-foreground">
+          {leave.approved_by
+            ? (employeesById.get(leave.approved_by)?.full_name ??
+              leave.approved_by)
+            : leave.status === 'pending'
+              ? 'Pending review'
+              : '—'}
         </span>
       ),
     },
@@ -387,10 +374,10 @@ export function LeavesPage() {
       key: 'actions',
       header: 'Actions',
       className: 'text-right',
-      cell: (request) => {
-        const employee = employeesById.get(request.employeeId)
-        const canReview = canReviewLeaveRequest(user, request, employee)
-        const canCancel = canCancelLeaveRequest(user, request, employee)
+      cell: (leave) => {
+        const employee = employeesById.get(leave.user_id)
+        const canReview = canReviewLeaveRequest(user, leave, employee)
+        const canArchive = canArchiveLeaveRequest(user, leave)
         return (
           <div className="flex items-center justify-end gap-1">
             {canReview ? (
@@ -401,9 +388,9 @@ export function LeavesPage() {
                   size="sm"
                   onClick={(event) => {
                     event.stopPropagation()
-                    openDecisionDialog(request, 'approve')
+                    openDecisionDialog(leave, 'approved')
                   }}
-                  aria-label={`Approve ${request.id}`}
+                  aria-label={`Approve ${leave.id}`}
                 >
                   <CheckCircle2
                     aria-hidden="true"
@@ -417,9 +404,9 @@ export function LeavesPage() {
                   size="sm"
                   onClick={(event) => {
                     event.stopPropagation()
-                    openDecisionDialog(request, 'reject')
+                    openDecisionDialog(leave, 'rejected')
                   }}
-                  aria-label={`Reject ${request.id}`}
+                  aria-label={`Reject ${leave.id}`}
                 >
                   <XCircle
                     aria-hidden="true"
@@ -430,19 +417,19 @@ export function LeavesPage() {
               </>
             ) : null}
 
-            {canCancel ? (
+            {canArchive ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={(event) => {
                   event.stopPropagation()
-                  openCancelConfirm(request)
+                  openArchiveConfirm(leave)
                 }}
-                aria-label={`Cancel ${request.id}`}
+                aria-label={`Archive ${leave.id}`}
               >
-                <Ban aria-hidden="true" className="size-3.5" />
-                <span>Cancel</span>
+                <Archive aria-hidden="true" className="size-3.5" />
+                <span>Archive</span>
               </Button>
             ) : null}
 
@@ -452,7 +439,7 @@ export function LeavesPage() {
               size="sm"
               onClick={(event) => {
                 event.stopPropagation()
-                inspectRequest(request)
+                inspectLeave(leave)
               }}
             >
               View
@@ -467,31 +454,19 @@ export function LeavesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Leave Management"
-        description="Submit, review, filter, and manage employee leave requests."
-        badge={<Badge variant="warning">Local Demo State</Badge>}
+        description="Submit, track, and manage employee leave requests."
         actions={
-          <>
-            {hasDemoChanges ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setResetConfirmOpen(true)}
-              >
-                <RotateCcw aria-hidden="true" className="size-4" />
-                <span>Reset Demo Data</span>
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              onClick={() => {
-                setErrorMessage(null)
-                setApplyDialogOpen(true)
-              }}
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              <span>Submit Leave Request</span>
-            </Button>
-          </>
+          <Button
+            type="button"
+            disabled={!user?.id}
+            onClick={() => {
+              setErrorMessage(null)
+              setApplyDialogOpen(true)
+            }}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            <span>Submit Leave Request</span>
+          </Button>
         }
       />
 
@@ -534,47 +509,44 @@ export function LeavesPage() {
         </div>
       ) : null}
 
-      {/* Dashboard Summary */}
       <section aria-label="Leave request summary">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
             title="Total Requests"
-            value={summary.total}
-            subtitle="All synthetic leave requests"
+            value={isLoading ? '...' : summary.total}
+            subtitle="Authorized leave requests"
             icon={<CalendarDays className="size-5" />}
           />
           <SummaryCard
             title="Pending Requests"
-            value={summary.pending}
-            subtitle="Awaiting review or action"
+            value={isLoading ? '...' : summary.pending}
+            subtitle="Awaiting review"
             tone="warning"
             icon={<CalendarClock className="size-5" />}
           />
           <SummaryCard
             title="Approved Requests"
-            value={summary.approved}
+            value={isLoading ? '...' : summary.approved}
             subtitle="Approved leave requests"
             tone="success"
             icon={<CalendarCheck2 className="size-5" />}
           />
           <SummaryCard
             title="Rejected Requests"
-            value={summary.rejected}
+            value={isLoading ? '...' : summary.rejected}
             subtitle="Declined leave requests"
-            tone="default"
             icon={<CalendarX2 className="size-5" />}
           />
         </div>
       </section>
 
-      {/* Search & Filters */}
       <Card>
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SearchInput
               value={searchQuery}
               onChange={setSearchQuery}
-              placeholder="Search by employee name, employee ID, or request ID..."
+              placeholder="Search by employee name, ID, or leave ID..."
               ariaLabel="Search leave requests"
               className="lg:max-w-sm"
             />
@@ -590,7 +562,7 @@ export function LeavesPage() {
                 id="leave-type-filter"
                 label="Type"
                 value={leaveTypeFilter}
-                options={LEAVE_TYPE_FILTER_OPTIONS}
+                options={leaveTypeOptions}
                 onChange={setLeaveTypeFilter}
               />
               <StatusFilter
@@ -648,34 +620,51 @@ export function LeavesPage() {
             </div>
 
             <span className="text-xs text-muted-foreground tabular-nums">
-              {filteredRequests.length} of {requests.length} shown
+              {filteredLeaves.length} of {leaves.length} shown
             </span>
           </div>
         </CardContent>
       </Card>
 
-      {/* Leave Request List */}
       {isLoading ? (
         <LoadingState label="Loading leave requests..." rows={5} />
+      ) : isError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive sm:flex-row sm:items-center"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <span>
+              {error instanceof Error
+                ? error.message
+                : 'Unable to load leave requests.'}
+            </span>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            <RefreshCw aria-hidden="true" className="size-3.5" />
+            <span>Retry</span>
+          </Button>
+        </div>
       ) : (
         <DataTable
-          data={filteredRequests}
+          data={filteredLeaves}
           columns={columns}
-          getRowKey={(request) => request.id}
-          selectedKey={selectedRequestId}
-          onRowClick={inspectRequest}
-          caption="Leave requests using synthetic sample data and local state"
+          getRowKey={(leave) => leave.id}
+          selectedKey={selectedLeaveId}
+          onRowClick={inspectLeave}
+          caption="Leave requests"
           emptyState={
             <EmptyState
               icon={<CalendarDays className="size-5" />}
               title={
-                requests.length === 0
+                leaves.length === 0
                   ? 'No leave requests submitted'
                   : 'No matching leave requests'
               }
               description={
-                requests.length === 0
-                  ? 'Submit a leave request to start tracking approvals in local state.'
+                leaves.length === 0
+                  ? 'Submit a leave request to track approvals.'
                   : 'No leave requests match your current search, status, type, or date filters.'
               }
               action={
@@ -693,6 +682,7 @@ export function LeavesPage() {
                   <Button
                     type="button"
                     size="sm"
+                    disabled={!user?.id}
                     onClick={() => setApplyDialogOpen(true)}
                   >
                     Submit Leave Request
@@ -707,9 +697,10 @@ export function LeavesPage() {
       <ApplyLeaveDialog
         open={applyDialogOpen}
         onOpenChange={setApplyDialogOpen}
-        eligibleEmployees={eligibleSubmitEmployees}
-        defaultEmployeeId={matchedSelfEmployeeId}
-        onSubmitLeave={handleSubmitLeave}
+        employeeName={user?.full_name ?? 'Authenticated User'}
+        department={user?.department ?? 'Unassigned'}
+        isSubmittingExternal={createLeaveMutation.isPending}
+        onSubmitLeave={handleCreateLeave}
       />
 
       <LeaveDecisionDialog
@@ -717,44 +708,76 @@ export function LeavesPage() {
         onOpenChange={(open) =>
           setDecisionDialogState((prev) => ({ ...prev, open }))
         }
-        mode={decisionDialogState.mode}
-        request={decisionDialogState.request}
+        decision={decisionDialogState.decision}
+        leave={decisionDialogState.leave}
         employeeName={
-          decisionDialogState.request
-            ? (employeesById.get(decisionDialogState.request.employeeId)
-                ?.fullName ?? decisionDialogState.request.employeeId)
+          decisionDialogState.leave
+            ? (employeesById.get(decisionDialogState.leave.user_id)
+                ?.full_name ?? decisionDialogState.leave.user_id)
             : ''
         }
+        isSubmittingExternal={reviewLeaveMutation.isPending}
         onConfirmDecision={handleConfirmDecision}
       />
 
       <ConfirmDialog
-        open={cancelTarget !== null}
+        open={archiveTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setCancelTarget(null)
+          if (!open) setArchiveTarget(null)
         }}
-        title="Cancel pending leave request?"
+        title="Archive pending leave request?"
         description={
-          cancelTarget
-            ? `Cancel request ${cancelTarget.id} (${cancelTarget.leaveType} leave from ${cancelTarget.startDate} to ${cancelTarget.endDate})?`
-            : 'Cancel this pending leave request?'
+          archiveTarget
+            ? `Archive ${formatLeaveTypeLabel(archiveTarget.leave_type)} leave (${archiveTarget.start_date} to ${archiveTarget.end_date})?`
+            : 'Archive this pending leave request?'
         }
-        confirmLabel="Cancel request"
-        cancelLabel="Keep pending"
-        destructive
-        onConfirm={handleConfirmCancel}
-      />
-
-      <ConfirmDialog
-        open={resetConfirmOpen}
-        onOpenChange={setResetConfirmOpen}
-        title="Restore initial synthetic leave requests?"
-        description="This discards all local leave submissions, approvals, rejections, and cancellations."
-        confirmLabel="Restore demo data"
+        confirmLabel="Archive"
         cancelLabel="Cancel"
         destructive
-        onConfirm={handleResetDemoData}
+        onConfirm={() => {
+          void handleConfirmArchive()
+        }}
       />
     </div>
   )
+}
+
+function EmployeeLeavesContainer({ userId }: { userId: string }) {
+  const query = useMyLeaves(userId)
+  return (
+    <LeavesWorkspace
+      leaves={query.data ?? []}
+      isLoading={query.isLoading}
+      isError={query.isError}
+      error={query.error}
+      onRetry={() => {
+        void query.refetch()
+      }}
+    />
+  )
+}
+
+function TeamLeavesContainer() {
+  const query = useLeaves({})
+  return (
+    <LeavesWorkspace
+      leaves={query.data ?? []}
+      isLoading={query.isLoading}
+      isError={query.isError}
+      error={query.error}
+      onRetry={() => {
+        void query.refetch()
+      }}
+    />
+  )
+}
+
+export function LeavesPage() {
+  const { user } = useAuth()
+
+  if (user?.role === 'employee' && user.id) {
+    return <EmployeeLeavesContainer userId={user.id} />
+  }
+
+  return <TeamLeavesContainer />
 }

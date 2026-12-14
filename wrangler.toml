@@ -1,0 +1,13 @@
+name = "cms-ems"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "AUTH_SESSION_STORE"
+class_name = "AuthSessionStore"
+script_name = "cms-ems-auth-do"
+
+[[durable_objects.bindings]]
+name = "AUTH_RATE_LIMIT"
+class_name = "AuthRateLimiter"
+script_name = "cms-ems-auth-do"

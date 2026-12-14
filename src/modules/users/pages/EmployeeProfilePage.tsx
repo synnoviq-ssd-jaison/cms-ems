@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
   Briefcase,
+  Building2,
   CalendarDays,
-  CheckCircle2,
   ClipboardList,
   Clock,
-  FolderKanban,
   Gauge,
   History,
   Lock,
   Mail,
-  MapPin,
-  Pencil,
+  RefreshCw,
   Shield,
   User,
 } from 'lucide-react'
@@ -30,93 +28,695 @@ import {
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SummaryCard } from '@/components/shared/SummaryCard'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { StatusFilter, type FilterOption } from '@/components/shared/StatusFilter'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useAuth } from '@/modules/auth'
-import { getSampleRoleLabel } from '@/modules/users/services/employees.mock'
+import { useLeaves, useMyLeaves, type LeaveRecord } from '@/modules/leaves'
+import { calculateLeaveDays } from '@/modules/leaves/utils/leave-helpers'
+import { useTasks } from '@/modules/tasks/hooks/useTasks'
+import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
 import {
-  assignEmployeeSampleRole,
-  saveEmployeeProfile,
-  useEmployeeStore,
-} from '@/modules/users/services/employees.store'
+  useDirectoryEmployee,
+  useDirectoryEmployees,
+  useEmployeeCapacity,
+} from '@/modules/users/hooks/useEmployeeDirectory'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import {
-  getLeaveHistoryForEmployee,
-  getLeaveSummaryForEmployee,
-  getTasksForEmployee,
-} from '@/modules/users/services/employee-profile.mock'
+  formatUserRoleLabel,
+  getCapacityWindow,
+  type CapacityWindowPreset,
+} from '@/modules/users/utils/employee-directory'
 import {
   canViewEmployeeLeaveDetails,
-  formatDailyWorkingCapacity,
+  formatKolkataBusinessDate,
+  formatLeaveStatusLabel,
+  formatTaskLabel,
+  getAvailabilityBadge,
   getLeaveStatusBadgeVariant,
   getTaskPriorityBadgeVariant,
   getTaskStatusBadgeVariant,
 } from '@/modules/users/utils/employee-profile'
-import { UserProfileFormDialog } from '@/modules/users/components/UserProfileFormDialog'
-import { AssignRoleDialog } from '@/modules/users/components/AssignRoleDialog'
-import type {
-  EmployeeAssignedTask,
-  EmployeeLeaveRecord,
-  SampleEmployeeRole,
-  UserProfileFormInput,
-} from '@/modules/users/types/employee.types'
+
+const CAPACITY_PRESET_OPTIONS: readonly FilterOption<CapacityWindowPreset>[] = [
+  { label: 'Today', value: 'today' },
+  { label: 'Current Week', value: 'week' },
+  { label: 'Current Month', value: 'month' },
+]
+
+function LeaveTableContent({
+  employee,
+  leaves,
+  isLoading,
+  isError,
+  error,
+  reviewersById,
+}: {
+  employee: EmployeeRecord
+  leaves: readonly LeaveRecord[]
+  isLoading: boolean
+  isError: boolean
+  error: unknown
+  reviewersById: ReadonlyMap<string, string>
+}) {
+  const leaveColumns: readonly DataTableColumn<LeaveRecord>[] = [
+    {
+      key: 'leave_type',
+      header: 'Leave Type',
+      cell: (record) => (
+        <span className="font-medium capitalize text-foreground">
+          {record.leave_type}
+        </span>
+      ),
+    },
+    {
+      key: 'dates',
+      header: 'Dates',
+      cell: (record) => (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {record.start_date === record.end_date
+            ? record.start_date
+            : `${record.start_date} to ${record.end_date}`}
+        </span>
+      ),
+    },
+    {
+      key: 'days',
+      header: 'Days',
+      cell: (record) => {
+        const days = calculateLeaveDays(record.start_date, record.end_date)
+        return (
+          <span className="text-xs font-medium text-foreground tabular-nums">
+            {days} {days === 1 ? 'day' : 'days'}
+          </span>
+        )
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (record) => (
+        <Badge variant={getLeaveStatusBadgeVariant(record.status)}>
+          {formatLeaveStatusLabel(record.status)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'approved_by',
+      header: 'Reviewer',
+      cell: (record) => (
+        <span className="text-xs text-muted-foreground">
+          {record.approved_by
+            ? (reviewersById.get(record.approved_by) ?? record.approved_by)
+            : record.status === 'pending'
+              ? 'Pending review'
+              : '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'created_at',
+      header: 'Submitted',
+      cell: (record) => (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {formatKolkataBusinessDate(record.created_at)}
+        </span>
+      ),
+    },
+  ]
+
+  if (isLoading) {
+    return <LoadingState label="Loading leave records..." rows={3} />
+  }
+
+  if (isError) {
+    return (
+      <div
+        role="alert"
+        className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+      >
+        {error instanceof Error
+          ? error.message
+          : 'Unable to load leave history.'}
+      </div>
+    )
+  }
+
+  return (
+    <DataTable
+      data={leaves}
+      columns={leaveColumns}
+      getRowKey={(record) => record.id}
+      caption={`Leave history for ${employee.full_name}`}
+      emptyState={
+        <EmptyState
+          icon={<CalendarDays className="size-5" />}
+          title="No leave history"
+          description="No leave requests have been recorded for this employee."
+        />
+      }
+    />
+  )
+}
+
+function SelfLeaveSection({
+  employee,
+  reviewersById,
+}: {
+  employee: EmployeeRecord
+  reviewersById: ReadonlyMap<string, string>
+}) {
+  const query = useMyLeaves(employee.id)
+  return (
+    <LeaveTableContent
+      employee={employee}
+      leaves={query.data ?? []}
+      isLoading={query.isLoading}
+      isError={query.isError}
+      error={query.error}
+      reviewersById={reviewersById}
+    />
+  )
+}
+
+function AuthorizedTeamLeaveSection({
+  employee,
+  reviewersById,
+}: {
+  employee: EmployeeRecord
+  reviewersById: ReadonlyMap<string, string>
+}) {
+  const query = useLeaves({ userId: employee.id })
+  return (
+    <LeaveTableContent
+      employee={employee}
+      leaves={query.data ?? []}
+      isLoading={query.isLoading}
+      isError={query.isError}
+      error={query.error}
+      reviewersById={reviewersById}
+    />
+  )
+}
+
+function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [capacityPreset, setCapacityPreset] =
+    useState<CapacityWindowPreset>('week')
+
+  const capacityWindow = useMemo(
+    () => getCapacityWindow(capacityPreset),
+    [capacityPreset],
+  )
+
+  const capacityState = useEmployeeCapacity({
+    employeeId: employee.id,
+    workingDays: capacityWindow.workingDays,
+    rangeStart: capacityWindow.rangeStart,
+    rangeEnd: capacityWindow.rangeEnd,
+  })
+
+  const departmentEmployeesQuery = useDirectoryEmployees(
+    employee.department
+      ? { department: employee.department, status: 'active' }
+      : {},
+  )
+
+  const tasksQuery = useTasks({ assigneeId: employee.id })
+  const allDirectoryQuery = useDirectoryEmployees({})
+
+  const canViewLeave = useMemo(
+    () => canViewEmployeeLeaveDetails(user, employee),
+    [user, employee],
+  )
+
+  const reviewersById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of allDirectoryQuery.data ?? []) {
+      map.set(item.id, item.full_name)
+    }
+    return map
+  }, [allDirectoryQuery.data])
+
+  const departmentWorkloadStats = useMemo(() => {
+    const members = (departmentEmployeesQuery.data ?? []).filter(
+      (item) => item.department === employee.department && item.is_active,
+    )
+    const totalDailyCapacity = members.reduce(
+      (sum, item) => sum + Number(item.daily_capacity_hrs || 0),
+      0,
+    )
+    return {
+      activeCount: members.length,
+      totalDailyCapacity: Math.round(totalDailyCapacity * 10) / 10,
+    }
+  }, [departmentEmployeesQuery.data, employee.department])
+
+  const tasks = tasksQuery.data ?? []
+  const capacity = capacityState.capacity
+  const availabilityBadge = capacity
+    ? getAvailabilityBadge(capacity.availabilityStatus)
+    : null
+
+  const taskColumns: readonly DataTableColumn<TaskRecord>[] = [
+    {
+      key: 'title',
+      header: 'Task',
+      cell: (task) => (
+        <div className="min-w-48">
+          <p className="font-medium text-foreground">{task.title}</p>
+          <p className="font-mono text-[11px] text-muted-foreground">
+            {task.id}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'est_hours',
+      header: 'Est. Hours',
+      cell: (task) => (
+        <span className="text-xs font-medium text-foreground tabular-nums">
+          {task.est_hours}h
+        </span>
+      ),
+    },
+    {
+      key: 'due_date',
+      header: 'Due Date',
+      cell: (task) => (
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {task.due_date}
+        </span>
+      ),
+    },
+    {
+      key: 'priority',
+      header: 'Priority',
+      cell: (task) => (
+        <Badge
+          variant={getTaskPriorityBadgeVariant(task.priority)}
+          className="capitalize"
+        >
+          {formatTaskLabel(task.priority)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (task) => (
+        <Badge
+          variant={getTaskStatusBadgeVariant(task.status)}
+          className="capitalize"
+        >
+          {formatTaskLabel(task.status)}
+        </Badge>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={employee.full_name}
+        description={`${employee.department || 'Unassigned'} · ${formatUserRoleLabel(employee.role)}`}
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge label={employee.is_active ? 'Active' : 'Inactive'} />
+            {availabilityBadge ? (
+              <Badge variant={availabilityBadge.variant}>
+                {availabilityBadge.label}
+              </Badge>
+            ) : null}
+          </div>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/employees')}
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              <span>Back to Employee Directory</span>
+            </Button>
+            {user?.role === 'director' ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/director/users')}
+              >
+                <Shield aria-hidden="true" className="size-4" />
+                <span>Manage in User Management</span>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      <section aria-label="Employee profile overview metrics">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <SummaryCard
+            title="Daily Working Capacity"
+            value={`${employee.daily_capacity_hrs} hrs/day`}
+            subtitle={
+              capacity
+                ? `${capacity.normalCapacityHours}h base in selected window`
+                : 'Configured daily capacity'
+            }
+            tone="info"
+            icon={<Gauge className="size-5" />}
+          />
+          <SummaryCard
+            title="Available Capacity"
+            value={
+              capacityState.isLoading
+                ? '...'
+                : capacity
+                  ? `${capacity.remainingCapacityHours} hrs`
+                  : '—'
+            }
+            subtitle={
+              capacity
+                ? `${capacity.assignedWorkloadHours}h assigned · ${capacity.approvedLeaveDays} leave days`
+                : 'Capacity status'
+            }
+            tone={
+              availabilityBadge?.variant === 'success'
+                ? 'success'
+                : availabilityBadge?.variant === 'warning'
+                  ? 'warning'
+                  : 'default'
+            }
+            icon={<Clock className="size-5" />}
+          />
+          <SummaryCard
+            title="Assigned Tasks"
+            value={tasksQuery.isLoading ? '...' : tasks.length}
+            subtitle={
+              capacity
+                ? `${capacity.assignedWorkloadHours}h open workload`
+                : 'Active assigned tasks'
+            }
+            icon={<ClipboardList className="size-5" />}
+          />
+          <SummaryCard
+            title="Approved Leave Days"
+            value={
+              !canViewLeave
+                ? 'Restricted'
+                : capacityState.isLoading
+                  ? '...'
+                  : capacity
+                    ? `${capacity.approvedLeaveDays} days`
+                    : '0 days'
+            }
+            subtitle={
+              canViewLeave
+                ? `${capacityWindow.rangeStart} to ${capacityWindow.rangeEnd}`
+                : 'Visible to employee & authorized leads'
+            }
+            tone={canViewLeave ? 'success' : 'default'}
+            icon={<CalendarDays className="size-5" />}
+          />
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card className="lg:col-span-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <User aria-hidden="true" className="size-4 text-muted-foreground" />
+              <span>Basic Information</span>
+            </CardTitle>
+            <CardDescription>
+              Employee identity, department, role, and account status
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Employee Name</dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {employee.full_name}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Employee ID</dt>
+                <dd className="mt-1 truncate font-mono font-medium text-foreground">
+                  {employee.id}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3 sm:col-span-2">
+                <dt className="flex items-center gap-1.5 text-muted-foreground">
+                  <Mail aria-hidden="true" className="size-3.5" />
+                  <span>Email</span>
+                </dt>
+                <dd className="mt-1 truncate font-medium text-foreground">
+                  {employee.email}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Department</dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {employee.department || 'Unassigned'}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Role</dt>
+                <dd className="mt-1">
+                  <Badge variant="outline">
+                    {formatUserRoleLabel(employee.role)}
+                  </Badge>
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Account Status</dt>
+                <dd className="mt-1.5">
+                  <StatusBadge
+                    label={employee.is_active ? 'Active' : 'Inactive'}
+                  />
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Profile Created</dt>
+                <dd className="mt-1 font-medium text-foreground tabular-nums">
+                  {formatKolkataBusinessDate(employee.created_at)}
+                </dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-6">
+          <CardHeader className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2">
+                <Briefcase
+                  aria-hidden="true"
+                  className="size-4 text-muted-foreground"
+                />
+                <span>Working &amp; Capacity Information</span>
+              </CardTitle>
+              <CardDescription>
+                {capacityWindow.rangeStart} to {capacityWindow.rangeEnd} (
+                {capacityWindow.workingDays}d window)
+              </CardDescription>
+            </div>
+            <StatusFilter
+              id="profile-capacity-window"
+              label="Window"
+              value={capacityPreset}
+              options={CAPACITY_PRESET_OPTIONS}
+              onChange={setCapacityPreset}
+            />
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {capacityState.isLoading ? (
+              <LoadingState label="Calculating employee capacity..." rows={3} />
+            ) : capacityState.isError || !capacity ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+              >
+                Unable to load live capacity calculations for this employee.
+              </div>
+            ) : (
+              <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                <div className="rounded-lg border border-border p-3">
+                  <dt className="text-muted-foreground">Availability</dt>
+                  <dd className="mt-1.5">
+                    {availabilityBadge ? (
+                      <Badge variant={availabilityBadge.variant}>
+                        {availabilityBadge.label}
+                      </Badge>
+                    ) : null}
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <dt className="text-muted-foreground">
+                    Leave-Adjusted Capacity
+                  </dt>
+                  <dd className="mt-1 font-semibold text-foreground tabular-nums">
+                    {capacity.leaveAdjustedCapacityHours} hrs (
+                    {capacity.approvedLeaveDays} leave days)
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <dt className="text-muted-foreground">Assigned Workload</dt>
+                  <dd className="mt-1 font-semibold text-foreground tabular-nums">
+                    {capacity.assignedWorkloadHours} hrs
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <dt className="text-muted-foreground">Available Capacity</dt>
+                  <dd className="mt-1 font-semibold text-foreground tabular-nums">
+                    {capacity.remainingCapacityHours} hrs
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <dt className="text-muted-foreground">
+                    Recorded Working Hours
+                  </dt>
+                  <dd className="mt-1 font-medium text-foreground tabular-nums">
+                    {capacity.recordedWorkingHours} hrs
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <dt className="flex items-center gap-1.5 text-muted-foreground">
+                    <Building2 aria-hidden="true" className="size-3.5" />
+                    <span>Department Capacity</span>
+                  </dt>
+                  <dd className="mt-1 font-medium text-foreground tabular-nums">
+                    {departmentEmployeesQuery.isLoading
+                      ? '...'
+                      : `${departmentWorkloadStats.activeCount} active · ${departmentWorkloadStats.totalDailyCapacity} hrs/day`}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2">
+              <ClipboardList
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              <span>Assigned Tasks</span>
+            </CardTitle>
+            <CardDescription>
+              Authorized tasks currently assigned to {employee.full_name}
+            </CardDescription>
+          </div>
+          <Badge variant="outline">{tasks.length} tasks</Badge>
+        </CardHeader>
+        <CardContent>
+          {tasksQuery.isLoading ? (
+            <LoadingState label="Loading assigned tasks..." rows={3} />
+          ) : tasksQuery.isError ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+            >
+              {tasksQuery.error instanceof Error
+                ? tasksQuery.error.message
+                : 'Unable to load assigned tasks.'}
+            </div>
+          ) : (
+            <DataTable
+              data={tasks}
+              columns={taskColumns}
+              getRowKey={(task) => task.id}
+              caption={`Assigned tasks for ${employee.full_name}`}
+              emptyState={
+                <EmptyState
+                  icon={<ClipboardList className="size-5" />}
+                  title="No assigned tasks"
+                  description="No authorized tasks are currently assigned to this employee."
+                />
+              }
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2">
+              <CalendarDays
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              <span>Leave Information</span>
+            </CardTitle>
+            <CardDescription>
+              Approved leave records and leave history
+            </CardDescription>
+          </div>
+          {canViewLeave ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/employees/${employee.id}/leaves`)}
+            >
+              <History aria-hidden="true" className="size-3.5" />
+              <span>View Leave History</span>
+            </Button>
+          ) : (
+            <Badge variant="muted">Restricted View</Badge>
+          )}
+        </CardHeader>
+        <CardContent>
+          {!canViewLeave ? (
+            <EmptyState
+              icon={<Lock className="size-5" />}
+              title="Leave details restricted"
+              description="Approved leave details and leave history are visible only to the employee and authorized department leads, system managers, or directors."
+            />
+          ) : user?.id === employee.id ? (
+            <SelfLeaveSection
+              employee={employee}
+              reviewersById={reviewersById}
+            />
+          ) : (
+            <AuthorizedTeamLeaveSection
+              employee={employee}
+              reviewersById={reviewersById}
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
 
 export function EmployeeProfilePage() {
   const { employeeId } = useParams<{ employeeId: string }>()
   const navigate = useNavigate()
-  const { user } = useAuth()
-  const { employees } = useEmployeeStore()
+  const employeeQuery = useDirectoryEmployee(employeeId)
+  const employee = employeeQuery.data
 
-  const [isLoading, setIsLoading] = useState(true)
-  const [profileDialogOpen, setProfileDialogOpen] = useState(false)
-  const [roleDialogOpen, setRoleDialogOpen] = useState(false)
-  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null)
-
-  useEffect(() => {
-    setIsLoading(true)
-    const timer = window.setTimeout(() => {
-      setIsLoading(false)
-    }, 100)
-    return () => window.clearTimeout(timer)
-  }, [employeeId])
-
-  const employee = useMemo(
-    () => employees.find((item) => item.id === employeeId),
-    [employees, employeeId],
-  )
-
-  const tasks = useMemo(
-    () => (employee ? getTasksForEmployee(employee.id) : []),
-    [employee],
-  )
-
-  const leaveHistory = useMemo(
-    () => (employee ? getLeaveHistoryForEmployee(employee.id) : []),
-    [employee],
-  )
-
-  const leaveSummary = useMemo(
-    () => (employee ? getLeaveSummaryForEmployee(employee.id) : null),
-    [employee],
-  )
-
-  const canViewLeave = useMemo(
-    () => (employee ? canViewEmployeeLeaveDetails(user, employee) : false),
-    [user, employee],
-  )
-
-  const goBackToDirectory = () => {
-    navigate('/employees')
-  }
-
-  if (isLoading) {
+  if (employeeQuery.isLoading) {
     return (
       <div className="space-y-6">
         <PageHeader
           title="Employee Profile"
-          description="Loading employee details and workspace allocations..."
+          description="Loading employee details and workspace capacity..."
           actions={
-            <Button type="button" variant="outline" onClick={goBackToDirectory}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/employees')}
+            >
               <ArrowLeft aria-hidden="true" className="size-4" />
               <span>Back to Employee Directory</span>
             </Button>
@@ -127,14 +727,18 @@ export function EmployeeProfilePage() {
     )
   }
 
-  if (!employee) {
+  if (employeeQuery.isError || !employee) {
     return (
       <div className="space-y-6">
         <PageHeader
           title="Employee Profile"
-          description="Unable to locate the requested employee record."
+          description="Unable to load the requested employee record."
           actions={
-            <Button type="button" variant="outline" onClick={goBackToDirectory}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/employees')}
+            >
               <ArrowLeft aria-hidden="true" className="size-4" />
               <span>Back to Employee Directory</span>
             </Button>
@@ -151,538 +755,37 @@ export function EmployeeProfilePage() {
             />
             <div className="space-y-1">
               <h2 className="text-sm font-semibold text-destructive">
-                Employee record not found
+                Employee profile unavailable
               </h2>
               <p className="text-xs text-muted-foreground">
-                No employee matches ID{' '}
-                <code className="font-mono">{employeeId ?? 'unknown'}</code> in the
-                current synthetic directory.
+                {employeeQuery.error instanceof Error
+                  ? employeeQuery.error.message
+                  : `No employee record found for ID ${employeeId ?? 'unknown'}.`}
               </p>
             </div>
           </div>
-          <Button type="button" size="sm" onClick={goBackToDirectory}>
-            Return to Directory
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void employeeQuery.refetch()}
+            >
+              <RefreshCw aria-hidden="true" className="size-3.5" />
+              <span>Retry</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => navigate('/employees')}
+            >
+              Return to Directory
+            </Button>
+          </div>
         </div>
       </div>
     )
   }
 
-  const capacityInfo = formatDailyWorkingCapacity(employee.capacity)
-
-  const handleSaveProfile = (
-    values: UserProfileFormInput,
-    editingEmployeeId?: string,
-  ) => {
-    const updated = saveEmployeeProfile(values, editingEmployeeId)
-    if (updated) {
-      setFeedbackMessage(
-        `Updated "${updated.fullName}" in local demo state. Changes reset on browser refresh.`,
-      )
-    }
-  }
-
-  const handleAssignRole = (targetId: string, newRole: SampleEmployeeRole) => {
-    const updated = assignEmployeeSampleRole(targetId, newRole)
-    if (updated) {
-      setFeedbackMessage(
-        `Updated sample role to "${getSampleRoleLabel(newRole)}" for ${updated.fullName} in local demo state.`,
-      )
-    }
-  }
-
-  const taskColumns: readonly DataTableColumn<EmployeeAssignedTask>[] = [
-    {
-      key: 'id',
-      header: 'Task ID',
-      cell: (task) => (
-        <span className="font-mono text-xs text-muted-foreground">{task.id}</span>
-      ),
-    },
-    {
-      key: 'title',
-      header: 'Task & Project',
-      cell: (task) => (
-        <div className="min-w-48">
-          <p className="font-medium text-foreground">{task.title}</p>
-          <p className="text-xs text-muted-foreground">{task.projectName}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'dueDate',
-      header: 'Due Date',
-      cell: (task) => (
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {task.dueDate}
-        </span>
-      ),
-    },
-    {
-      key: 'priority',
-      header: 'Priority',
-      cell: (task) => (
-        <Badge variant={getTaskPriorityBadgeVariant(task.priority)}>
-          {task.priority}
-        </Badge>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      cell: (task) => (
-        <Badge variant={getTaskStatusBadgeVariant(task.status)}>
-          {task.status}
-        </Badge>
-      ),
-    },
-  ]
-
-  const leaveColumns: readonly DataTableColumn<EmployeeLeaveRecord>[] = [
-    {
-      key: 'id',
-      header: 'Request ID',
-      cell: (record) => (
-        <span className="font-mono text-xs text-muted-foreground">
-          {record.id}
-        </span>
-      ),
-    },
-    {
-      key: 'leaveType',
-      header: 'Leave Type',
-      cell: (record) => (
-        <span className="font-medium text-foreground">{record.leaveType}</span>
-      ),
-    },
-    {
-      key: 'dates',
-      header: 'Dates',
-      cell: (record) => (
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {record.startDate === record.endDate
-            ? record.startDate
-            : `${record.startDate} to ${record.endDate}`}
-        </span>
-      ),
-    },
-    {
-      key: 'days',
-      header: 'Days',
-      cell: (record) => (
-        <span className="text-xs font-medium text-foreground tabular-nums">
-          {record.days} {record.days === 1 ? 'day' : 'days'}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      cell: (record) => (
-        <Badge variant={getLeaveStatusBadgeVariant(record.status)}>
-          {record.status}
-        </Badge>
-      ),
-    },
-    {
-      key: 'details',
-      header: 'Reason & Reviewer',
-      cell: (record) => (
-        <div className="min-w-40">
-          <p className="text-xs text-foreground">{record.reason}</p>
-          <p className="text-[11px] text-muted-foreground">
-            {record.reviewedBy ? `Reviewed by ${record.reviewedBy}` : 'Pending review'}
-          </p>
-        </div>
-      ),
-    },
-  ]
-
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title={employee.fullName}
-        description={`${employee.jobTitle} · ${employee.department} · ${employee.id}`}
-        badge={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge label={employee.activeStatus} />
-            <StatusBadge label={employee.availability} />
-            <Badge variant="warning">Local Demo Profile</Badge>
-          </div>
-        }
-        actions={
-          <>
-            <Button type="button" variant="outline" onClick={goBackToDirectory}>
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              <span>Back to Employee Directory</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setProfileDialogOpen(true)}
-            >
-              <Pencil aria-hidden="true" className="size-4" />
-              <span>Edit Profile</span>
-            </Button>
-            <Button type="button" onClick={() => setRoleDialogOpen(true)}>
-              <Shield aria-hidden="true" className="size-4" />
-              <span>Assign Sample Role</span>
-            </Button>
-          </>
-        }
-      />
-
-      <div
-        role="note"
-        className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground"
-      >
-        <span className="font-medium text-foreground">Frontend Demo Mode:</span>{' '}
-        Employee profile, task allocations, and leave details use synthetic data in
-        local state only. No financial or live database records are accessed.
-      </div>
-
-      {feedbackMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
-        >
-          <div className="flex items-center gap-2">
-            <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-            <span>{feedbackMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedbackMessage(null)}
-            className="font-medium underline underline-offset-4"
-          >
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-
-      {/* Top KPI summary */}
-      <section aria-label="Employee profile overview metrics">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            title="Daily Working Capacity"
-            value={`${capacityInfo.hoursPerDay} hrs/day`}
-            subtitle={`${employee.capacity}% of standard 8h capacity`}
-            tone="info"
-            icon={<Gauge className="size-5" />}
-          />
-          <SummaryCard
-            title="Availability"
-            value={employee.availability}
-            subtitle={`Account status: ${employee.activeStatus}`}
-            tone={
-              employee.availability === 'Available'
-                ? 'success'
-                : employee.availability === 'Busy'
-                  ? 'warning'
-                  : 'default'
-            }
-            icon={<Clock className="size-5" />}
-          />
-          <SummaryCard
-            title="Assigned Tasks"
-            value={tasks.length}
-            subtitle={`${employee.assignedProjectsCount} active projects`}
-            icon={<ClipboardList className="size-5" />}
-          />
-          <SummaryCard
-            title="Leave Balance"
-            value={
-              canViewLeave && leaveSummary
-                ? `${leaveSummary.remainingDays} days`
-                : 'Restricted'
-            }
-            subtitle={
-              canViewLeave && leaveSummary
-                ? `${leaveSummary.approvedDaysUsed} of ${leaveSummary.annualAllowanceDays} annual days approved`
-                : 'Visible to employee & authorized leads'
-            }
-            tone={canViewLeave ? 'success' : 'default'}
-            icon={<CalendarDays className="size-5" />}
-          />
-        </div>
-      </section>
-
-      {/* Basic & Working Information */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <User aria-hidden="true" className="size-4 text-muted-foreground" />
-              <span>Basic Information</span>
-            </CardTitle>
-            <CardDescription>
-              Core employee identity, department, and role metadata
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Employee Name</dt>
-                <dd className="mt-1 font-medium text-foreground">
-                  {employee.fullName}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Employee ID</dt>
-                <dd className="mt-1 font-mono font-medium text-foreground">
-                  {employee.id}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3 sm:col-span-2">
-                <dt className="flex items-center gap-1.5 text-muted-foreground">
-                  <Mail aria-hidden="true" className="size-3.5" />
-                  <span>Email</span>
-                </dt>
-                <dd className="mt-1 truncate font-medium text-foreground">
-                  {employee.email}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Department</dt>
-                <dd className="mt-1 font-medium text-foreground">
-                  {employee.department}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Job Title / Role</dt>
-                <dd className="mt-1 font-medium text-foreground">
-                  {employee.jobTitle}
-                </dd>
-                <dd className="mt-1">
-                  <Badge variant="outline">
-                    {getSampleRoleLabel(employee.sampleRole)}
-                  </Badge>
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Account Status</dt>
-                <dd className="mt-1.5">
-                  <StatusBadge label={employee.activeStatus} />
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="flex items-center gap-1.5 text-muted-foreground">
-                  <MapPin aria-hidden="true" className="size-3.5" />
-                  <span>Location</span>
-                </dt>
-                <dd className="mt-1 font-medium text-foreground">
-                  {employee.location}
-                </dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Briefcase
-                aria-hidden="true"
-                className="size-4 text-muted-foreground"
-              />
-              <span>Working Information</span>
-            </CardTitle>
-            <CardDescription>
-              Daily working capacity, availability, and project allocation
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-lg border border-border bg-muted/20 p-4">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-muted-foreground">
-                  Daily Working Capacity
-                </span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {capacityInfo.label}
-                </span>
-              </div>
-              <div
-                aria-hidden="true"
-                className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-muted"
-              >
-                <div
-                  className="h-full rounded-full bg-primary transition-all"
-                  style={{
-                    width: `${Math.min(100, Math.max(0, employee.capacity))}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Employee Availability</dt>
-                <dd className="mt-1.5">
-                  <StatusBadge label={employee.availability} />
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="flex items-center gap-1.5 text-muted-foreground">
-                  <FolderKanban aria-hidden="true" className="size-3.5" />
-                  <span>Assigned Projects</span>
-                </dt>
-                <dd className="mt-1 font-medium text-foreground tabular-nums">
-                  {employee.assignedProjectsCount}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Reporting Manager</dt>
-                <dd className="mt-1 font-medium text-foreground">
-                  {employee.manager}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border p-3">
-                <dt className="text-muted-foreground">Joined Date</dt>
-                <dd className="mt-1 font-medium text-foreground tabular-nums">
-                  {employee.joinedDate}
-                </dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Assigned Tasks */}
-      <Card>
-        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardList
-                aria-hidden="true"
-                className="size-4 text-muted-foreground"
-              />
-              <span>Assigned Tasks</span>
-            </CardTitle>
-            <CardDescription>
-              Synthetic sample task assignments associated with {employee.fullName}
-            </CardDescription>
-          </div>
-          <Badge variant="outline">{tasks.length} tasks</Badge>
-        </CardHeader>
-        <CardContent>
-          <DataTable
-            data={tasks}
-            columns={taskColumns}
-            getRowKey={(task) => task.id}
-            caption={`Assigned tasks for ${employee.fullName}`}
-            emptyState={
-              <EmptyState
-                icon={<ClipboardList className="size-5" />}
-                title="No assigned tasks"
-                description="This employee currently has no active sample tasks assigned."
-              />
-            }
-          />
-        </CardContent>
-      </Card>
-
-      {/* Leave Information */}
-      <Card>
-        <CardHeader className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2">
-              <CalendarDays
-                aria-hidden="true"
-                className="size-4 text-muted-foreground"
-              />
-              <span>Leave Information</span>
-            </CardTitle>
-            <CardDescription>
-              Approved leave summary and synthetic leave request history
-            </CardDescription>
-          </div>
-          {canViewLeave ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{leaveHistory.length} records</Badge>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => navigate(`/employees/${employee.id}/leaves`)}
-              >
-                <History aria-hidden="true" className="size-3.5" />
-                <span>View Leave History</span>
-              </Button>
-            </div>
-          ) : (
-            <Badge variant="muted">Restricted View</Badge>
-          )}
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {!canViewLeave ? (
-            <EmptyState
-              icon={<Lock className="size-5" />}
-              title="Leave details restricted"
-              description="Approved leave details and leave history are visible only to the employee and authorized department leads, system managers, or directors."
-            />
-          ) : (
-            <>
-              {leaveSummary ? (
-                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <p className="text-muted-foreground">Annual Allowance</p>
-                    <p className="mt-1 font-semibold text-foreground tabular-nums">
-                      {leaveSummary.annualAllowanceDays} days
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <p className="text-muted-foreground">Approved Days Used</p>
-                    <p className="mt-1 font-semibold text-foreground tabular-nums">
-                      {leaveSummary.approvedDaysUsed} days
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <p className="text-muted-foreground">Pending Requests</p>
-                    <p className="mt-1 font-semibold text-foreground tabular-nums">
-                      {leaveSummary.pendingRequestsCount}
-                    </p>
-                  </div>
-                  <div className="rounded-lg border border-border bg-muted/20 p-3">
-                    <p className="text-muted-foreground">Latest Approved Leave</p>
-                    <p className="mt-1 font-medium text-foreground">
-                      {leaveSummary.currentApprovedWindow ?? 'None recorded'}
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-
-              <DataTable
-                data={leaveHistory}
-                columns={leaveColumns}
-                getRowKey={(record) => record.id}
-                caption={`Leave history for ${employee.fullName}`}
-                emptyState={
-                  <EmptyState
-                    icon={<CalendarDays className="size-5" />}
-                    title="No leave history"
-                    description="No synthetic leave requests have been recorded for this employee."
-                  />
-                }
-              />
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <UserProfileFormDialog
-        open={profileDialogOpen}
-        onOpenChange={setProfileDialogOpen}
-        editingEmployee={employee}
-        onSaveProfile={handleSaveProfile}
-      />
-
-      <AssignRoleDialog
-        open={roleDialogOpen}
-        onOpenChange={setRoleDialogOpen}
-        employee={employee}
-        onAssignRole={handleAssignRole}
-      />
-    </div>
-  )
+  return <EmployeeProfileContent employee={employee} />
 }

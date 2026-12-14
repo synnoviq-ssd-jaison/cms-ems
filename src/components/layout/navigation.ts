@@ -1,5 +1,6 @@
 import {
   DollarSign,
+  FolderKanban,
   LayoutDashboard,
   Target,
   UserCheck,
@@ -41,6 +42,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/leads',
     icon: Target,
     roles: ['director', 'system_manager', 'dept_lead'],
+  },
+  {
+    label: 'Projects',
+    to: '/projects',
+    icon: FolderKanban,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
   },
   {
     label: 'User Management',

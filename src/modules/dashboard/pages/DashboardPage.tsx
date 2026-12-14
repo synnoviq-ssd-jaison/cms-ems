@@ -136,16 +136,6 @@ export function DashboardPage() {
         }
       />
 
-      {/* Synthetic data boundary banner */}
-      <div
-        role="note"
-        className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground"
-      >
-        <span className="font-medium text-foreground">Preview Notice:</span> Metrics
-        and activity below use synthetic sample data for layout verification and do not
-        reflect live company operations.
-      </div>
-
       {/* Summary Cards Grid */}
       <section aria-label="Operational summary">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

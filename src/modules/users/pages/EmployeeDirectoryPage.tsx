@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Briefcase,
   CheckCircle2,
+  ExternalLink,
   Gauge,
   Mail,
   MapPin,
@@ -27,19 +29,28 @@ import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import {
   EMPLOYEE_DEPARTMENTS,
-  MOCK_EMPLOYEES,
   getSampleRoleLabel,
 } from '@/modules/users/services/employees.mock'
+import {
+  assignEmployeeSampleRole,
+  resetEmployeeDemoStore,
+  saveEmployeeProfile,
+  useEmployeeStore,
+} from '@/modules/users/services/employees.store'
 import { UserProfileFormDialog } from '@/modules/users/components/UserProfileFormDialog'
 import { AssignRoleDialog } from '@/modules/users/components/AssignRoleDialog'
 import type {
   Employee,
-  EmployeeActiveStatus,
   SampleEmployeeRole,
   UserProfileFormInput,
 } from '@/modules/users/types/employee.types'
-
-type ActiveStatusFilter = 'All' | EmployeeActiveStatus
+import {
+  buildDepartmentOptions,
+  computeEmployeeDirectorySummary,
+  filterEmployees,
+  type ActiveStatusFilter,
+  type AvailabilityFilter,
+} from '@/modules/users/utils/employee-directory'
 
 const ACTIVE_STATUS_OPTIONS: readonly FilterOption<ActiveStatusFilter>[] = [
   { label: 'All statuses', value: 'All' },
@@ -47,14 +58,23 @@ const ACTIVE_STATUS_OPTIONS: readonly FilterOption<ActiveStatusFilter>[] = [
   { label: 'Inactive', value: 'Inactive' },
 ]
 
+const AVAILABILITY_OPTIONS: readonly FilterOption<AvailabilityFilter>[] = [
+  { label: 'All availability', value: 'All' },
+  { label: 'Available', value: 'Available' },
+  { label: 'Busy', value: 'Busy' },
+  { label: 'On Leave', value: 'On Leave' },
+]
+
 function EmployeeDetailsContent({
   employee,
   onEdit,
   onAssignRole,
+  onViewFullProfile,
 }: {
   employee: Employee
   onEdit: (target: Employee) => void
   onAssignRole: (target: Employee) => void
+  onViewFullProfile: (target: Employee) => void
 }) {
   return (
     <div className="space-y-4 text-sm">
@@ -67,6 +87,14 @@ function EmployeeDetailsContent({
       </div>
 
       <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => onViewFullProfile(employee)}
+        >
+          <ExternalLink aria-hidden="true" className="size-3.5" />
+          <span>View Full Profile</span>
+        </Button>
         <Button
           type="button"
           variant="outline"
@@ -138,15 +166,15 @@ function EmployeeDetailsContent({
 }
 
 export function EmployeeDirectoryPage() {
-  const { openDrawer } = useLayoutContext()
+  const navigate = useNavigate()
+  const { openDrawer, closeDrawer } = useLayoutContext()
 
-  const [employees, setEmployees] = useState<Employee[]>(() => [
-    ...MOCK_EMPLOYEES,
-  ])
-  const [hasDemoChanges, setHasDemoChanges] = useState(false)
+  const { employees, hasDemoChanges } = useEmployeeStore()
   const [searchQuery, setSearchQuery] = useState('')
   const [departmentFilter, setDepartmentFilter] = useState<string>('All')
   const [activeFilter, setActiveFilter] = useState<ActiveStatusFilter>('All')
+  const [availabilityFilter, setAvailabilityFilter] =
+    useState<AvailabilityFilter>('All')
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(
     null,
   )
@@ -177,6 +205,14 @@ export function EmployeeDirectoryPage() {
     setRoleDialogOpen(true)
   }, [])
 
+  const openFullProfile = useCallback(
+    (employee: Employee) => {
+      closeDrawer()
+      navigate(`/employees/${employee.id}`)
+    },
+    [closeDrawer, navigate],
+  )
+
   const inspectEmployee = useCallback(
     (employee: Employee) => {
       setSelectedEmployeeId(employee.id)
@@ -188,163 +224,78 @@ export function EmployeeDirectoryPage() {
             employee={employee}
             onEdit={openEditDialog}
             onAssignRole={openRoleDialog}
+            onViewFullProfile={openFullProfile}
           />
         ),
       })
     },
-    [openDrawer, openEditDialog, openRoleDialog],
+    [openDrawer, openEditDialog, openRoleDialog, openFullProfile],
   )
 
   const handleSaveProfile = (
     values: UserProfileFormInput,
     editingEmployeeId?: string,
   ) => {
-    const trimmedName = values.profileName.trim()
+    const saved = saveEmployeeProfile(values, editingEmployeeId)
+    if (!saved) return
 
     if (editingEmployeeId) {
-      let updatedRecord: Employee | null = null
-      setEmployees((prev) =>
-        prev.map((employee) => {
-          if (employee.id !== editingEmployeeId) return employee
-          updatedRecord = {
-            ...employee,
-            fullName: trimmedName,
-            department: values.department,
-            capacity: values.capacity,
-            activeStatus: values.activeStatus,
-          }
-          return updatedRecord
-        }),
+      setFeedbackMessage(
+        `Updated "${saved.fullName}" in local demo state. Changes are temporary and reset on refresh.`,
       )
-      setHasDemoChanges(true)
-      if (updatedRecord) {
-        setFeedbackMessage(
-          `Updated "${trimmedName}" in local demo state. Changes are temporary and reset on refresh.`,
-        )
-        inspectEmployee(updatedRecord)
-      }
+      inspectEmployee(saved)
       return
     }
 
-    const slug =
-      trimmedName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '.')
-        .replace(/^\.+|\.+$/g, '') || 'user'
-    const newEmployee: Employee = {
-      id: `EMP-${107 + employees.length}`,
-      fullName: trimmedName,
-      email: `${slug}@cms-ems-example.test`,
-      jobTitle: 'Team Member (Sample)',
-      department: values.department,
-      capacity: values.capacity,
-      sampleRole: 'staff_sample',
-      availability: values.activeStatus === 'Active' ? 'Available' : 'Busy',
-      activeStatus: values.activeStatus,
-      location: 'Remote',
-      assignedProjectsCount: 0,
-      manager: 'Workspace Lead',
-      joinedDate: new Date().toISOString().slice(0, 10),
-    }
-
-    setEmployees((prev) => [newEmployee, ...prev])
-    setHasDemoChanges(true)
     setFeedbackMessage(
-      `Created "${newEmployee.fullName}" in local demo state. No database record was saved.`,
+      `Created "${saved.fullName}" in local demo state. No database record was saved.`,
     )
-    inspectEmployee(newEmployee)
+    inspectEmployee(saved)
   }
 
   const handleAssignRole = (
     employeeId: string,
     newRole: SampleEmployeeRole,
   ) => {
-    let updatedRecord: Employee | null = null
-    setEmployees((prev) =>
-      prev.map((employee) => {
-        if (employee.id !== employeeId) return employee
-        updatedRecord = {
-          ...employee,
-          sampleRole: newRole,
-        }
-        return updatedRecord
-      }),
-    )
-    setHasDemoChanges(true)
-    if (updatedRecord) {
-      const target = updatedRecord as Employee
+    const updated = assignEmployeeSampleRole(employeeId, newRole)
+    if (updated) {
       setFeedbackMessage(
-        `Assigned placeholder role "${getSampleRoleLabel(newRole)}" to ${target.fullName} in local demo state only.`,
+        `Assigned placeholder role "${getSampleRoleLabel(newRole)}" to ${updated.fullName} in local demo state only.`,
       )
-      inspectEmployee(target)
+      inspectEmployee(updated)
     }
   }
 
-  const departmentOptions = useMemo<readonly FilterOption<string>[]>(() => {
-    const unique = Array.from(
-      new Set([
-        ...EMPLOYEE_DEPARTMENTS,
-        ...employees.map((employee) => employee.department),
-      ]),
-    ).sort()
-    return [
-      { label: 'All departments', value: 'All' },
-      ...unique.map((department) => ({ label: department, value: department })),
-    ]
-  }, [employees])
+  const departmentOptions = useMemo<readonly FilterOption<string>[]>(
+    () => buildDepartmentOptions(EMPLOYEE_DEPARTMENTS, employees),
+    [employees],
+  )
 
-  const filteredEmployees = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-    return employees.filter((employee) => {
-      if (
-        departmentFilter !== 'All' &&
-        employee.department !== departmentFilter
-      ) {
-        return false
-      }
-      if (activeFilter !== 'All' && employee.activeStatus !== activeFilter) {
-        return false
-      }
-      if (!query) return true
-      return (
-        employee.fullName.toLowerCase().includes(query) ||
-        employee.jobTitle.toLowerCase().includes(query) ||
-        employee.department.toLowerCase().includes(query) ||
-        employee.email.toLowerCase().includes(query) ||
-        getSampleRoleLabel(employee.sampleRole).toLowerCase().includes(query)
-      )
-    })
-  }, [employees, searchQuery, departmentFilter, activeFilter])
+  const filteredEmployees = useMemo(
+    () =>
+      filterEmployees(employees, {
+        searchQuery,
+        department: departmentFilter,
+        activeStatus: activeFilter,
+        availability: availabilityFilter,
+      }),
+    [employees, searchQuery, departmentFilter, activeFilter, availabilityFilter],
+  )
 
-  const summaryStats = useMemo(() => {
-    const activeEmployees = employees.filter(
-      (employee) => employee.activeStatus === 'Active',
-    )
-    const inactiveCount = employees.length - activeEmployees.length
-    const averageCapacity =
-      activeEmployees.length > 0
-        ? Math.round(
-            activeEmployees.reduce((sum, item) => sum + item.capacity, 0) /
-              activeEmployees.length,
-          )
-        : 0
-    return {
-      total: employees.length,
-      active: activeEmployees.length,
-      inactive: inactiveCount,
-      averageCapacity,
-    }
-  }, [employees])
+  const summaryStats = useMemo(
+    () => computeEmployeeDirectorySummary(employees),
+    [employees],
+  )
 
   const resetFilters = () => {
     setSearchQuery('')
     setDepartmentFilter('All')
     setActiveFilter('All')
+    setAvailabilityFilter('All')
   }
 
   const handleResetDemoData = () => {
-    setEmployees([...MOCK_EMPLOYEES])
-    setHasDemoChanges(false)
+    resetEmployeeDemoStore()
     setSelectedEmployeeId(null)
     setFeedbackMessage('Restored initial synthetic employee directory records.')
   }
@@ -398,6 +349,11 @@ export function EmployeeDirectoryPage() {
       ),
     },
     {
+      key: 'availability',
+      header: 'Availability',
+      cell: (employee) => <StatusBadge label={employee.availability} />,
+    },
+    {
       key: 'status',
       header: 'Status',
       cell: (employee) => <StatusBadge label={employee.activeStatus} />,
@@ -440,6 +396,19 @@ export function EmployeeDirectoryPage() {
             size="sm"
             onClick={(event) => {
               event.stopPropagation()
+              openFullProfile(employee)
+            }}
+            aria-label={`View profile for ${employee.fullName}`}
+          >
+            <ExternalLink aria-hidden="true" className="size-3.5" />
+            <span>Profile</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(event) => {
+              event.stopPropagation()
               inspectEmployee(employee)
             }}
           >
@@ -475,17 +444,6 @@ export function EmployeeDirectoryPage() {
           </>
         }
       />
-
-      {/* Explicit local demo state boundary banner */}
-      <div
-        role="note"
-        className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground"
-      >
-        <span className="font-medium text-foreground">Frontend Demo Mode:</span>{' '}
-        Profiles, edits, and role dropdown options use synthetic data in local
-        React state only. Nothing is saved to a database, and changes reset on
-        browser refresh.
-      </div>
 
       {feedbackMessage ? (
         <div
@@ -564,6 +522,13 @@ export function EmployeeDirectoryPage() {
               value={activeFilter}
               options={ACTIVE_STATUS_OPTIONS}
               onChange={setActiveFilter}
+            />
+            <StatusFilter
+              id="employee-availability-filter"
+              label="Availability"
+              value={availabilityFilter}
+              options={AVAILABILITY_OPTIONS}
+              onChange={setAvailabilityFilter}
             />
             <span className="text-xs text-muted-foreground tabular-nums">
               {filteredEmployees.length} of {employees.length} shown

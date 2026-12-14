@@ -1,4 +1,31 @@
 export { UsersPage } from '@/modules/users/pages/UsersPage'
+export { EmployeeDirectoryPage } from '@/modules/users/pages/EmployeeDirectoryPage'
+export { EmployeeProfilePage } from '@/modules/users/pages/EmployeeProfilePage'
+export {
+  assignEmployeeSampleRole,
+  getEmployeeById,
+  resetEmployeeDemoStore,
+  saveEmployeeProfile,
+  useEmployeeStore,
+} from '@/modules/users/services/employees.store'
+export {
+  canViewEmployeeLeaveDetails,
+  formatDailyWorkingCapacity,
+  getLeaveStatusBadgeVariant,
+  getTaskPriorityBadgeVariant,
+  getTaskStatusBadgeVariant,
+} from '@/modules/users/utils/employee-profile'
+export {
+  buildDepartmentOptions,
+  computeEmployeeDirectorySummary,
+  filterEmployees,
+} from '@/modules/users/utils/employee-directory'
+export type {
+  ActiveStatusFilter,
+  AvailabilityFilter,
+  EmployeeDirectoryFilters,
+  EmployeeDirectorySummary,
+} from '@/modules/users/utils/employee-directory'
 export { EmployeeFiltersBar } from '@/modules/users/components/EmployeeFiltersBar'
 export { EmployeeTable } from '@/modules/users/components/EmployeeTable'
 export { InviteEmployeeModal } from '@/modules/users/components/InviteEmployeeModal'

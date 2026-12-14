@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import {
   Building2,
+  CalendarDays,
+  ClipboardCheck,
   LayoutDashboard,
   LogOut,
+  Shield,
   Target,
   UserCheck,
   Users,
@@ -25,6 +28,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Clients', to: '/clients', icon: Users },
   { label: 'Leads', to: '/leads', icon: Target },
   { label: 'Employee Directory', to: '/employees', icon: UserCheck },
+  { label: 'Leave Management', to: '/leaves', icon: CalendarDays },
 ]
 
 export interface SidebarProps {
@@ -34,9 +38,30 @@ export interface SidebarProps {
 
 function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
-  const { signOut } = useAuth()
+  const { user, signOut } = useAuth()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
+
+  const canReviewLeaves =
+    user?.role === 'director' ||
+    user?.role === 'system_manager' ||
+    user?.role === 'dept_lead'
+
+  const navItems: readonly NavItem[] = [
+    ...NAV_ITEMS,
+    ...(canReviewLeaves
+      ? [
+          {
+            label: 'Leave Approvals',
+            to: '/leave-approvals',
+            icon: ClipboardCheck,
+          },
+        ]
+      : []),
+    ...(user?.role === 'director'
+      ? [{ label: 'User Management', to: '/director/users', icon: Shield }]
+      : []),
+  ]
 
   const handleLogout = async () => {
     if (isLoggingOut) {
@@ -73,7 +98,7 @@ function SidebarNavContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="px-2.5 pb-1.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
           Workspace
         </p>
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon
           return (
             <NavLink

@@ -44,3 +44,41 @@ export interface UserProfileFormInput {
 export interface AssignRoleFormInput {
   sampleRole: SampleEmployeeRole
 }
+
+export type EmployeeTaskPriority = 'High' | 'Medium' | 'Low'
+
+export type EmployeeTaskStatus = 'In Progress' | 'Pending Review' | 'Planned'
+
+export interface EmployeeAssignedTask {
+  id: string
+  employeeId: string
+  title: string
+  projectName: string
+  dueDate: string
+  priority: EmployeeTaskPriority
+  status: EmployeeTaskStatus
+}
+
+export type EmployeeLeaveType = 'Annual' | 'Sick' | 'Casual' | 'Unpaid'
+
+export type EmployeeLeaveStatus = 'Approved' | 'Pending' | 'Rejected' | 'Cancelled'
+
+export interface EmployeeLeaveRecord {
+  id: string
+  employeeId: string
+  leaveType: EmployeeLeaveType
+  startDate: string
+  endDate: string
+  days: number
+  status: EmployeeLeaveStatus
+  reason: string
+  reviewedBy?: string
+}
+
+export interface EmployeeLeaveSummary {
+  annualAllowanceDays: number
+  approvedDaysUsed: number
+  remainingDays: number
+  pendingRequestsCount: number
+  currentApprovedWindow?: string
+}

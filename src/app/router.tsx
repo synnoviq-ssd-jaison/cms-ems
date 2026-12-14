@@ -8,7 +8,16 @@ import { ResetPasswordPage } from '@/modules/auth/pages/ResetPasswordPage'
 import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
-import { UsersPage } from '@/modules/users'
+import {
+  EmployeeLeaveHistoryPage,
+  LeaveApprovalsPage,
+  LeavesPage,
+} from '@/modules/leaves'
+import {
+  EmployeeDirectoryPage,
+  EmployeeProfilePage,
+  UsersPage,
+} from '@/modules/users'
 
 export const router = createBrowserRouter([
   {
@@ -54,7 +63,32 @@ export const router = createBrowserRouter([
           },
           {
             path: 'employees',
-            element: <UsersPage />,
+            element: <EmployeeDirectoryPage />,
+          },
+          {
+            path: 'employees/:employeeId',
+            element: <EmployeeProfilePage />,
+          },
+          {
+            path: 'employees/:employeeId/leaves',
+            element: <EmployeeLeaveHistoryPage />,
+          },
+          {
+            path: 'leaves',
+            element: <LeavesPage />,
+          },
+          {
+            element: (
+              <RoleGuard
+                allowedRoles={['director', 'system_manager', 'dept_lead']}
+              />
+            ),
+            children: [
+              {
+                path: 'leave-approvals',
+                element: <LeaveApprovalsPage />,
+              },
+            ],
           },
           {
             element: <RoleGuard allowedRoles={['director']} />,

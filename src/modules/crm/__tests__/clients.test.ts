@@ -18,8 +18,13 @@ const mockInsert = vi.fn()
 const mockUpdate = vi.fn()
 const mockSelect = vi.fn()
 
+const mockGetUser = vi.fn()
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
+    auth: {
+      getUser: (...args: unknown[]) => mockGetUser(...args),
+    },
     from: () => ({
       select: (...args: unknown[]) => {
         mockSelect(...args)
@@ -75,20 +80,17 @@ vi.mock('@/lib/supabase', () => ({
 const syntheticRow = {
   id: 'client-1',
   company_name: 'Synthetic Corp',
-  contact_name: 'Jane Synthetic',
-  contact_email: 'jane@synthetic.test',
-  contact_phone: '+1 555 010 2030',
-  industry: 'Technology',
-  account_owner: 'Director Synthetic',
-  status: 'Active',
-  city: 'Austin',
-  notes: 'Synthetic test client',
+  primary_contact: 'Jane Synthetic',
+  email: 'jane@synthetic.test',
+  country: 'Austin',
+  owner_id: 'owner-1',
   created_at: '2026-12-14T00:00:00Z',
 }
 
 describe('clients module', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'owner-1' } }, error: null })
     mockIs.mockResolvedValue({ data: [syntheticRow], error: null })
     mockMaybeSingle.mockResolvedValue({ data: null, error: null })
     mockSingle.mockResolvedValue({ data: syntheticRow, error: null })

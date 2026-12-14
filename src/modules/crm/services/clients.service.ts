@@ -10,31 +10,28 @@ export interface ClientFilters {
 interface ClientRow {
   id: string
   company_name: string
-  contact_name: string | null
-  contact_email: string | null
-  contact_phone: string | null
-  industry: string | null
-  account_owner: string | null
-  status: ClientStatus | null
-  city: string | null
-  notes: string | null
+  country: string | null
+  primary_contact: string | null
+  email: string | null
+  owner_id: string
   deleted_at?: string | null
   created_at: string
+  updated_at?: string
 }
 
 function mapRowToClient(row: ClientRow): Client {
   return {
     id: row.id,
     companyName: row.company_name,
-    contactName: row.contact_name ?? '',
-    contactEmail: row.contact_email ?? '',
-    contactPhone: row.contact_phone ?? '',
-    industry: row.industry ?? '',
-    accountOwner: row.account_owner ?? '',
-    status: row.status ?? 'Active',
+    contactName: row.primary_contact ?? '',
+    contactEmail: row.email ?? '',
+    contactPhone: '',
+    industry: '',
+    accountOwner: row.owner_id,
+    status: 'Active',
     activeProjectsCount: 0,
-    city: row.city ?? '',
-    notes: row.notes ?? '',
+    city: row.country ?? '',
+    notes: '',
     createdAt: row.created_at,
   }
 }
@@ -52,15 +49,11 @@ export class ClientsModuleError extends Error {
 export async function listClients(filters: ClientFilters = {}): Promise<Client[]> {
   let query = supabase
     .from('clients')
-    .select('*')
+    .select('id, company_name, country, primary_contact, email, owner_id, deleted_at, created_at, updated_at')
     .order('company_name', { ascending: true })
 
   if (!filters.includeArchived) {
     query = query.is('deleted_at', null)
-  }
-
-  if (filters.status && filters.status !== 'All') {
-    query = query.eq('status', filters.status)
   }
 
   const trimmedSearch = filters.search?.trim()
@@ -78,6 +71,11 @@ export async function listClients(filters: ClientFilters = {}): Promise<Client[]
 
 export async function createClient(input: CreateClientInput): Promise<Client> {
   const companyName = input.companyName.trim()
+
+  const { data: userData, error: userError } = await supabase.auth.getUser()
+  if (userError || !userData.user) {
+    throw new ClientsModuleError('UNAUTHORIZED', 'You must be signed in to create a client.')
+  }
 
   const { data: existing, error: dupError } = await supabase
     .from('clients')
@@ -101,14 +99,12 @@ export async function createClient(input: CreateClientInput): Promise<Client> {
     .from('clients')
     .insert({
       company_name: companyName,
-      contact_name: input.contactName.trim(),
-      contact_email: input.contactEmail.trim(),
-      contact_phone: input.contactPhone.trim(),
-      industry: input.industry.trim(),
-      status: input.status,
-      notes: input.notes.trim(),
+      primary_contact: input.contactName.trim() || null,
+      email: input.contactEmail.trim() || null,
+      country: input.city.trim() || null,
+      owner_id: userData.user.id,
     })
-    .select('*')
+    .select('id, company_name, country, primary_contact, email, owner_id, deleted_at, created_at, updated_at')
     .single()
 
   if (error || !data) {
@@ -144,15 +140,12 @@ export async function updateClient(id: string, input: CreateClientInput): Promis
     .from('clients')
     .update({
       company_name: companyName,
-      contact_name: input.contactName.trim(),
-      contact_email: input.contactEmail.trim(),
-      contact_phone: input.contactPhone.trim(),
-      industry: input.industry.trim(),
-      status: input.status,
-      notes: input.notes.trim(),
+      primary_contact: input.contactName.trim() || null,
+      email: input.contactEmail.trim() || null,
+      country: input.city.trim() || null,
     })
     .eq('id', id)
-    .select('*')
+    .select('id, company_name, country, primary_contact, email, owner_id, deleted_at, created_at, updated_at')
     .single()
 
   if (error || !data) {

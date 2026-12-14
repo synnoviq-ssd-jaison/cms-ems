@@ -1,7 +1,9 @@
 import {
+  CheckSquare,
   DollarSign,
   FolderKanban,
   LayoutDashboard,
+  ListTodo,
   Target,
   UserCheck,
   Users,
@@ -47,6 +49,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Projects',
     to: '/projects',
     icon: FolderKanban,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
+    label: 'Tasks',
+    to: '/tasks',
+    icon: ListTodo,
+    roles: ['director', 'system_manager', 'dept_lead'],
+  },
+  {
+    label: 'My Tasks',
+    to: '/my-tasks',
+    icon: CheckSquare,
     roles: ['director', 'system_manager', 'dept_lead', 'employee'],
   },
   {

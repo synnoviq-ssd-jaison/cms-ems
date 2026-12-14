@@ -1,0 +1,15 @@
+name = "cms-ems-auth-do"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "AUTH_SESSION_STORE"
+class_name = "AuthSessionStore"
+
+[[durable_objects.bindings]]
+name = "AUTH_RATE_LIMIT"
+class_name = "AuthRateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AuthSessionStore", "AuthRateLimiter"]

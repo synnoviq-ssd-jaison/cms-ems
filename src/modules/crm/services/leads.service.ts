@@ -1,0 +1,195 @@
+import { supabase } from '@/lib/supabase'
+import type {
+  CreateLeadPayload,
+  DbLeadStage,
+  UpdateLeadPayload,
+} from '@/modules/crm/schemas/leads.schemas'
+
+export interface LeadRecord {
+  id: string
+  client_id: string | null
+  prospect_name: string
+  country: string | null
+  title: string
+  source: string | null
+  stage: DbLeadStage
+  owner_id: string
+  next_followup_at: string | null
+  next_action: string | null
+  outcome: string | null
+  proposal_url: string | null
+  proposal_version: number
+  deleted_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface LeadFilters {
+  search?: string
+  stage?: 'all' | DbLeadStage
+  ownerId?: string
+}
+
+export class LeadsModuleError extends Error {
+  readonly code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.name = 'LeadsModuleError'
+    this.code = code
+  }
+}
+
+const LEAD_COLUMNS =
+  'id, client_id, prospect_name, country, title, source, stage, owner_id, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
+
+export async function listLeads(filters: LeadFilters = {}): Promise<LeadRecord[]> {
+  let query = supabase
+    .from('leads')
+    .select(LEAD_COLUMNS)
+    .is('deleted_at', null)
+    .order('updated_at', { ascending: false })
+
+  if (filters.stage && filters.stage !== 'all') {
+    query = query.eq('stage', filters.stage)
+  }
+
+  if (filters.ownerId) {
+    query = query.eq('owner_id', filters.ownerId)
+  }
+
+  const trimmedSearch = filters.search?.trim()
+  if (trimmedSearch) {
+    query = query.or(
+      `prospect_name.ilike.%${trimmedSearch}%,title.ilike.%${trimmedSearch}%`,
+    )
+  }
+
+  const { data, error } = await query
+  if (error) {
+    throw new LeadsModuleError('FETCH_FAILED', error.message)
+  }
+
+  return (data ?? []) as LeadRecord[]
+}
+
+export async function getLeadById(id: string): Promise<LeadRecord> {
+  const { data, error } = await supabase
+    .from('leads')
+    .select(LEAD_COLUMNS)
+    .eq('id', id)
+    .is('deleted_at', null)
+    .single()
+
+  if (error || !data) {
+    throw new LeadsModuleError('NOT_FOUND', error?.message ?? 'Lead not found.')
+  }
+
+  return data as LeadRecord
+}
+
+export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> {
+  let ownerId = input.owner_id
+  if (!ownerId) {
+    const { data: userData, error: userError } = await supabase.auth.getUser()
+    if (userError || !userData.user) {
+      throw new LeadsModuleError('UNAUTHORIZED', 'You must be signed in to create a lead.')
+    }
+    ownerId = userData.user.id
+  }
+
+  const { data, error } = await supabase
+    .from('leads')
+    .insert({
+      client_id: input.client_id ?? null,
+      prospect_name: input.prospect_name.trim(),
+      country: input.country?.trim() || null,
+      title: input.title.trim(),
+      source: input.source?.trim() || null,
+      stage: input.stage ?? 'new',
+      owner_id: ownerId,
+      next_followup_at: input.next_followup_at ?? null,
+      next_action: input.next_action?.trim() || null,
+      outcome: input.outcome?.trim() || null,
+      proposal_url: input.proposal_url?.trim() || null,
+      proposal_version: input.proposal_version ?? 1,
+    })
+    .select(LEAD_COLUMNS)
+    .single()
+
+  if (error || !data) {
+    throw new LeadsModuleError('CREATE_FAILED', error?.message ?? 'Failed to create lead.')
+  }
+
+  return data as LeadRecord
+}
+
+export async function updateLead(id: string, input: UpdateLeadPayload): Promise<LeadRecord> {
+  const payload: Record<string, unknown> = {}
+  if (input.client_id !== undefined) payload.client_id = input.client_id
+  if (input.prospect_name !== undefined) payload.prospect_name = input.prospect_name.trim()
+  if (input.country !== undefined) payload.country = input.country?.trim() || null
+  if (input.title !== undefined) payload.title = input.title.trim()
+  if (input.source !== undefined) payload.source = input.source?.trim() || null
+  if (input.stage !== undefined) payload.stage = input.stage
+  if (input.owner_id !== undefined) payload.owner_id = input.owner_id
+  if (input.next_followup_at !== undefined) payload.next_followup_at = input.next_followup_at
+  if (input.next_action !== undefined) payload.next_action = input.next_action?.trim() || null
+  if (input.outcome !== undefined) payload.outcome = input.outcome?.trim() || null
+  if (input.proposal_url !== undefined) payload.proposal_url = input.proposal_url?.trim() || null
+  if (input.proposal_version !== undefined) payload.proposal_version = input.proposal_version
+
+  const { data, error } = await supabase
+    .from('leads')
+    .update(payload)
+    .eq('id', id)
+    .select(LEAD_COLUMNS)
+    .single()
+
+  if (error || !data) {
+    throw new LeadsModuleError('UPDATE_FAILED', error?.message ?? 'Failed to update lead.')
+  }
+
+  return data as LeadRecord
+}
+
+export async function updateLeadStage(id: string, stage: DbLeadStage): Promise<LeadRecord> {
+  return updateLead(id, { stage })
+}
+
+export async function updateLeadOwner(id: string, ownerId: string): Promise<LeadRecord> {
+  return updateLead(id, { owner_id: ownerId })
+}
+
+export async function updateLeadFollowUp(
+  id: string,
+  nextFollowupAt: string | null,
+  nextAction?: string | null,
+): Promise<LeadRecord> {
+  return updateLead(id, {
+    next_followup_at: nextFollowupAt,
+    next_action: nextAction,
+  })
+}
+
+export async function updateLeadProposal(
+  id: string,
+  proposalUrl: string | null,
+  proposalVersion: number,
+): Promise<LeadRecord> {
+  return updateLead(id, {
+    proposal_url: proposalUrl,
+    proposal_version: proposalVersion,
+  })
+}
+
+export async function archiveLead(id: string): Promise<void> {
+  const { error } = await supabase
+    .from('leads')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', id)
+
+  if (error) {
+    throw new LeadsModuleError('ARCHIVE_FAILED', error.message)
+  }
+}

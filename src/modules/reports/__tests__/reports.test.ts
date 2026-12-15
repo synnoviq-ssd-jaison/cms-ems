@@ -11,6 +11,7 @@ import {
 } from '@/modules/reports/services/reports.service';
 import {
   buildCsvContent,
+  getKolkataTodayString,
   safePercentage,
   sanitizeCsvCell,
 } from '@/modules/reports/utils/reports.utils';
@@ -190,5 +191,10 @@ describe('reports schemas, utils, and calculations', () => {
 
     const comm = computeCommercialReport([], emptyFilters);
     expect(comm.totalSubmissions).toBe(0);
+  });
+
+  it('computes Asia/Kolkata date correctly between 00:00 and 05:30 IST', () => {
+    const utcLateNight = new Date('2026-12-15T19:00:00Z');
+    expect(getKolkataTodayString(utcLateNight)).toBe('2026-12-16');
   });
 });

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { getKolkataTodayString } from '@/modules/reports/utils/reports.utils'
 import { ArrowLeft, CheckCircle2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/modules/auth'
@@ -58,7 +59,7 @@ export function ProjectDetailsPage() {
 
   const project = projectQuery.data
   const milestones = milestonesQuery.data ?? []
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const todayStr = getKolkataTodayString()
 
   const handleAddMilestone = async (e: React.FormEvent) => {
     e.preventDefault()

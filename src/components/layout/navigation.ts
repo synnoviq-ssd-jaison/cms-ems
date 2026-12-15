@@ -1,7 +1,10 @@
 import {
   BarChart3,
+  CalendarDays,
   CheckSquare,
+  ClipboardCheck,
   Clock,
+  Contact,
   DollarSign,
   FileSpreadsheet,
   FolderKanban,
@@ -89,6 +92,24 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Time Logs',
     to: '/time-logs',
     icon: Clock,
+    roles: ['director', 'system_manager', 'dept_lead'],
+  },
+  {
+    label: 'Employee Directory',
+    to: '/employees',
+    icon: Contact,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
+    label: 'Leave Management',
+    to: '/leaves',
+    icon: CalendarDays,
+    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+  },
+  {
+    label: 'Leave Approvals',
+    to: '/leave-approvals',
+    icon: ClipboardCheck,
     roles: ['director', 'system_manager', 'dept_lead'],
   },
   {

@@ -23,6 +23,9 @@ const ROUTE_TITLES: Record<string, string> = {
   '/clients': 'Clients',
   '/leads': 'Leads',
   '/employees': 'Employee Directory',
+  '/leaves': 'Leave Management',
+  '/leave-approvals': 'Leave Approvals',
+  '/director/users': 'User Management',
 }
 
 export interface TopNavbarProps {
@@ -45,7 +48,13 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
   const notificationsRef = useRef<HTMLDivElement | null>(null)
   const profileRef = useRef<HTMLDivElement | null>(null)
 
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'Workspace'
+  const pageTitle =
+    ROUTE_TITLES[location.pathname] ??
+    (/^\/employees\/[^/]+\/leaves$/.test(location.pathname)
+      ? 'Employee Leave History'
+      : location.pathname.startsWith('/employees/')
+        ? 'Employee Profile'
+        : 'Workspace')
   const unreadCount = notifications.filter((item) => !item.read).length
 
   useEffect(() => {

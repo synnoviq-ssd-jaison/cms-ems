@@ -1,4 +1,44 @@
 export { UsersPage } from '@/modules/users/pages/UsersPage'
+export { EmployeeDirectoryPage } from '@/modules/users/pages/EmployeeDirectoryPage'
+export { EmployeeProfilePage } from '@/modules/users/pages/EmployeeProfilePage'
+export {
+  useDirectoryEmployee,
+  useDirectoryEmployees,
+  useEmployeeCapacity,
+} from '@/modules/users/hooks/useEmployeeDirectory'
+export {
+  calculateEmployeeCapacity,
+  countApprovedLeaveDays,
+  getDirectoryEmployeeById,
+  listDirectoryEmployees,
+} from '@/modules/users/services/employee-capacity.service'
+export type {
+  AvailabilityStatus,
+  DirectoryFilters,
+  EmployeeCapacitySummary,
+} from '@/modules/users/services/employee-capacity.service'
+export {
+  buildDirectoryDepartmentOptions,
+  computeEmployeeDirectorySummary,
+  formatUserRoleLabel,
+  getCapacityWindow,
+} from '@/modules/users/utils/employee-directory'
+export type {
+  CapacityWindowPreset,
+  DirectoryRoleFilter,
+  DirectoryStatusFilter,
+  EmployeeDirectorySummary,
+} from '@/modules/users/utils/employee-directory'
+export {
+  canViewEmployeeLeaveDetails,
+  formatKolkataBusinessDate,
+  formatLeaveStatusLabel,
+  formatTaskLabel,
+  getAvailabilityBadge,
+  getLeaveStatusBadgeVariant,
+  getTaskPriorityBadgeVariant,
+  getTaskStatusBadgeVariant,
+} from '@/modules/users/utils/employee-profile'
 export { EmployeeFiltersBar } from '@/modules/users/components/EmployeeFiltersBar'
 export { EmployeeTable } from '@/modules/users/components/EmployeeTable'
 export { InviteEmployeeModal } from '@/modules/users/components/InviteEmployeeModal'

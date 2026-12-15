@@ -15,6 +15,9 @@ describe('role-based sidebar navigation', () => {
       'My Submissions',
       'Reports',
       'Time Logs',
+      'Employee Directory',
+      'Leave Management',
+      'Leave Approvals',
       'User Management',
       'Finance',
       'Commercial Review',
@@ -36,6 +39,9 @@ describe('role-based sidebar navigation', () => {
       'My Submissions',
       'Reports',
       'Time Logs',
+      'Employee Directory',
+      'Leave Management',
+      'Leave Approvals',
     ])
     expect(leadLabels).toEqual([
       'Dashboard',
@@ -48,13 +54,16 @@ describe('role-based sidebar navigation', () => {
       'My Submissions',
       'Reports',
       'Time Logs',
+      'Employee Directory',
+      'Leave Management',
+      'Leave Approvals',
     ])
     expect(managerLabels).not.toContain('Finance')
     expect(managerLabels).not.toContain('Commercial Review')
     expect(managerLabels).not.toContain('User Management')
   })
 
-  it('restricts employee to Dashboard, Projects, My Tasks, My Time Logs, and My Submissions', () => {
+  it('restricts employee to Dashboard, Projects, My Tasks, My Time Logs, My Submissions, Employee Directory, and Leave Management', () => {
     const labels = getNavItemsForRole('employee', true).map((i) => i.label)
     expect(labels).toEqual([
       'Dashboard',
@@ -63,7 +72,10 @@ describe('role-based sidebar navigation', () => {
       'My Time Logs',
       'My Submissions',
       'Reports',
+      'Employee Directory',
+      'Leave Management',
     ])
+    expect(labels).not.toContain('Leave Approvals')
   })
 
   it('returns empty navigation for inactive, missing, or invalid roles', () => {

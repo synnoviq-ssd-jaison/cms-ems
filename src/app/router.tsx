@@ -13,11 +13,20 @@ import {
   FinancePage,
   MyCommercialSubmissionsPage,
 } from '@/modules/finance'
+import {
+  EmployeeLeaveHistoryPage,
+  LeaveApprovalsPage,
+  LeavesPage,
+} from '@/modules/leaves'
 import { ProjectDetailsPage, ProjectsPage } from '@/modules/projects'
 import { ReportsPage } from '@/modules/reports'
 import { MyTasksPage, TaskDetailsPage, TasksPage } from '@/modules/tasks'
 import { MyTimeLogsPage, TimeLogsManagementPage } from '@/modules/time-logs'
-import { UsersPage } from '@/modules/users'
+import {
+  EmployeeDirectoryPage,
+  EmployeeProfilePage,
+  UsersPage,
+} from '@/modules/users'
 
 export const router = createBrowserRouter([
   {
@@ -104,7 +113,32 @@ export const router = createBrowserRouter([
           },
           {
             path: 'employees',
-            element: <UsersPage />,
+            element: <EmployeeDirectoryPage />,
+          },
+          {
+            path: 'employees/:employeeId',
+            element: <EmployeeProfilePage />,
+          },
+          {
+            path: 'employees/:employeeId/leaves',
+            element: <EmployeeLeaveHistoryPage />,
+          },
+          {
+            path: 'leaves',
+            element: <LeavesPage />,
+          },
+          {
+            element: (
+              <RoleGuard
+                allowedRoles={['director', 'system_manager', 'dept_lead']}
+              />
+            ),
+            children: [
+              {
+                path: 'leave-approvals',
+                element: <LeaveApprovalsPage />,
+              },
+            ],
           },
           {
             element: <RoleGuard allowedRoles={['director']} />,

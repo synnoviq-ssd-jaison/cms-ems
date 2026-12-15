@@ -399,9 +399,11 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
                   : '—'
             }
             subtitle={
-              capacity
-                ? `${capacity.assignedWorkloadHours}h assigned · ${capacity.approvedLeaveDays} leave days`
-                : 'Capacity status'
+              !canViewLeave
+                ? `${capacity?.assignedWorkloadHours ?? 0}h assigned`
+                : capacity
+                  ? `${capacity.assignedWorkloadHours}h assigned · ${capacity.approvedLeaveDays} leave days`
+                  : 'Capacity status'
             }
             tone={
               availabilityBadge?.variant === 'success'
@@ -560,8 +562,9 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
                     Leave-Adjusted Capacity
                   </dt>
                   <dd className="mt-1 font-semibold text-foreground tabular-nums">
-                    {capacity.leaveAdjustedCapacityHours} hrs (
-                    {capacity.approvedLeaveDays} leave days)
+                    {canViewLeave
+                      ? `${capacity.leaveAdjustedCapacityHours} hrs (${capacity.approvedLeaveDays} leave days)`
+                      : 'Restricted'}
                   </dd>
                 </div>
                 <div className="rounded-lg border border-border p-3">
@@ -581,7 +584,7 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
                     Recorded Working Hours
                   </dt>
                   <dd className="mt-1 font-medium text-foreground tabular-nums">
-                    {capacity.recordedWorkingHours} hrs
+                    {canViewLeave ? `${capacity.recordedWorkingHours} hrs` : 'Restricted'}
                   </dd>
                 </div>
                 <div className="rounded-lg border border-border p-3">

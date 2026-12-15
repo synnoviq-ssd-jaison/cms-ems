@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useAuth, type UserProfile } from '@/modules/auth'
 import { useLeaves } from '@/modules/leaves/hooks/useLeaves'
 import { useTasks } from '@/modules/tasks/hooks/useTasks'
 import { useTimeLogs } from '@/modules/time-logs/hooks/useTimeLogs'
@@ -9,8 +10,33 @@ import {
   listDirectoryEmployees,
   type DirectoryFilters,
 } from '@/modules/users/services/employee-capacity.service'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import { canViewEmployeeLeaveDetails } from '@/modules/users/utils/employee-profile'
 
 const DIRECTORY_QUERY_KEY = ['employee-directory'] as const
+
+export function resolveEmployeeCapacityQueryAccess(
+  viewer: Pick<UserProfile, 'id' | 'role' | 'email' | 'department'> | null | undefined,
+  employee: Pick<EmployeeRecord, 'id' | 'email' | 'department'> | null | undefined,
+): {
+  canFetchTasks: boolean
+  canFetchLeaves: boolean
+  canFetchTimeLogs: boolean
+} {
+  if (!employee) {
+    return {
+      canFetchTasks: false,
+      canFetchLeaves: false,
+      canFetchTimeLogs: false,
+    }
+  }
+  const canViewSensitive = canViewEmployeeLeaveDetails(viewer, employee)
+  return {
+    canFetchTasks: true,
+    canFetchLeaves: canViewSensitive,
+    canFetchTimeLogs: canViewSensitive,
+  }
+}
 
 export function useDirectoryEmployees(filters: DirectoryFilters = {}) {
   return useQuery({
@@ -35,20 +61,35 @@ export function useEmployeeCapacity(params: {
   rangeStart: string
   rangeEnd: string
 }) {
+  const { user } = useAuth()
   const employeeQuery = useDirectoryEmployee(params.employeeId)
-  const leavesQuery = useLeaves({
-    userId: params.employeeId ?? undefined,
-    fromDate: params.rangeStart,
-    toDate: params.rangeEnd,
-  })
-  const tasksQuery = useTasks({
-    assigneeId: params.employeeId ?? undefined,
-  })
-  const logsQuery = useTimeLogs({
-    userId: params.employeeId ?? undefined,
-    fromDate: params.rangeStart,
-    toDate: params.rangeEnd,
-  })
+  const access = useMemo(
+    () => resolveEmployeeCapacityQueryAccess(user, employeeQuery.data),
+    [user, employeeQuery.data],
+  )
+
+  const leavesQuery = useLeaves(
+    {
+      userId: params.employeeId ?? undefined,
+      fromDate: params.rangeStart,
+      toDate: params.rangeEnd,
+    },
+    { enabled: Boolean(params.employeeId) && access.canFetchLeaves },
+  )
+  const tasksQuery = useTasks(
+    {
+      assigneeId: params.employeeId ?? undefined,
+    },
+    { enabled: Boolean(params.employeeId) && access.canFetchTasks },
+  )
+  const logsQuery = useTimeLogs(
+    {
+      userId: params.employeeId ?? undefined,
+      fromDate: params.rangeStart,
+      toDate: params.rangeEnd,
+    },
+    { enabled: Boolean(params.employeeId) && access.canFetchTimeLogs },
+  )
 
   const capacity = useMemo(() => {
     if (!employeeQuery.data) {
@@ -57,15 +98,18 @@ export function useEmployeeCapacity(params: {
     return calculateEmployeeCapacity({
       dailyCapacityHrs: employeeQuery.data.daily_capacity_hrs,
       isActive: employeeQuery.data.is_active,
-      leaves: leavesQuery.data ?? [],
-      tasks: tasksQuery.data ?? [],
-      timeLogs: logsQuery.data ?? [],
+      leaves: access.canFetchLeaves ? (leavesQuery.data ?? []) : [],
+      tasks: access.canFetchTasks ? (tasksQuery.data ?? []) : [],
+      timeLogs: access.canFetchTimeLogs ? (logsQuery.data ?? []) : [],
       workingDays: params.workingDays,
       rangeStart: params.rangeStart,
       rangeEnd: params.rangeEnd,
     })
   }, [
     employeeQuery.data,
+    access.canFetchLeaves,
+    access.canFetchTasks,
+    access.canFetchTimeLogs,
     leavesQuery.data,
     tasksQuery.data,
     logsQuery.data,
@@ -76,15 +120,16 @@ export function useEmployeeCapacity(params: {
 
   return {
     capacity,
+    canViewLeaveDetails: access.canFetchLeaves,
     isLoading:
       employeeQuery.isLoading ||
-      leavesQuery.isLoading ||
-      tasksQuery.isLoading ||
-      logsQuery.isLoading,
+      (access.canFetchTasks && tasksQuery.isLoading) ||
+      (access.canFetchLeaves && leavesQuery.isLoading) ||
+      (access.canFetchTimeLogs && logsQuery.isLoading),
     isError:
       employeeQuery.isError ||
-      leavesQuery.isError ||
-      tasksQuery.isError ||
-      logsQuery.isError,
+      (access.canFetchTasks && tasksQuery.isError) ||
+      (access.canFetchLeaves && leavesQuery.isError) ||
+      (access.canFetchTimeLogs && logsQuery.isError),
   }
 }

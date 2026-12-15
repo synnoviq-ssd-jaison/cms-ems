@@ -46,15 +46,14 @@ export interface LeaveDecisionDialogProps {
   onConfirmDecision: (leaveId: string, decision: LeaveDecision) => Promise<void>
 }
 
-export function LeaveDecisionDialog({
-  open,
+function LeaveDecisionDialogBody({
   onOpenChange,
   decision,
   leave,
   employeeName,
-  isSubmittingExternal = false,
+  isSubmittingExternal,
   onConfirmDecision,
-}: LeaveDecisionDialogProps) {
+}: Omit<LeaveDecisionDialogProps, 'open'> & { leave: LeaveRecord }) {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [confirmApproveOpen, setConfirmApproveOpen] = useState(false)
   const isReject = decision === 'rejected'
@@ -68,10 +67,6 @@ export function LeaveDecisionDialog({
     resolver: zodResolver(isReject ? rejectFormSchema : approveFormSchema),
     defaultValues: { reviewNote: '' },
   })
-
-  if (!leave) {
-    return null
-  }
 
   const days = calculateLeaveDays(leave.start_date, leave.end_date)
   const busy = isSubmitting || isSubmittingExternal
@@ -111,7 +106,7 @@ export function LeaveDecisionDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleClose}>
+      <Dialog open onOpenChange={handleClose}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -167,8 +162,8 @@ export function LeaveDecisionDialog({
               required={isReject}
               hint={
                 isReject
-                  ? 'Required before submitting rejection via review_leave.'
-                  : 'Optional note before confirming approval.'
+                  ? 'Local confirmation check before rejecting (not stored by review_leave RPC).'
+                  : 'Optional local confirmation note (not stored in database).'
               }
               error={errors.reviewNote?.message}
             >
@@ -241,5 +236,31 @@ export function LeaveDecisionDialog({
         }}
       />
     </>
+  )
+}
+
+export function LeaveDecisionDialog({
+  open,
+  onOpenChange,
+  decision,
+  leave,
+  employeeName,
+  isSubmittingExternal = false,
+  onConfirmDecision,
+}: LeaveDecisionDialogProps) {
+  if (!open || !leave) {
+    return null
+  }
+
+  return (
+    <LeaveDecisionDialogBody
+      key={`${leave.id}-${decision}`}
+      onOpenChange={onOpenChange}
+      decision={decision}
+      leave={leave}
+      employeeName={employeeName}
+      isSubmittingExternal={isSubmittingExternal}
+      onConfirmDecision={onConfirmDecision}
+    />
   )
 }

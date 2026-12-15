@@ -32,12 +32,14 @@ export function getKolkataDateBounds(
   }
 
   if (preset === 'week') {
-    const base = new Date(`${today}T00:00:00+05:30`);
-    const dayOfWeek = base.getUTCDay();
+    // Parse the Kolkata YYYY-MM-DD calendar date in UTC so midnight IST does not shift to the prior UTC day.
+    const [year, month, day] = today.split('-').map(Number);
+    const utcDate = new Date(Date.UTC(year, month - 1, day));
+    const dayOfWeek = utcDate.getUTCDay();
     const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-    const monday = new Date(base.getTime() - diffToMonday * 86400000);
+    const mondayUtc = new Date(utcDate.getTime() - diffToMonday * 86_400_000);
     return {
-      startDate: getKolkataTodayString(monday),
+      startDate: mondayUtc.toISOString().slice(0, 10),
       endDate: today,
     };
   }

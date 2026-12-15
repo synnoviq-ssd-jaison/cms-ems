@@ -13,10 +13,14 @@ import {
 
 const TIME_LOGS_QUERY_KEY = ['time-logs'] as const
 
-export function useTimeLogs(filters: TimeLogFilters = {}) {
+export function useTimeLogs(
+  filters: TimeLogFilters = {},
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: [...TIME_LOGS_QUERY_KEY, filters],
     queryFn: () => listTimeLogs(filters),
+    enabled: options?.enabled ?? true,
     refetchInterval: 30_000,
   })
 }

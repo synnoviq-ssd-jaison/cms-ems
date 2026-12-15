@@ -11,6 +11,7 @@ import {
 } from '@/modules/reports/services/reports.service';
 import {
   buildCsvContent,
+  getKolkataDateBounds,
   getKolkataTodayString,
   safePercentage,
   sanitizeCsvCell,
@@ -196,5 +197,22 @@ describe('reports schemas, utils, and calculations', () => {
   it('computes Asia/Kolkata date correctly between 00:00 and 05:30 IST', () => {
     const utcLateNight = new Date('2026-12-15T19:00:00Z');
     expect(getKolkataTodayString(utcLateNight)).toBe('2026-12-16');
+  });
+
+  it('computes Asia/Kolkata week bounds accurately across Sunday, Monday, and IST midnight', () => {
+    // Monday 2026-12-14 00:00 IST
+    expect(
+      getKolkataDateBounds('week', undefined, undefined, new Date('2026-12-13T18:30:00Z')),
+    ).toEqual({ startDate: '2026-12-14', endDate: '2026-12-14' });
+
+    // Tuesday 2026-12-15 00:00 IST
+    expect(
+      getKolkataDateBounds('week', undefined, undefined, new Date('2026-12-14T18:30:00Z')),
+    ).toEqual({ startDate: '2026-12-14', endDate: '2026-12-15' });
+
+    // Sunday 2026-12-20 23:59 IST
+    expect(
+      getKolkataDateBounds('week', undefined, undefined, new Date('2026-12-20T18:29:59Z')),
+    ).toEqual({ startDate: '2026-12-14', endDate: '2026-12-20' });
   });
 });

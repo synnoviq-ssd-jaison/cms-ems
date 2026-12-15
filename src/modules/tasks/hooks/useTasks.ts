@@ -18,10 +18,14 @@ import {
 
 const TASKS_QUERY_KEY = ['tasks'] as const
 
-export function useTasks(filters: TaskFilters = {}) {
+export function useTasks(
+  filters: TaskFilters = {},
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: [...TASKS_QUERY_KEY, filters],
     queryFn: () => listTasks(filters),
+    enabled: options?.enabled ?? true,
     refetchInterval: 30_000,
   })
 }

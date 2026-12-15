@@ -15,10 +15,14 @@ import {
 
 const LEAVES_QUERY_KEY = ['leaves'] as const
 
-export function useLeaves(filters: LeaveFilters = {}) {
+export function useLeaves(
+  filters: LeaveFilters = {},
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: [...LEAVES_QUERY_KEY, filters],
     queryFn: () => listLeaves(filters),
+    enabled: options?.enabled ?? true,
     refetchInterval: 30_000,
   })
 }

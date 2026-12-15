@@ -172,7 +172,7 @@ function EmployeeDrawerContent({
             <div className="rounded-md border border-border p-2.5">
               <p className="text-muted-foreground">Approved Leave Days</p>
               <p className="mt-1 font-medium text-foreground tabular-nums">
-                {capacity.approvedLeaveDays}
+                {canViewLeaves ? capacity.approvedLeaveDays : 'Restricted'}
               </p>
             </div>
           </div>

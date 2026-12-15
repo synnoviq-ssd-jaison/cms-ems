@@ -60,12 +60,15 @@ export function computeEmployeeDirectorySummary(
   }
 }
 
-export function getCapacityWindow(preset: CapacityWindowPreset): {
+export function getCapacityWindow(
+  preset: CapacityWindowPreset,
+  now: Date = new Date(),
+): {
   rangeStart: string
   rangeEnd: string
   workingDays: number
 } {
-  const bounds = getKolkataDateBounds(preset)
+  const bounds = getKolkataDateBounds(preset, undefined, undefined, now)
   const startMs = new Date(`${bounds.startDate}T00:00:00Z`).getTime()
   const endMs = new Date(`${bounds.endDate}T00:00:00Z`).getTime()
   const workingDays =

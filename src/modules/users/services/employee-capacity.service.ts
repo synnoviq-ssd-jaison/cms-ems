@@ -166,6 +166,7 @@ export function calculateEmployeeCapacity(params: {
     recordedWorkingHours,
     remainingCapacityHours,
     availabilityStatus,
-    eligibleForNewTasks: params.isActive,
+    // Only active employees with positive remaining capacity and not fully on leave are eligible.
+    eligibleForNewTasks: availabilityStatus === 'available',
   }
 }

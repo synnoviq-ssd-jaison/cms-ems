@@ -161,4 +161,34 @@ describe('reports schemas, utils, and calculations', () => {
     );
     expect(commercialReport.approvedCount).toBe(1);
   });
+
+  it('escapes commas, quotes, and multiline values in CSV output', () => {
+    const csv = buildCsvContent(
+      ['Title', 'Notes'],
+      [['ACME, Inc.', 'Line 1\n"Quoted"']],
+    );
+    expect(csv).toBe('Title,Notes\r\n"ACME, Inc.","Line 1\n""Quoted"""');
+  });
+
+  it('handles empty datasets across all report calculators without NaN', () => {
+    const emptyFilters = { preset: 'month' as const };
+    const crm = computeCrmReport([], [], emptyFilters, '2026-12-15');
+    expect(crm.conversionRate).toBe(0);
+    expect(crm.totalLeads).toBe(0);
+
+    const proj = computeProjectReport([], emptyFilters, '2026-12-15');
+    expect(proj.totalProjects).toBe(0);
+
+    const tasks = computeTaskReport([], emptyFilters, '2026-12-15');
+    expect(tasks.completionRate).toBe(0);
+
+    const logs = computeTimeLogReport([], emptyFilters);
+    expect(logs.totalRecordedHours).toBe(0);
+
+    const cap = computeCapacityLeaveReport([], [], emptyFilters);
+    expect(cap.activeEmployees).toBe(0);
+
+    const comm = computeCommercialReport([], emptyFilters);
+    expect(comm.totalSubmissions).toBe(0);
+  });
 });

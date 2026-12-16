@@ -10,7 +10,7 @@ import {
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 export function requiresTransitionDetails(status: TaskStatus): boolean {
-  return status === 'blocked' || status === 'done'
+  return status === 'blocked' || status === 'review'
 }
 
 export function validateCreateTaskInput(
@@ -60,10 +60,10 @@ export function validateMyTaskTransition(
     }
   }
 
-  if (parsed.data.next_status === 'done' && normalizedProof.length < 3) {
+  if (parsed.data.next_status === 'review' && normalizedProof.length < 3) {
     return {
       ok: false,
-      message: 'Provide Definition of Done proof (at least 3 characters) before marking a task done.',
+      message: 'Provide Definition of Done proof (at least 3 characters) before submitting for review.',
     }
   }
 

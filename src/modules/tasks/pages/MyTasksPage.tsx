@@ -4,7 +4,8 @@ import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/modules/auth'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
-import type { TaskStatus } from '@/modules/tasks/schemas/tasks.schemas'
+import type { UpdateMyTaskPayload } from '@/modules/tasks/schemas/tasks.schemas'
+type EmployeeTaskStatus = UpdateMyTaskPayload['next_status']
 import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
 import {
   requiresTransitionDetails,
@@ -27,7 +28,7 @@ export function MyTasksPage() {
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [pendingTransition, setPendingTransition] = useState<{
     task: TaskRecord
-    nextStatus: TaskStatus
+    nextStatus: EmployeeTaskStatus
   } | null>(null)
   const [transitionNote, setTransitionNote] = useState('')
   const [transitionProof, setTransitionProof] = useState('')
@@ -36,7 +37,7 @@ export function MyTasksPage() {
   const tasks = myTasksQuery.data ?? []
   const hasActiveTimer = Boolean(activeTimerQuery.data)
 
-  const handleStatusChange = async (task: TaskRecord, nextStatus: TaskStatus) => {
+  const handleStatusChange = async (task: TaskRecord, nextStatus: EmployeeTaskStatus) => {
     setActionError(null)
     setActionNotice(null)
 
@@ -181,14 +182,13 @@ export function MyTasksPage() {
                   aria-label={`Status for ${task.title}`}
                   value={task.status}
                   disabled={updateMyTaskMutation.isPending}
-                  onChange={(e) => void handleStatusChange(task, e.target.value as TaskStatus)}
+                  onChange={(e) => void handleStatusChange(task, e.target.value as EmployeeTaskStatus)}
                   className="h-9 rounded-md border border-input bg-background px-3 text-sm capitalize"
                 >
                   <option value="todo">To Do</option>
                   <option value="in_progress">In Progress</option>
                   <option value="blocked">Blocked</option>
-                  <option value="review">Review</option>
-                  <option value="done">Done</option>
+                  <option value="review">Submit for Review</option>
                 </select>
               </div>
             </div>
@@ -205,7 +205,9 @@ export function MyTasksPage() {
           >
             <div>
               <h2 className="text-lg font-semibold capitalize">
-                Mark Task as {pendingTransition.nextStatus.replace('_', ' ')}
+                {pendingTransition.nextStatus === 'review'
+                  ? 'Submit Task for Review'
+                  : `Mark Task as ${pendingTransition.nextStatus.replace('_', ' ')}`}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 {pendingTransition.task.title}
@@ -233,7 +235,7 @@ export function MyTasksPage() {
 
             <div>
               <label className="block text-sm font-medium">
-                {pendingTransition.nextStatus === 'done'
+                {pendingTransition.nextStatus === 'review'
                   ? 'Definition of Done Proof / Reference *'
                   : 'Reference / Evidence Link (Optional)'}
               </label>
@@ -242,7 +244,7 @@ export function MyTasksPage() {
                 value={transitionProof}
                 onChange={(e) => setTransitionProof(e.target.value)}
                 placeholder={
-                  pendingTransition.nextStatus === 'done'
+                  pendingTransition.nextStatus === 'review'
                     ? 'e.g. PR URL, commit hash, or verified deliverable note'
                     : 'Optional link or reference...'
                 }

@@ -157,9 +157,9 @@ describe('tasks module', () => {
     expect(mockUpdate).toHaveBeenCalledWith({ assignee_id: syntheticTask.assignee_id })
 
     await archiveTask(syntheticTask.id)
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ deleted_at: expect.any(String) }),
-    )
+    expect(mockRpc).toHaveBeenCalledWith('archive_task', {
+      p_task_id: syntheticTask.id,
+    })
   })
 
   it('rejects assigning new tasks to inactive employees', async () => {
@@ -183,14 +183,14 @@ describe('tasks module', () => {
   it('calls update_my_task RPC with exact verified parameters', async () => {
     await updateMyTask({
       task: syntheticTask.id,
-      next_status: 'done',
+      next_status: 'review',
       note: 'Completed',
       proof: 'https://example.test/pr/1',
     })
 
     expect(mockRpc).toHaveBeenCalledWith('update_my_task', {
       task: syntheticTask.id,
-      next_status: 'done',
+      next_status: 'review',
       note: 'Completed',
       proof: 'https://example.test/pr/1',
     })
@@ -290,10 +290,20 @@ describe('tasks module', () => {
     expect(tasksPageSource).not.toContain('Assignee UUID')
   })
 
-  it('requires blocker notes for blocked and DoD proof for done transitions in MyTasks (Priority 2)', () => {
+  it('requires blocker notes for blocked and DoD proof for review transitions in MyTasks (Priority 2)', () => {
     expect(requiresTransitionDetails('blocked')).toBe(true)
-    expect(requiresTransitionDetails('done')).toBe(true)
+    expect(requiresTransitionDetails('review')).toBe(true)
+    expect(requiresTransitionDetails('done')).toBe(false)
     expect(requiresTransitionDetails('in_progress')).toBe(false)
+
+    expect(
+      updateMyTaskSchema.safeParse({
+        task: syntheticTask.id,
+        next_status: 'done' as never,
+        note: 'Finished coding',
+        proof: 'https://example.test/pr/12',
+      }).success,
+    ).toBe(false)
 
     expect(
       validateMyTaskTransition({
@@ -307,7 +317,7 @@ describe('tasks module', () => {
     expect(
       validateMyTaskTransition({
         task: syntheticTask.id,
-        next_status: 'done',
+        next_status: 'review',
         note: 'Finished coding',
         proof: '',
       }),
@@ -316,7 +326,7 @@ describe('tasks module', () => {
     expect(
       validateMyTaskTransition({
         task: syntheticTask.id,
-        next_status: 'done',
+        next_status: 'review',
         note: 'Finished coding',
         proof: 'https://example.test/pr/12',
       }),
@@ -324,12 +334,24 @@ describe('tasks module', () => {
       ok: true,
       data: {
         task: syntheticTask.id,
-        next_status: 'done',
+        next_status: 'review',
         note: 'Finished coding',
         proof: 'https://example.test/pr/12',
       },
     })
 
     expect(myTasksPageSource).toContain('validateMyTaskTransition')
+    expect(myTasksPageSource).not.toContain('<option value="done">')
+  })
+
+  it('throws TasksModuleError when archive_task RPC rejects unauthorized archiving', async () => {
+    mockRpc.mockResolvedValueOnce({
+      error: { message: 'Not authorized or task unavailable.' },
+    })
+
+    await expect(archiveTask(syntheticTask.id)).rejects.toMatchObject({
+      code: 'ARCHIVE_FAILED',
+      message: 'Not authorized or task unavailable.',
+    })
   })
 })

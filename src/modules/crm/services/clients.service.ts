@@ -20,22 +20,24 @@ interface ClientRow {
   updated_at?: string
 }
 
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&')
+}
+
 function mapRowToClient(row: ClientRow): Client {
+  const isArchived = Boolean(row.deleted_at)
   return {
     id: row.id,
     companyName: row.company_name,
     contactName: row.primary_contact ?? '',
     contactEmail: row.email ?? '',
-    contactPhone: '',
-    industry: '',
     accountOwner: row.owner_id,
-    status: 'Active',
-    isArchived: Boolean(row.deleted_at),
+    status: isArchived ? 'Archived' : 'Active',
+    isArchived,
     archivedAt: row.deleted_at ?? undefined,
-    activeProjectsCount: 0,
     city: row.country ?? '',
-    notes: '',
     createdAt: row.created_at,
+    updatedAt: row.updated_at,
   }
 }
 
@@ -72,13 +74,18 @@ export async function listClients(filters: ClientFilters = {}): Promise<Client[]
     .select('id, company_name, country, primary_contact, email, owner_id, deleted_at, created_at, updated_at')
     .order('company_name', { ascending: true })
 
-  if (!filters.includeArchived) {
+  const includeArchived =
+    Boolean(filters.includeArchived) || filters.status === 'Archived' || filters.status === 'All'
+
+  if (!includeArchived) {
     query = query.is('deleted_at', null)
+  } else if (filters.status === 'Archived') {
+    query = query.not('deleted_at', 'is', null)
   }
 
   const trimmedSearch = filters.search?.trim()
   if (trimmedSearch) {
-    query = query.ilike('company_name', `%${trimmedSearch}%`)
+    query = query.ilike('company_name', `%${escapeIlikePattern(trimmedSearch)}%`)
   }
 
   const { data, error } = await query
@@ -100,7 +107,7 @@ export async function createClient(input: CreateClientInput): Promise<Client> {
   const { data: existing, error: dupError } = await supabase
     .from('clients')
     .select('id')
-    .ilike('company_name', companyName)
+    .ilike('company_name', escapeIlikePattern(companyName))
     .is('deleted_at', null)
     .maybeSingle()
 
@@ -142,7 +149,7 @@ export async function updateClient(id: string, input: CreateClientInput): Promis
   const { data: existing, error: dupError } = await supabase
     .from('clients')
     .select('id')
-    .ilike('company_name', companyName)
+    .ilike('company_name', escapeIlikePattern(companyName))
     .neq('id', id)
     .is('deleted_at', null)
     .maybeSingle()

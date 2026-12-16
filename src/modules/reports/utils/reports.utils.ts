@@ -51,10 +51,37 @@ export function getKolkataDateBounds(
     };
   }
 
+  if (preset === 'custom') {
+    const fallbackEnd = customStart && customStart > today ? customStart : today
+    const fallbackStart = customEnd && customEnd < today ? customEnd : today
+    return {
+      startDate: customStart || fallbackStart,
+      endDate: customEnd || fallbackEnd,
+    }
+  }
+
   return {
     startDate: customStart || today,
     endDate: customEnd || today,
-  };
+  }
+}
+
+export function toKolkataDateString(value: string | null | undefined): string {
+  if (!value) {
+    return '';
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return trimmed.slice(0, 10);
+  }
+  return getKolkataTodayString(parsed);
 }
 
 export function isDateInRange(
@@ -62,10 +89,10 @@ export function isDateInRange(
   startDate: string,
   endDate: string,
 ): boolean {
-  if (!value) {
+  const normalized = toKolkataDateString(value);
+  if (!normalized) {
     return false;
   }
-  const normalized = value.slice(0, 10);
   return normalized >= startDate && normalized <= endDate;
 }
 

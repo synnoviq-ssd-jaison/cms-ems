@@ -107,8 +107,14 @@ export function LeadFormDialog({
   editingLead,
   onSave,
 }: LeadFormDialogProps) {
-  const clientsQuery = useClients()
-  const clients = clientsQuery.data ?? []
+  const clientsQuery = useClients({ includeArchived: true })
+  const clients = (clientsQuery.data ?? []).filter(
+    (client) => !client.isArchived || client.id === editingLead?.client_id,
+  )
+  const customSourceOption =
+    editingLead?.source && !LEAD_SOURCE_OPTIONS.includes(editingLead.source)
+      ? editingLead.source
+      : null
 
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -168,6 +174,7 @@ export function LeadFormDialog({
         outcome: values.outcome?.trim() || null,
       }
       await onSave(payload, editingLead?.id)
+      reset(toFormValues(editingLead))
       onOpenChange(false)
     } catch (err) {
       setSubmitError(
@@ -244,7 +251,9 @@ export function LeadFormDialog({
                   <option value="">Prospect / No linked client</option>
                   {clients.map((client) => (
                     <option key={client.id} value={client.id}>
-                      {client.companyName}
+                      {client.isArchived
+                        ? `${client.companyName} (Archived)`
+                        : client.companyName}
                     </option>
                   ))}
                 </Select>
@@ -294,6 +303,9 @@ export function LeadFormDialog({
                   {...register('source')}
                 >
                   <option value="">Select source</option>
+                  {customSourceOption ? (
+                    <option value={customSourceOption}>{customSourceOption}</option>
+                  ) : null}
                   {LEAD_SOURCE_OPTIONS.map((source) => (
                     <option key={source} value={source}>
                       {source}

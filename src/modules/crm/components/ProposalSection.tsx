@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { FormField } from '@/components/shared/FormField'
 import { useUpdateLeadMutation } from '@/modules/crm/hooks/useLeads'
 import { updateProposalSchema } from '@/modules/crm/schemas/leads.schemas'
+import { getKolkataDateString } from '@/modules/crm/services/followups.service'
 import type { LeadRecord } from '@/modules/crm/services/leads.service'
 import { formatIsoDateDisplay } from '@/modules/crm/utils/date.utils'
 
@@ -215,7 +216,7 @@ export function ProposalSection({ lead }: ProposalSectionProps) {
               <span>Version {lead.proposal_version}</span>
             </span>
             <span className="text-[11px] text-muted-foreground">
-              Updated {formatIsoDateDisplay(lead.updated_at.slice(0, 10))}
+              Updated {formatIsoDateDisplay(getKolkataDateString(lead.updated_at))}
             </span>
           </div>
           <a

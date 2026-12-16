@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import {
+  AlertCircle,
   Archive,
   ArchiveRestore,
   ArrowUpRight,
@@ -8,7 +9,6 @@ import {
   Pencil,
   User,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
@@ -45,6 +45,22 @@ export function ClientDetailsDrawerContent({
     )
   }
 
+  if (clientsQuery.isError) {
+    return (
+      <div
+        role="alert"
+        className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+      >
+        <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <span>
+          {clientsQuery.error instanceof Error
+            ? clientsQuery.error.message
+            : 'Failed to load client details.'}
+        </span>
+      </div>
+    )
+  }
+
   if (!client) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -62,8 +78,10 @@ export function ClientDetailsDrawerContent({
     <div className="space-y-5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge label={client.status} />
-          {isArchived ? <Badge variant="muted">Archived</Badge> : null}
+          <StatusBadge
+            label={client.status}
+            variant={isArchived ? 'muted' : 'success'}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -150,6 +168,12 @@ export function ClientDetailsDrawerContent({
         </div>
         {leadsQuery.isLoading ? (
           <p className="text-muted-foreground">Loading linked leads...</p>
+        ) : leadsQuery.isError ? (
+          <p role="alert" className="text-destructive">
+            {leadsQuery.error instanceof Error
+              ? leadsQuery.error.message
+              : 'Unable to load linked leads.'}
+          </p>
         ) : relatedLeads.length === 0 ? (
           <p className="text-muted-foreground">
             No leads linked to {client.companyName}.

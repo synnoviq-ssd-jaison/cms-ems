@@ -182,4 +182,49 @@ describe('projects & milestones module', () => {
       ProjectsModuleError,
     )
   })
+
+  it('rejects invalid calendar dates and inverted target_end in project/milestone schemas', () => {
+    expect(
+      updateProjectSchema.safeParse({
+        name: 'Synthetic ERP',
+        status: 'active',
+        start_date: '2026-12-20',
+        target_end: '2026-12-10',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      updateProjectSchema.safeParse({
+        name: 'Synthetic ERP',
+        status: 'active',
+        start_date: '2026-02-30',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      createMilestoneSchema.safeParse({
+        project_id: '550e8400-e29b-41d4-a716-446655440000',
+        title: 'Phase 1 UAT',
+        planned_date: '2026-02-29',
+      }).success,
+    ).toBe(false)
+  })
+
+  it('unwraps array responses on milestone create/QA and rejects empty arrays', async () => {
+    mockSingle.mockResolvedValueOnce({ data: [syntheticMilestone], error: null })
+    const created = await createMilestone({
+      project_id: syntheticProject.id,
+      title: 'Phase 1 UAT',
+      planned_date: '2026-12-20',
+    })
+    expect(created.id).toBe('ms-1')
+
+    mockSingle.mockResolvedValueOnce({ data: [], error: null })
+    await expect(
+      updateMilestoneQa('ms-1', {
+        defect_severity: 'none',
+        client_accepted: true,
+      }),
+    ).rejects.toThrow('Milestone was not returned after QA update.')
+  })
 })

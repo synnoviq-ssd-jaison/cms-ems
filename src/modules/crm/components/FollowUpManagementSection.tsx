@@ -61,14 +61,13 @@ function FollowUpRow({
   onInspectLead,
   onUpdateFollowUp,
 }: FollowUpRowProps) {
-  const [initialDate] = useState(() =>
+  const getCurrentDate = () =>
     lead.next_followup_at
       ? getKolkataDateString(lead.next_followup_at)
-      : getKolkataDateString(new Date()),
-  )
+      : getKolkataDateString(new Date())
 
   const [isEditingDate, setIsEditingDate] = useState(false)
-  const [draftDate, setDraftDate] = useState(initialDate)
+  const [draftDate, setDraftDate] = useState(getCurrentDate)
   const [draftAction, setDraftAction] = useState(lead.next_action ?? '')
   const [dateError, setDateError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -175,7 +174,7 @@ function FollowUpRow({
               disabled={isSaving}
               onClick={() => {
                 setIsEditingDate(false)
-                setDraftDate(initialDate)
+                setDraftDate(getCurrentDate())
                 setDraftAction(lead.next_action ?? '')
                 setDateError(null)
               }}
@@ -190,7 +189,7 @@ function FollowUpRow({
               variant="outline"
               size="sm"
               onClick={() => {
-                setDraftDate(initialDate)
+                setDraftDate(getCurrentDate())
                 setDraftAction(lead.next_action ?? '')
                 setDateError(null)
                 setIsEditingDate(true)
@@ -219,7 +218,7 @@ export function FollowUpManagementSection({
   onInspectLead,
 }: FollowUpManagementSectionProps) {
   const followUpQuery = useFollowUpSummary()
-  const clientsQuery = useClients()
+  const clientsQuery = useClients({ includeArchived: true })
   const updateFollowUpMutation = useUpdateLeadFollowUpMutation()
 
   const [feedback, setFeedback] = useState<string | null>(null)

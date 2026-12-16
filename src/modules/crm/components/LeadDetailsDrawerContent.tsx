@@ -40,7 +40,7 @@ export function LeadDetailsDrawerContent({
   onArchiveLead,
 }: LeadDetailsDrawerContentProps) {
   const leadQuery = useLead(leadId)
-  const clientsQuery = useClients()
+  const clientsQuery = useClients({ includeArchived: true })
   const lead = leadQuery.data
 
   if (leadQuery.isLoading) {
@@ -202,9 +202,10 @@ export function LeadDetailsDrawerContent({
         </div>
       ) : null}
 
-      <ProposalSection lead={lead} />
+      <ProposalSection key={lead.id} lead={lead} />
 
       <CommunicationHistorySection
+        key={lead.id}
         leadId={lead.id}
         leadLabel={`${lead.title} (${lead.prospect_name})`}
       />

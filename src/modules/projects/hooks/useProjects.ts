@@ -37,12 +37,13 @@ export function useUpdateProjectMutation() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: Partial<UpdateProjectPayload> }) =>
       updateProject(id, input),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY })
-      void queryClient.invalidateQueries({
-        queryKey: [...PROJECTS_QUERY_KEY, 'detail', variables.id],
-      })
-    },
+    onSuccess: (_data, variables) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
+        queryClient.invalidateQueries({
+          queryKey: [...PROJECTS_QUERY_KEY, 'detail', variables.id],
+        }),
+      ]),
   })
 }
 
@@ -52,12 +53,13 @@ export function useUpdateProjectStatusMutation() {
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: ProjectStatus }) =>
       updateProjectStatus(id, status),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY })
-      void queryClient.invalidateQueries({
-        queryKey: [...PROJECTS_QUERY_KEY, 'detail', variables.id],
-      })
-    },
+    onSuccess: (_data, variables) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
+        queryClient.invalidateQueries({
+          queryKey: [...PROJECTS_QUERY_KEY, 'detail', variables.id],
+        }),
+      ]),
   })
 }
 
@@ -66,8 +68,7 @@ export function useArchiveProjectMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveProject(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
   })
 }

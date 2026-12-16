@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import clientsPageSource from '@/modules/crm/pages/ClientsPage.tsx?raw'
+import clientFormSource from '@/modules/crm/components/ClientFormDialog.tsx?raw'
 import leadsPageSource from '@/modules/crm/pages/LeadsPage.tsx?raw'
 import convertDialogSource from '@/modules/crm/components/ConvertLeadDialog.tsx?raw'
 import communicationSource from '@/modules/crm/components/CommunicationHistorySection.tsx?raw'
@@ -94,5 +95,16 @@ describe('CRM UI integration and schema alignment', () => {
     expect(convertDialogSource).toContain('Lead ID')
     expect(convertDialogSource).not.toContain('Scope Summary')
     expect(convertDialogSource).not.toContain('Negotiation')
+  })
+
+  it('aligns ClientFormDialog strictly with persisted database columns', () => {
+    expect(clientFormSource).toContain('Company Name')
+    expect(clientFormSource).toContain('Primary Contact')
+    expect(clientFormSource).toContain('Contact Email')
+    expect(clientFormSource).toContain('Country / Location')
+    expect(clientFormSource).not.toContain('contactPhone')
+    expect(clientFormSource).not.toContain('accountOwner')
+    expect(clientFormSource).not.toContain('industry')
+    expect(clientFormSource).not.toContain('notes')
   })
 })

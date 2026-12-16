@@ -31,6 +31,7 @@ import {
   getKolkataTodayString,
   isDateInRange,
   safePercentage,
+  toKolkataDateString,
 } from '../utils/reports.utils';
 
 export interface DistributionItem {
@@ -138,8 +139,12 @@ export function computeCrmReport(
   filters: ReportFilters,
   today: string = getKolkataTodayString(),
 ): CrmReportSummary {
+  const activeClients = clients.filter((client) => !client.isArchived);
   const bounds = getKolkataDateBounds(filters.preset, filters.startDate, filters.endDate);
   const filteredLeads = leads.filter((lead) => {
+    if (lead.deleted_at) {
+      return false;
+    }
     if (filters.status && lead.stage !== filters.status) {
       return false;
     }
@@ -169,7 +174,7 @@ export function computeCrmReport(
     }
 
     if (lead.next_followup_at && lead.stage !== 'won' && lead.stage !== 'lost') {
-      const followDate = lead.next_followup_at.slice(0, 10);
+      const followDate = toKolkataDateString(lead.next_followup_at);
       if (followDate < today) {
         overdueFollowUps += 1;
       } else if (followDate === today) {
@@ -181,7 +186,7 @@ export function computeCrmReport(
   }
 
   return {
-    totalActiveClients: clients.length,
+    totalActiveClients: activeClients.length,
     totalLeads: filteredLeads.length,
     wonLeads,
     lostLeads,
@@ -201,6 +206,9 @@ export function computeProjectReport(
   today: string = getKolkataTodayString(),
 ): ProjectReportSummary {
   const filtered = projects.filter((project) => {
+    if (project.deleted_at) {
+      return false;
+    }
     if (filters.status && project.status !== filters.status) {
       return false;
     }
@@ -222,11 +230,13 @@ export function computeProjectReport(
     } else if (project.status === 'completed') {
       completedProjects += 1;
     }
+    const targetEnd = toKolkataDateString(project.target_end);
     if (
-      project.target_end &&
+      targetEnd &&
       project.status !== 'completed' &&
+      project.status !== 'cancelled' &&
       project.status !== 'archived' &&
-      project.target_end.slice(0, 10) < today
+      targetEnd < today
     ) {
       overdueProjects += 1;
     }
@@ -275,7 +285,8 @@ export function computeTaskReport(
       completedTasks += 1;
     } else {
       pendingTasks += 1;
-      if (task.due_date && task.due_date.slice(0, 10) < today) {
+      const dueDate = toKolkataDateString(task.due_date);
+      if (dueDate && dueDate < today) {
         overdueTasks += 1;
       }
     }
@@ -379,10 +390,9 @@ export function computeCapacityLeaveReport(
     if (filters.status && leave.status !== filters.status) {
       return false;
     }
-    return (
-      isDateInRange(leave.start_date, bounds.startDate, bounds.endDate) ||
-      isDateInRange(leave.end_date, bounds.startDate, bounds.endDate)
-    );
+    const leaveStart = toKolkataDateString(leave.start_date);
+    const leaveEnd = toKolkataDateString(leave.end_date) || leaveStart;
+    return Boolean(leaveStart) && leaveStart <= bounds.endDate && leaveEnd >= bounds.startDate;
   });
 
   let pendingLeaves = 0;

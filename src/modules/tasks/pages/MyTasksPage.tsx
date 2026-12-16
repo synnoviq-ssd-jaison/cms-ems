@@ -5,6 +5,11 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/modules/auth'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
 import type { TaskStatus } from '@/modules/tasks/schemas/tasks.schemas'
+import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
+import {
+  requiresTransitionDetails,
+  validateMyTaskTransition,
+} from '@/modules/tasks/utils/task-helpers'
 import {
   ActiveTimerBar,
   canStartTimerForTask,
@@ -19,21 +24,83 @@ export function MyTasksPage() {
   const startTimerMutation = useStartTimerMutation(user?.id)
   const updateMyTaskMutation = useUpdateMyTaskMutation()
   const [actionError, setActionError] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [pendingTransition, setPendingTransition] = useState<{
+    task: TaskRecord
+    nextStatus: TaskStatus
+  } | null>(null)
+  const [transitionNote, setTransitionNote] = useState('')
+  const [transitionProof, setTransitionProof] = useState('')
+  const [transitionError, setTransitionError] = useState<string | null>(null)
 
   const tasks = myTasksQuery.data ?? []
   const hasActiveTimer = Boolean(activeTimerQuery.data)
 
-  const handleStatusChange = async (taskId: string, nextStatus: TaskStatus) => {
+  const handleStatusChange = async (task: TaskRecord, nextStatus: TaskStatus) => {
     setActionError(null)
+    setActionNotice(null)
+
+    if (nextStatus === task.status) {
+      return
+    }
+
+    if (requiresTransitionDetails(nextStatus)) {
+      setPendingTransition({ task, nextStatus })
+      setTransitionNote(task.blocker_reason ?? '')
+      setTransitionProof(task.evidence_url ?? '')
+      setTransitionError(null)
+      return
+    }
+
+    const validation = validateMyTaskTransition({
+      task: task.id,
+      next_status: nextStatus,
+      note: '',
+      proof: '',
+    })
+
+    if (!validation.ok) {
+      setActionError(validation.message)
+      return
+    }
+
     try {
-      await updateMyTaskMutation.mutateAsync({
-        task: taskId,
-        next_status: nextStatus,
-        note: '',
-        proof: '',
-      })
+      await updateMyTaskMutation.mutateAsync(validation.data)
+      setActionNotice(`Updated "${task.title}" status to ${nextStatus.replace('_', ' ')}.`)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to update task status.')
+    }
+  }
+
+  const handleTransitionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pendingTransition) return
+    setTransitionError(null)
+
+    const validation = validateMyTaskTransition({
+      task: pendingTransition.task.id,
+      next_status: pendingTransition.nextStatus,
+      note: transitionNote,
+      proof: transitionProof,
+    })
+
+    if (!validation.ok) {
+      setTransitionError(validation.message)
+      return
+    }
+
+    try {
+      await updateMyTaskMutation.mutateAsync(validation.data)
+      setActionNotice(
+        `Updated "${pendingTransition.task.title}" to ${pendingTransition.nextStatus.replace('_', ' ')}.`,
+      )
+      setPendingTransition(null)
+      setTransitionNote('')
+      setTransitionProof('')
+    } catch (err) {
+      setTransitionError(
+        err instanceof Error ? err.message : 'Unable to update task status.',
+      )
     }
   }
 
@@ -47,6 +114,12 @@ export function MyTasksPage() {
       </div>
 
       <ActiveTimerBar />
+
+      {actionNotice ? (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
+          {actionNotice}
+        </div>
+      ) : null}
 
       {actionError ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -105,9 +178,10 @@ export function MyTasksPage() {
                   Start Timer
                 </Button>
                 <select
+                  aria-label={`Status for ${task.title}`}
                   value={task.status}
                   disabled={updateMyTaskMutation.isPending}
-                  onChange={(e) => void handleStatusChange(task.id, e.target.value as TaskStatus)}
+                  onChange={(e) => void handleStatusChange(task, e.target.value as TaskStatus)}
                   className="h-9 rounded-md border border-input bg-background px-3 text-sm capitalize"
                 >
                   <option value="todo">To Do</option>
@@ -121,6 +195,81 @@ export function MyTasksPage() {
           ))}
         </div>
       )}
+
+      {pendingTransition ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleTransitionSubmit}
+            noValidate
+            className="w-full max-w-md space-y-4 rounded-lg border bg-background p-6 shadow-lg"
+          >
+            <div>
+              <h2 className="text-lg font-semibold capitalize">
+                Mark Task as {pendingTransition.nextStatus.replace('_', ' ')}
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {pendingTransition.task.title}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium">
+                {pendingTransition.nextStatus === 'blocked'
+                  ? 'Blocker Reason / Note *'
+                  : 'Completion Note (Optional)'}
+              </label>
+              <textarea
+                rows={3}
+                value={transitionNote}
+                onChange={(e) => setTransitionNote(e.target.value)}
+                placeholder={
+                  pendingTransition.nextStatus === 'blocked'
+                    ? 'Describe what is blocking progress...'
+                    : 'Optional completion summary...'
+                }
+                className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium">
+                {pendingTransition.nextStatus === 'done'
+                  ? 'Definition of Done Proof / Reference *'
+                  : 'Reference / Evidence Link (Optional)'}
+              </label>
+              <input
+                type="text"
+                value={transitionProof}
+                onChange={(e) => setTransitionProof(e.target.value)}
+                placeholder={
+                  pendingTransition.nextStatus === 'done'
+                    ? 'e.g. PR URL, commit hash, or verified deliverable note'
+                    : 'Optional link or reference...'
+                }
+                className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </div>
+
+            {transitionError ? (
+              <p className="text-xs text-destructive">{transitionError}</p>
+            ) : null}
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={updateMyTaskMutation.isPending}
+                onClick={() => setPendingTransition(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updateMyTaskMutation.isPending}>
+                {updateMyTaskMutation.isPending ? 'Saving...' : 'Confirm Status'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </main>
   )
 }

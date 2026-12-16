@@ -59,6 +59,20 @@ export function UsersPage() {
     )
   }
 
+  const openEditEmployee = (employee: EmployeeRecord) => {
+    updateMutation.reset()
+    roleMutation.reset()
+    setActionNotice(null)
+    setActionError(null)
+    setEditingEmployee(employee)
+  }
+
+  const closeEditEmployee = () => {
+    updateMutation.reset()
+    roleMutation.reset()
+    setEditingEmployee(null)
+  }
+
   const handleInviteSubmit = async (values: InviteEmployeeFormValues) => {
     await inviteMutation.mutateAsync(values)
     setInviteOpen(false)
@@ -188,7 +202,7 @@ export function UsersPage() {
           employees={employees}
           isTogglingId={togglingId}
           isResendingId={resendingId}
-          onEdit={setEditingEmployee}
+          onEdit={openEditEmployee}
           onToggleActive={handleToggleActive}
           onResendInvite={handleResendInvite}
         />
@@ -214,7 +228,7 @@ export function UsersPage() {
               ? roleMutation.error.message
               : null
         }
-        onClose={() => setEditingEmployee(null)}
+        onClose={closeEditEmployee}
         onSubmit={handleEditSubmit}
       />
     </main>

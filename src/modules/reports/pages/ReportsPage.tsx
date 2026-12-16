@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, Download } from 'lucide-react';
 import { useAuth } from '@/modules/auth';
+import { useTasks } from '@/modules/tasks/hooks/useTasks';
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory';
 import {
   useCapacityLeaveReport,
   useCommercialReport,
@@ -20,7 +22,11 @@ import {
   getAuthorizedReportCategories,
   type DistributionItem,
 } from '../services/reports.service';
-import { buildCsvContent } from '../utils/reports.utils';
+import {
+  buildCapacityLeaveCsvRows,
+  buildCsvContent,
+  buildTimeLogCsvRows,
+} from '../utils/reports.utils';
 
 const CATEGORY_LABELS: Record<ReportCategory, string> = {
   crm: 'CRM',
@@ -129,6 +135,33 @@ export function ReportsPage() {
   const capacityQuery = useCapacityLeaveReport(userId, role, filters, activeCategory);
   const financeQuery = useFinanceReport(userId, role, activeCategory);
   const commercialQuery = useCommercialReport(userId, role, filters, activeCategory);
+  const directoryQuery = useDirectoryEmployees(
+    {},
+    { enabled: Boolean(userId && (activeCategory === 'time-logs' || activeCategory === 'capacity-leaves')) },
+  );
+  const lookupTasksQuery = useTasks(
+    {},
+    { enabled: Boolean(userId && activeCategory === 'time-logs') },
+  );
+
+  const employeesById = useMemo(() => {
+    const map = new Map<string, { full_name: string; department?: string }>();
+    for (const emp of capacityQuery.data?.employees ?? []) {
+      map.set(emp.id, { full_name: emp.full_name, department: emp.department });
+    }
+    for (const emp of directoryQuery.data ?? []) {
+      map.set(emp.id, { full_name: emp.full_name, department: emp.department });
+    }
+    return map;
+  }, [capacityQuery.data?.employees, directoryQuery.data]);
+
+  const tasksById = useMemo(() => {
+    const map = new Map<string, { title: string }>();
+    for (const task of lookupTasksQuery.data ?? []) {
+      map.set(task.id, { title: task.title });
+    }
+    return map;
+  }, [lookupTasksQuery.data]);
 
   const activeQuery =
     activeCategory === 'crm'
@@ -179,25 +212,11 @@ export function ReportsPage() {
         t.est_hours ?? '',
       ]);
     } else if (activeCategory === 'time-logs' && timeLogsQuery.data) {
-      headers = ['ID', 'User ID', 'Task ID', 'Started At', 'Ended At', 'Verified At'];
-      rows = timeLogsQuery.data.timeLogs.map((l) => [
-        l.id,
-        l.user_id,
-        l.task_id ?? '',
-        l.started_at,
-        l.ended_at ?? '',
-        l.verified_at ?? '',
-      ]);
+      headers = ['ID', 'Employee', 'Task', 'Started At', 'Ended At', 'Hours Spent', 'Billable', 'Verified At'];
+      rows = buildTimeLogCsvRows(timeLogsQuery.data.timeLogs, employeesById, tasksById);
     } else if (activeCategory === 'capacity-leaves' && capacityQuery.data) {
-      headers = ['ID', 'User ID', 'Type', 'Status', 'Start Date', 'End Date'];
-      rows = capacityQuery.data.leaves.map((lv) => [
-        lv.id,
-        lv.user_id,
-        lv.leave_type,
-        lv.status,
-        lv.start_date,
-        lv.end_date,
-      ]);
+      headers = ['ID', 'Employee', 'Department', 'Type', 'Status', 'Start Date', 'End Date'];
+      rows = buildCapacityLeaveCsvRows(capacityQuery.data.leaves, employeesById);
     } else if (activeCategory === 'finance' && role === 'director' && financeQuery.data) {
       headers = ['Metric', 'Amount (INR)'];
       const s = financeQuery.data.summary;

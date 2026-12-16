@@ -24,3 +24,10 @@ export {
   updateTask,
 } from '@/modules/tasks/services/tasks.service'
 export type { TaskFilters, TaskRecord } from '@/modules/tasks/services/tasks.service'
+export {
+  requiresTransitionDetails,
+  resolveTaskAssigneeName,
+  validateCreateTaskInput,
+  validateMyTaskTransition,
+  validateUpdateTaskInput,
+} from '@/modules/tasks/utils/task-helpers'

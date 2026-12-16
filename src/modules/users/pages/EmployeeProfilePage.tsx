@@ -238,12 +238,6 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
     rangeEnd: capacityWindow.rangeEnd,
   })
 
-  const departmentEmployeesQuery = useDirectoryEmployees(
-    employee.department
-      ? { department: employee.department, status: 'active' }
-      : {},
-  )
-
   const tasksQuery = useTasks({ assigneeId: employee.id })
   const allDirectoryQuery = useDirectoryEmployees({})
 
@@ -261,7 +255,7 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
   }, [allDirectoryQuery.data])
 
   const departmentWorkloadStats = useMemo(() => {
-    const members = (departmentEmployeesQuery.data ?? []).filter(
+    const members = (allDirectoryQuery.data ?? []).filter(
       (item) => item.department === employee.department && item.is_active,
     )
     const totalDailyCapacity = members.reduce(
@@ -272,7 +266,7 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
       activeCount: members.length,
       totalDailyCapacity: Math.round(totalDailyCapacity * 10) / 10,
     }
-  }, [departmentEmployeesQuery.data, employee.department])
+  }, [allDirectoryQuery.data, employee.department])
 
   const tasks = tasksQuery.data ?? []
   const capacity = capacityState.capacity
@@ -593,7 +587,7 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
                     <span>Department Capacity</span>
                   </dt>
                   <dd className="mt-1 font-medium text-foreground tabular-nums">
-                    {departmentEmployeesQuery.isLoading
+                    {allDirectoryQuery.isLoading
                       ? '...'
                       : `${departmentWorkloadStats.activeCount} active · ${departmentWorkloadStats.totalDailyCapacity} hrs/day`}
                   </dd>

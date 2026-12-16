@@ -9,8 +9,11 @@ import {
   computeTimeLogReport,
   getAuthorizedReportCategories,
 } from '@/modules/reports/services/reports.service';
+import reportsServiceSource from '@/modules/reports/services/reports.service.ts?raw';
 import {
+  buildCapacityLeaveCsvRows,
   buildCsvContent,
+  buildTimeLogCsvRows,
   countCompanyWorkingDays,
   formatKolkataBusinessDate,
   getKolkataDateBounds,
@@ -234,5 +237,80 @@ describe('reports schemas, utils, and calculations', () => {
     expect(formatKolkataBusinessDate('2026-12-14T19:00:00Z')).toBe('2026-12-15');
     expect(isDateInRange('2026-12-14T19:00:00Z', '2026-12-15', '2026-12-15')).toBe(true);
     expect(isDateInRange('2026-12-14T19:00:00Z', '2026-12-14', '2026-12-14')).toBe(false);
+  });
+
+  it('filters capacity/leave reports case-insensitively by department, uses directory lookup for non-directors, and exports readable CSV labels (Priority 3)', () => {
+    const cap = computeCapacityLeaveReport(
+      [
+        { id: 'u1', department: 'Engineering', daily_capacity_hrs: 8, is_active: true } as never,
+        { id: 'u2', department: 'Design', daily_capacity_hrs: 6, is_active: true } as never,
+      ],
+      [
+        {
+          id: 'l1',
+          user_id: 'u1',
+          leave_type: 'annual',
+          status: 'approved',
+          start_date: '2026-12-15',
+          end_date: '2026-12-15',
+        } as never,
+        {
+          id: 'l2',
+          user_id: 'u2',
+          leave_type: 'sick',
+          status: 'pending',
+          start_date: '2026-12-15',
+          end_date: '2026-12-15',
+        } as never,
+      ],
+      { preset: 'custom', startDate: '2026-12-01', endDate: '2026-12-31', department: ' engineering ' },
+    );
+
+    expect(cap.activeEmployees).toBe(1);
+    expect(cap.totalDailyCapacityHours).toBe(8);
+    expect(cap.approvedLeaves).toBe(1);
+    expect(cap.pendingLeaves).toBe(0);
+
+    expect(reportsServiceSource).toContain('listDirectoryEmployees()');
+    expect(reportsServiceSource).not.toContain('Promise.resolve([])');
+
+    const employeesById = new Map([['u1', { full_name: 'Alice Synthetic', department: 'Engineering' }]]);
+    const tasksById = new Map([['t1', { title: 'Audit QA' }]]);
+    expect(
+      buildTimeLogCsvRows(
+        [
+          {
+            id: 'log-1',
+            user_id: 'u1',
+            task_id: 't1',
+            started_at: '2026-12-15T04:00:00Z',
+            ended_at: '2026-12-15T06:00:00Z',
+            hours_spent: 2,
+            is_billable: true,
+            verified_at: null,
+          },
+        ],
+        employeesById,
+        tasksById,
+      ),
+    ).toEqual([
+      ['log-1', 'Alice Synthetic', 'Audit QA', '2026-12-15T04:00:00Z', '2026-12-15T06:00:00Z', 2, 'Yes', ''],
+    ]);
+
+    expect(
+      buildCapacityLeaveCsvRows(
+        [
+          {
+            id: 'lv-1',
+            user_id: 'u1',
+            leave_type: 'annual',
+            status: 'approved',
+            start_date: '2026-12-15',
+            end_date: '2026-12-15',
+          },
+        ],
+        employeesById,
+      ),
+    ).toEqual([['lv-1', 'Alice Synthetic', 'Engineering', 'annual', 'approved', '2026-12-15', '2026-12-15']]);
   });
 });

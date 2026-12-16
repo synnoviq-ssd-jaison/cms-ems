@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import dashboardPageSource from '@/modules/dashboard/pages/DashboardPage.tsx?raw';
 import {
   getAuthorizedQuickActions,
   getCommercialCardViewState,
@@ -125,5 +126,11 @@ describe('Pending Commercial dashboard card view state', () => {
     expect(state.employeeSummaryText).toBe('2 pending · 2 approved');
     expect(state.tone).toBe('warning');
     expect(state.errorMessage).toBeNull();
+  });
+
+  it('displays Active Timer section across all roles while keeping My Commercial Submissions excluded for director (Priority 3)', () => {
+    expect(dashboardPageSource).not.toContain('{isEmployee ? (\n        <Card>\n          <CardHeader>\n            <CardTitle className="text-base">Active Timer');
+    expect(dashboardPageSource).toContain("isDirector ? 'Active Timer' : 'Active Timer & Submissions'");
+    expect(dashboardPageSource).toContain('{!isDirector ? (');
   });
 });

@@ -257,25 +257,29 @@ export function DashboardPage() {
         </Card>
       ) : null}
 
-      {isEmployee ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Active Timer & Submissions</CardTitle>
-            <CardDescription>
-              Your running timer status and commercial submissions.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-border p-3">
-              <p className="text-xs text-muted-foreground">Active Timer</p>
-              <p className="mt-1 text-sm font-medium">
-                {activeTimerQuery.isLoading
-                  ? 'Checking...'
-                  : activeTimerQuery.data?.started_at
-                    ? `Running since ${new Date(activeTimerQuery.data.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`
-                    : 'No active timer running'}
-              </p>
-            </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            {isDirector ? 'Active Timer' : 'Active Timer & Submissions'}
+          </CardTitle>
+          <CardDescription>
+            {isDirector
+              ? 'Your current task timer status.'
+              : 'Your running timer status and commercial submissions.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className={isDirector ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
+          <div className="rounded-lg border border-border p-3">
+            <p className="text-xs text-muted-foreground">Active Timer</p>
+            <p className="mt-1 text-sm font-medium">
+              {activeTimerQuery.isLoading
+                ? 'Checking...'
+                : activeTimerQuery.data?.started_at
+                  ? `Running since ${new Date(activeTimerQuery.data.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`
+                  : 'No active timer running'}
+            </p>
+          </div>
+          {!isDirector ? (
             <div className="rounded-lg border border-border p-3">
               <p className="text-xs text-muted-foreground">My Commercial Submissions</p>
               <p
@@ -299,9 +303,9 @@ export function DashboardPage() {
                 </Button>
               ) : null}
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
+          ) : null}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

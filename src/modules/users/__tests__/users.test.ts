@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import directorApiDoc from '../../../../docs/DIRECTOR_USER_MANAGEMENT_API.md?raw'
 import topNavbarSource from '@/components/layout/TopNavbar.tsx?raw'
+import usersPageSource from '@/modules/users/pages/UsersPage.tsx?raw'
 import {
   UsersModuleError,
   assertDirectorAccess,
@@ -281,5 +282,7 @@ describe('users module', () => {
     expect(topNavbarSource).toContain("'/time-logs': 'Time Logs'")
     expect(topNavbarSource).toContain("'/reports': 'Reports'")
     expect(topNavbarSource).toContain("'/director/commercial-submissions': 'Commercial Submissions Review'")
+    expect(usersPageSource).toContain('updateMutation.reset()')
+    expect(usersPageSource).toContain('roleMutation.reset()')
   })
 })

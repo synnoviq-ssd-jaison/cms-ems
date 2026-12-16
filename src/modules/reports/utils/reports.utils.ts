@@ -160,3 +160,54 @@ export function buildCsvContent(
   const dataLines = rows.map((row) => row.map((cell) => sanitizeCsvCell(cell)).join(','));
   return [headerLine, ...dataLines].join('\r\n');
 }
+
+export function buildTimeLogCsvRows(
+  timeLogs: readonly {
+    id: string;
+    user_id: string;
+    task_id: string;
+    started_at: string | null;
+    ended_at: string | null;
+    hours_spent: number | null;
+    is_billable: boolean;
+    verified_at: string | null;
+  }[],
+  employeesById: ReadonlyMap<string, { full_name: string }>,
+  tasksById: ReadonlyMap<string, { title: string }>,
+): Array<Array<string | number | boolean | null>> {
+  return timeLogs.map((log) => [
+    log.id,
+    employeesById.get(log.user_id)?.full_name ?? log.user_id,
+    tasksById.get(log.task_id)?.title ?? log.task_id,
+    log.started_at ?? '',
+    log.ended_at ?? '',
+    log.hours_spent ?? '',
+    log.is_billable ? 'Yes' : 'No',
+    log.verified_at ?? '',
+  ]);
+}
+
+export function buildCapacityLeaveCsvRows(
+  leaves: readonly {
+    id: string;
+    user_id: string;
+    leave_type: string;
+    status: string;
+    start_date: string;
+    end_date: string;
+  }[],
+  employeesById: ReadonlyMap<string, { full_name: string; department?: string }>,
+): Array<Array<string | number | boolean | null>> {
+  return leaves.map((leave) => {
+    const employee = employeesById.get(leave.user_id);
+    return [
+      leave.id,
+      employee?.full_name ?? leave.user_id,
+      employee?.department ?? '',
+      leave.leave_type,
+      leave.status,
+      leave.start_date,
+      leave.end_date,
+    ];
+  });
+}

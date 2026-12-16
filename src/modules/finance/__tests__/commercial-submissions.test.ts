@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import directorCommercialPageSource from '@/modules/finance/pages/DirectorCommercialSubmissionsPage.tsx?raw';
+import myCommercialPageSource from '@/modules/finance/pages/MyCommercialSubmissionsPage.tsx?raw';
 import {
   createCommercialSubmissionSchema,
   reviewCommercialSchema,
 } from '@/modules/finance/schemas/commercial-submissions.schemas';
+import {
+  validateCreateCommercialSubmissionInput,
+  validateReviewCommercialSubmissionInput,
+} from '@/modules/finance/utils/commercial-helpers';
 
 const mockFrom = vi.fn();
 const mockRpc = vi.fn();
@@ -191,5 +197,71 @@ describe('commercial submissions schemas and service', () => {
         note: 'Insufficient evidence',
       }),
     ).rejects.toThrow(CommercialSubmissionsError);
+  });
+
+  it('validates commercial submission and review forms client-side and maps readable labels (Priority 4)', () => {
+    expect(
+      validateCreateCommercialSubmissionInput({
+        title: 'A',
+        project_id: '',
+        evidence_url: '',
+      }),
+    ).toMatchObject({ ok: false });
+
+    expect(
+      validateCreateCommercialSubmissionInput({
+        title: 'Q3 Licensing Renewal',
+        project_id: '',
+        evidence_url: 'invalid-url',
+      }),
+    ).toMatchObject({ ok: false });
+
+    expect(
+      validateCreateCommercialSubmissionInput({
+        title: 'Q3 Licensing Renewal',
+        project_id: '550e8400-e29b-41d4-a716-446655440000',
+        evidence_url: 'https://example.test/invoice.pdf',
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Q3 Licensing Renewal',
+        project_id: '550e8400-e29b-41d4-a716-446655440000',
+        evidence_url: 'https://example.test/invoice.pdf',
+      },
+    });
+
+    expect(
+      validateReviewCommercialSubmissionInput({
+        submission: '550e8400-e29b-41d4-a716-446655440000',
+        decision: 'approved',
+        amountText: '-5',
+        project: '',
+        note: '',
+      }),
+    ).toMatchObject({ ok: false });
+
+    expect(
+      validateReviewCommercialSubmissionInput({
+        submission: '550e8400-e29b-41d4-a716-446655440000',
+        decision: 'approved',
+        amountText: '25000',
+        project: '',
+        note: 'Verified quote',
+      }),
+    ).toMatchObject({
+      ok: true,
+      data: {
+        amount: 25000,
+        project: null,
+        note: 'Verified quote',
+      },
+    });
+
+    expect(myCommercialPageSource).toContain('validateCreateCommercialSubmissionInput');
+    expect(myCommercialPageSource).toContain('useProjects');
+    expect(directorCommercialPageSource).toContain('validateReviewCommercialSubmissionInput');
+    expect(directorCommercialPageSource).toContain('useDirectoryEmployees');
+    expect(directorCommercialPageSource).toContain('useProjects');
   });
 });

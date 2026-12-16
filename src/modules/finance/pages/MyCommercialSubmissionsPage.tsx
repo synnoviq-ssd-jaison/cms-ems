@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { FileText, Plus, Search, ExternalLink } from 'lucide-react';
 import { useAuth } from '@/modules/auth';
+import { useProjects } from '@/modules/projects';
 import {
   useCreateCommercialSubmissionMutation,
   useMyCommercialSubmissions,
 } from '../hooks/useCommercialSubmissions';
 import type { CommercialSubmissionRecord } from '../services/commercial-submissions.service';
 import type { CommercialStatus } from '../schemas/commercial-submissions.schemas';
+import { validateCreateCommercialSubmissionInput } from '../utils/commercial-helpers';
 
 const STATUS_BADGE_CLASS: Record<CommercialStatus, string> = {
   pending: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -51,6 +53,12 @@ export function MyCommercialSubmissionsPage() {
 
   const submissionsQuery = useMyCommercialSubmissions(user?.id ?? null);
   const createMutation = useCreateCommercialSubmissionMutation(user?.id ?? null);
+  const projectsQuery = useProjects();
+  const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data]);
+  const projectsById = useMemo(
+    () => new Map(projects.map((project) => [project.id, project.name])),
+    [projects],
+  );
 
   const filteredSubmissions = useMemo(() => {
     const rows = submissionsQuery.data ?? [];
@@ -62,25 +70,33 @@ export function MyCommercialSubmissionsPage() {
       if (!term) {
         return true;
       }
+      const projectName = row.project_id ? (projectsById.get(row.project_id) ?? '') : '';
       return (
         row.title.toLowerCase().includes(term) ||
         (row.decision_note ?? '').toLowerCase().includes(term) ||
+        projectName.toLowerCase().includes(term) ||
         (row.project_id ?? '').toLowerCase().includes(term)
       );
     });
-  }, [submissionsQuery.data, search, statusFilter]);
+  }, [submissionsQuery.data, search, statusFilter, projectsById]);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError(null);
     setSuccessMessage(null);
 
+    const validation = validateCreateCommercialSubmissionInput({
+      title,
+      project_id: projectId,
+      evidence_url: evidenceUrl,
+    });
+    if (!validation.ok) {
+      setFormError(validation.message);
+      return;
+    }
+
     try {
-      await createMutation.mutateAsync({
-        title,
-        project_id: projectId.trim() || null,
-        evidence_url: evidenceUrl.trim() || null,
-      });
+      await createMutation.mutateAsync(validation.data);
       setTitle('');
       setProjectId('');
       setEvidenceUrl('');
@@ -123,6 +139,7 @@ export function MyCommercialSubmissionsPage() {
       {showCreateForm ? (
         <form
           onSubmit={handleCreate}
+          noValidate
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
         >
           <h2 className="text-base font-semibold text-slate-900">Create Commercial Submission</h2>
@@ -148,16 +165,21 @@ export function MyCommercialSubmissionsPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="submission-project-id">
-                Project ID (Optional UUID)
+                Project (Optional)
               </label>
-              <input
+              <select
                 id="submission-project-id"
-                type="text"
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
-                placeholder="Optional project UUID"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-              />
+              >
+                <option value="">No specific project</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="submission-evidence-url">
@@ -299,8 +321,12 @@ export function MyCommercialSubmissionsPage() {
               <dd className="text-slate-900">{formatDateTime(selected.saved_at)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500">Project ID</dt>
-              <dd className="text-slate-900">{selected.project_id ?? '—'}</dd>
+              <dt className="text-xs text-slate-500">Project</dt>
+              <dd className="text-slate-900">
+                {selected.project_id
+                  ? (projectsById.get(selected.project_id) ?? selected.project_id)
+                  : '—'}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-slate-500">Verified Amount</dt>

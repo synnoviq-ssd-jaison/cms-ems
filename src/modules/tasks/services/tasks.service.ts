@@ -134,9 +134,12 @@ export async function getTaskById(id: string): Promise<TaskRecord> {
 export async function createTask(input: CreateTaskPayload): Promise<TaskRecord> {
   await assertAssigneeActive(input.assignee_id)
 
-  const { data, error } = await supabase
+  const taskId = crypto.randomUUID()
+
+  const { error: insertError } = await supabase
     .from('tasks')
     .insert({
+      id: taskId,
       project_id: input.project_id,
       milestone_id: input.milestone_id ?? null,
       assignee_id: input.assignee_id,
@@ -148,11 +151,19 @@ export async function createTask(input: CreateTaskPayload): Promise<TaskRecord> 
       due_date: input.due_date,
       next_action: input.next_action?.trim() || null,
     })
+
+  if (insertError) {
+    throw new TasksModuleError('CREATE_FAILED', insertError.message)
+  }
+
+  const { data, error: selectError } = await supabase
+    .from('tasks')
     .select(TASK_COLUMNS)
+    .eq('id', taskId)
     .single()
 
-  if (error || !data) {
-    throw new TasksModuleError('CREATE_FAILED', error?.message ?? 'Failed to create task.')
+  if (selectError || !data) {
+    throw new TasksModuleError('CREATE_FAILED', selectError?.message ?? 'Failed to fetch created task.')
   }
 
   return data as TaskRecord

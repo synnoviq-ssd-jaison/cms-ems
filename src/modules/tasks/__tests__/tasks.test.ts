@@ -13,6 +13,7 @@ const mockOrder = vi.fn()
 const mockSingle = vi.fn()
 const mockMaybeSingle = vi.fn()
 const mockEq = vi.fn()
+const mockInsert = vi.fn()
 const mockUpdate = vi.fn()
 const mockRpc = vi.fn()
 
@@ -34,12 +35,14 @@ vi.mock('@/lib/supabase', () => ({
           is: () => ({
             order: (...args: unknown[]) => mockOrder(...args),
           }),
+          eq: (...eqArgs: unknown[]) => {
+            mockEq(...eqArgs)
+            return {
+              single: (...sArgs: unknown[]) => mockSingle(...sArgs),
+            }
+          },
         }),
-        insert: () => ({
-          select: () => ({
-            single: (...args: unknown[]) => mockSingle(...args),
-          }),
-        }),
+        insert: (...args: unknown[]) => mockInsert(...args),
         update: (...args: unknown[]) => {
           mockUpdate(...args)
           return {
@@ -98,6 +101,7 @@ describe('tasks module', () => {
       error: null,
     })
     mockOrder.mockResolvedValue({ data: [syntheticTask], error: null })
+    mockInsert.mockResolvedValue({ error: null })
     mockSingle.mockResolvedValue({ data: syntheticTask, error: null })
     mockEq.mockResolvedValue({ error: null })
     mockRpc.mockResolvedValue({ error: null })
@@ -185,5 +189,60 @@ describe('tasks module', () => {
   it('throws TasksModuleError on database errors', async () => {
     mockOrder.mockResolvedValueOnce({ data: null, error: { message: 'RLS error' } })
     await expect(listTasks()).rejects.toBeInstanceOf(TasksModuleError)
+  })
+
+  it('generates a UUID, inserts without select(), and fetches by generated id', async () => {
+    const created = await createTask({
+      project_id: syntheticTask.project_id,
+      assignee_id: syntheticTask.assignee_id,
+      title: '  Build Auth Guard  ',
+      dod_criteria: '  Unit tests pass  ',
+      est_hours: 4,
+      due_date: '2026-12-20',
+    })
+
+    expect(created).toEqual(syntheticTask)
+    expect(mockInsert).toHaveBeenCalledTimes(1)
+    const insertedPayload = mockInsert.mock.calls[0][0] as { id: string }
+    expect(insertedPayload.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    )
+    expect(mockEq).toHaveBeenCalledWith('id', insertedPayload.id)
+  })
+
+  it('handles INSERT failure without attempting post-insert SELECT', async () => {
+    mockInsert.mockResolvedValueOnce({ error: { message: 'insert denied' } })
+
+    await expect(
+      createTask({
+        project_id: syntheticTask.project_id,
+        assignee_id: syntheticTask.assignee_id,
+        title: 'Fail Insert',
+        dod_criteria: 'Done',
+        est_hours: 2,
+        due_date: '2026-12-20',
+      }),
+    ).rejects.toMatchObject({ code: 'CREATE_FAILED', message: 'insert denied' })
+
+    expect(mockInsert).toHaveBeenCalledTimes(1)
+    expect(mockSingle).not.toHaveBeenCalled()
+  })
+
+  it('handles post-insert SELECT failure without retrying INSERT', async () => {
+    mockSingle.mockResolvedValueOnce({ data: null, error: { message: 'select denied' } })
+
+    await expect(
+      createTask({
+        project_id: syntheticTask.project_id,
+        assignee_id: syntheticTask.assignee_id,
+        title: 'Fail Select',
+        dod_criteria: 'Done',
+        est_hours: 2,
+        due_date: '2026-12-20',
+      }),
+    ).rejects.toMatchObject({ code: 'CREATE_FAILED', message: 'select denied' })
+
+    expect(mockInsert).toHaveBeenCalledTimes(1)
+    expect(mockSingle).toHaveBeenCalledTimes(1)
   })
 })

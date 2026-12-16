@@ -30,6 +30,9 @@ export {
   useFinanceAuditLogs,
   useFinanceSummary,
   useInvoices,
+  useUpdateContractMutation,
+  useUpdateExpenseMutation,
+  useUpdateInvoiceMutation,
   useUpsertEmployeeFinanceMutation,
 } from '@/modules/finance/hooks/useFinance'
 export {
@@ -46,6 +49,9 @@ export {
   listExpenses,
   listFinanceAuditLogs,
   listInvoices,
+  updateContract,
+  updateExpense,
+  updateInvoice,
   upsertEmployeeFinance,
 } from '@/modules/finance/services/finance.service'
 export type {

@@ -41,6 +41,23 @@ export class LeadsModuleError extends Error {
   }
 }
 
+function extractLeadRow(
+  data: unknown,
+  code: string,
+  fallbackMessage: string,
+): LeadRecord {
+  const row = Array.isArray(data) ? data[0] : data
+  if (
+    !row ||
+    typeof row !== 'object' ||
+    typeof (row as LeadRecord).id !== 'string' ||
+    typeof (row as LeadRecord).title !== 'string'
+  ) {
+    throw new LeadsModuleError(code, fallbackMessage)
+  }
+  return row as LeadRecord
+}
+
 const LEAD_COLUMNS =
   'id, client_id, prospect_name, country, title, source, stage, owner_id, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
 
@@ -86,7 +103,7 @@ export async function getLeadById(id: string): Promise<LeadRecord> {
     throw new LeadsModuleError('NOT_FOUND', error?.message ?? 'Lead not found.')
   }
 
-  return data as LeadRecord
+  return extractLeadRow(data, 'NOT_FOUND', 'Lead not found.')
 }
 
 export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> {
@@ -122,7 +139,7 @@ export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> 
     throw new LeadsModuleError('CREATE_FAILED', error?.message ?? 'Failed to create lead.')
   }
 
-  return data as LeadRecord
+  return extractLeadRow(data, 'CREATE_FAILED', 'Lead was not returned after creation.')
 }
 
 export async function updateLead(id: string, input: UpdateLeadPayload): Promise<LeadRecord> {
@@ -151,7 +168,7 @@ export async function updateLead(id: string, input: UpdateLeadPayload): Promise<
     throw new LeadsModuleError('UPDATE_FAILED', error?.message ?? 'Failed to update lead.')
   }
 
-  return data as LeadRecord
+  return extractLeadRow(data, 'UPDATE_FAILED', 'Lead was not returned after update.')
 }
 
 export async function updateLeadStage(id: string, stage: DbLeadStage): Promise<LeadRecord> {

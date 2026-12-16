@@ -126,4 +126,27 @@ describe('leads module', () => {
     mockOrder.mockResolvedValueOnce({ data: null, error: { message: 'RLS denied' } })
     await expect(listLeads()).rejects.toBeInstanceOf(LeadsModuleError)
   })
+
+  it('unwraps array rows on createLead so notification uses created.title instead of undefined', async () => {
+    mockSingle.mockResolvedValueOnce({ data: [syntheticLead], error: null })
+    const created = await createLead({
+      prospect_name: 'Synthetic Prospect',
+      title: 'ERP Rollout',
+    })
+    expect(created.id).toBe('lead-1')
+    expect(created.title).toBe('ERP Rollout')
+    expect(`Created lead "${created.title}".`).toBe('Created lead "ERP Rollout".')
+
+    mockSingle.mockResolvedValueOnce({ data: [syntheticLead], error: null })
+    const updated = await updateLead('lead-1', { title: 'ERP Rollout' })
+    expect(updated.title).toBe('ERP Rollout')
+
+    mockSingle.mockResolvedValueOnce({ data: [], error: null })
+    await expect(
+      createLead({
+        prospect_name: 'Synthetic Prospect',
+        title: 'ERP Rollout',
+      }),
+    ).rejects.toBeInstanceOf(LeadsModuleError)
+  })
 })

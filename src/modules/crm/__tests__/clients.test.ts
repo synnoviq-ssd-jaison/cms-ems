@@ -169,4 +169,51 @@ describe('clients module', () => {
       expect.objectContaining({ deleted_at: expect.any(String) }),
     )
   })
+
+  it('unwraps array responses from proxy and rejects empty arrays on create/update', async () => {
+    mockSingle.mockResolvedValueOnce({ data: [syntheticRow], error: null })
+    const createdFromArray = await createClient({
+      companyName: 'Synthetic Corp',
+      contactName: 'Jane Synthetic',
+      contactEmail: 'jane@synthetic.test',
+      contactPhone: '+1 555 010 2030',
+      industry: 'Technology',
+      accountOwner: 'Director Synthetic',
+      status: 'Active',
+      city: 'Austin',
+      notes: 'Test',
+    })
+    expect(createdFromArray.id).toBe('client-1')
+    expect(createdFromArray.companyName).toBe('Synthetic Corp')
+
+    mockSingle.mockResolvedValueOnce({ data: [], error: null })
+    await expect(
+      createClient({
+        companyName: 'Synthetic Corp',
+        contactName: 'Jane Synthetic',
+        contactEmail: 'jane@synthetic.test',
+        contactPhone: '+1 555 010 2030',
+        industry: 'Technology',
+        accountOwner: 'Director Synthetic',
+        status: 'Active',
+        city: 'Austin',
+        notes: 'Test',
+      }),
+    ).rejects.toBeInstanceOf(ClientsModuleError)
+
+    mockSingle.mockResolvedValueOnce({ data: [], error: null })
+    await expect(
+      updateClient('client-1', {
+        companyName: 'Synthetic Corp',
+        contactName: 'Jane Synthetic',
+        contactEmail: 'jane@synthetic.test',
+        contactPhone: '+1 555 010 2030',
+        industry: 'Technology',
+        accountOwner: 'Director Synthetic',
+        status: 'Active',
+        city: 'Austin',
+        notes: 'Test',
+      }),
+    ).rejects.toBeInstanceOf(ClientsModuleError)
+  })
 })

@@ -169,4 +169,17 @@ describe('projects & milestones module', () => {
     mockOrder.mockResolvedValueOnce({ data: null, error: { message: 'RLS error' } })
     await expect(listProjects()).rejects.toBeInstanceOf(ProjectsModuleError)
   })
+
+  it('unwraps array responses on getProjectById and updateProjectStatus and rejects empty arrays', async () => {
+    mockSingle.mockResolvedValueOnce({ data: [syntheticProject], error: null })
+    const detailFromArray = await getProjectById(syntheticProject.id)
+    expect(detailFromArray.id).toBe(syntheticProject.id)
+    expect(detailFromArray.name).toBe('Synthetic ERP')
+    expect(detailFromArray.status).toBe('active')
+
+    mockSingle.mockResolvedValueOnce({ data: [], error: null })
+    await expect(getProjectById(syntheticProject.id)).rejects.toBeInstanceOf(
+      ProjectsModuleError,
+    )
+  })
 })

@@ -49,6 +49,23 @@ export class ClientsModuleError extends Error {
   }
 }
 
+function extractClientRow(
+  data: unknown,
+  code: string,
+  fallbackMessage: string,
+): ClientRow {
+  const row = Array.isArray(data) ? data[0] : data
+  if (
+    !row ||
+    typeof row !== 'object' ||
+    typeof (row as ClientRow).id !== 'string' ||
+    typeof (row as ClientRow).company_name !== 'string'
+  ) {
+    throw new ClientsModuleError(code, fallbackMessage)
+  }
+  return row as ClientRow
+}
+
 export async function listClients(filters: ClientFilters = {}): Promise<Client[]> {
   let query = supabase
     .from('clients')
@@ -114,7 +131,9 @@ export async function createClient(input: CreateClientInput): Promise<Client> {
     throw new ClientsModuleError('CREATE_FAILED', error?.message ?? 'Failed to create client.')
   }
 
-  return mapRowToClient(data as ClientRow)
+  return mapRowToClient(
+    extractClientRow(data, 'CREATE_FAILED', 'Client was not returned after creation.'),
+  )
 }
 
 export async function updateClient(id: string, input: CreateClientInput): Promise<Client> {
@@ -155,7 +174,9 @@ export async function updateClient(id: string, input: CreateClientInput): Promis
     throw new ClientsModuleError('UPDATE_FAILED', error?.message ?? 'Failed to update client.')
   }
 
-  return mapRowToClient(data as ClientRow)
+  return mapRowToClient(
+    extractClientRow(data, 'UPDATE_FAILED', 'Client was not returned after update.'),
+  )
 }
 
 export async function archiveClient(id: string): Promise<void> {

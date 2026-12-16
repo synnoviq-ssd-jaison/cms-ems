@@ -23,9 +23,8 @@ export function useCreateClientMutation() {
 
   return useMutation({
     mutationFn: (input: CreateClientInput) => createClient(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
   })
 }
 
@@ -35,9 +34,8 @@ export function useUpdateClientMutation() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: CreateClientInput }) =>
       updateClient(id, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
   })
 }
 
@@ -46,9 +44,8 @@ export function useArchiveClientMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveClient(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
   })
 }
 
@@ -57,8 +54,7 @@ export function useRestoreClientMutation() {
 
   return useMutation({
     mutationFn: (id: string) => restoreClient(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
   })
 }

@@ -38,6 +38,22 @@ export class ProjectsModuleError extends Error {
   }
 }
 
+function extractProjectRow(
+  data: unknown,
+  code: string,
+  fallbackMessage: string,
+): ProjectRecord {
+  const row = Array.isArray(data) ? data[0] : data
+  if (
+    !row ||
+    typeof row !== 'object' ||
+    typeof (row as ProjectRecord).id !== 'string'
+  ) {
+    throw new ProjectsModuleError(code, fallbackMessage)
+  }
+  return row as ProjectRecord
+}
+
 const PROJECT_COLUMNS =
   'id, project_code, client_id, lead_id, name, scope_summary, deliverables, agreement_reference, lead_owner_id, start_date, target_end, status, drive_folder_url, deleted_at, created_at, updated_at'
 
@@ -79,7 +95,7 @@ export async function getProjectById(id: string): Promise<ProjectRecord> {
     throw new ProjectsModuleError('NOT_FOUND', error?.message ?? 'Project not found.')
   }
 
-  return data as ProjectRecord
+  return extractProjectRow(data, 'NOT_FOUND', 'Project not found.')
 }
 
 export async function updateProject(
@@ -112,7 +128,7 @@ export async function updateProject(
     throw new ProjectsModuleError('UPDATE_FAILED', error?.message ?? 'Failed to update project.')
   }
 
-  return data as ProjectRecord
+  return extractProjectRow(data, 'UPDATE_FAILED', 'Project was not returned after update.')
 }
 
 export async function updateProjectStatus(

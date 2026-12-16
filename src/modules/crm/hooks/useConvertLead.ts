@@ -8,11 +8,12 @@ export function useConvertLeadMutation() {
   return useMutation({
     mutationFn: (input: ConvertLeadPayload) => convertLead(input),
     retry: false,
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: ['leads'] })
-      void queryClient.invalidateQueries({ queryKey: ['leads', 'detail', variables.lead] })
-      void queryClient.invalidateQueries({ queryKey: ['clients'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-    },
+    onSuccess: (_data, variables) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['leads'] }),
+        queryClient.invalidateQueries({ queryKey: ['leads', 'detail', variables.lead] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+      ]),
   })
 }

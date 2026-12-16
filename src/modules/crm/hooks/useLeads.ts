@@ -39,9 +39,8 @@ export function useCreateLeadMutation() {
 
   return useMutation({
     mutationFn: (input: CreateLeadPayload) => createLead(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
   })
 }
 
@@ -51,9 +50,8 @@ export function useUpdateLeadMutation() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateLeadPayload }) =>
       updateLead(id, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
   })
 }
 
@@ -63,9 +61,8 @@ export function useUpdateLeadStageMutation() {
   return useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: DbLeadStage }) =>
       updateLeadStage(id, stage),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
   })
 }
 
@@ -82,9 +79,8 @@ export function useUpdateLeadFollowUpMutation() {
       nextFollowupAt: string | null
       nextAction?: string | null
     }) => updateLeadFollowUp(id, nextFollowupAt, nextAction),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
   })
 }
 
@@ -93,8 +89,7 @@ export function useArchiveLeadMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveLead(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
   })
 }

@@ -63,14 +63,6 @@ export const router = createBrowserRouter([
             element: <DashboardPage />,
           },
           {
-            path: 'clients',
-            element: <ClientsPage />,
-          },
-          {
-            path: 'leads',
-            element: <LeadsPage />,
-          },
-          {
             path: 'projects',
             element: <ProjectsPage />,
           },
@@ -101,6 +93,14 @@ export const router = createBrowserRouter([
           {
             element: <RoleGuard allowedRoles={['director', 'system_manager', 'dept_lead']} />,
             children: [
+              {
+                path: 'clients',
+                element: <ClientsPage />,
+              },
+              {
+                path: 'leads',
+                element: <LeadsPage />,
+              },
               {
                 path: 'tasks',
                 element: <TasksPage />,

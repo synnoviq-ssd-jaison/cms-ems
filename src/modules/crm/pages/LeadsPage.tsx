@@ -219,7 +219,7 @@ export function LeadsPage() {
     const created = await createLeadMutation.mutateAsync(
       payload as CreateLeadPayload,
     )
-    setFeedbackMessage(`Created lead "${created.title}".`)
+    setFeedbackMessage(`Created lead "${created.title || created.prospect_name || 'New Lead'}".`)
     inspectLead(created)
   }
 

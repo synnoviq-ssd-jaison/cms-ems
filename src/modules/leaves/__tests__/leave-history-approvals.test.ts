@@ -345,7 +345,8 @@ describe('employee leave history and leave approval management', () => {
     expect(leaveHistoryPageSource).toContain('Rejected Leaves')
     expect(leaveHistoryPageSource).toContain('to={`/employees/${employee.id}`}')
 
-    expect(leaveApprovalsPageSource).toContain('usePendingLeaves')
+    expect(leaveApprovalsPageSource).toContain('useLeaves({})')
+    expect(leaveApprovalsPageSource).not.toContain('usePendingLeaves')
     expect(leaveApprovalsPageSource).toContain('useReviewLeaveMutation')
     expect(leaveApprovalsPageSource).toContain('Pending Approvals')
     expect(leaveApprovalsPageSource).toContain('Approved Requests')

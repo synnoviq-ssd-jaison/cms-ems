@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import directorApiDoc from '../../../../docs/DIRECTOR_USER_MANAGEMENT_API.md?raw'
+import topNavbarSource from '@/components/layout/TopNavbar.tsx?raw'
 import {
   UsersModuleError,
   assertDirectorAccess,
+  executeEmployeeEdit,
   inviteEmployee,
   inviteEmployeeSchema,
   listEmployees,
@@ -191,5 +194,92 @@ describe('users module', () => {
       capacity: 8,
       active: false,
     })
+  })
+
+  it('handles full update, partial role-failure recovery, and unchanged edits cleanly (DEF-EMS-08)', async () => {
+    const updateProfile = vi.fn().mockResolvedValue(undefined)
+    const setRole = vi.fn().mockResolvedValue(undefined)
+
+    const unchanged = await executeEmployeeEdit({
+      employee: syntheticEmployees[0],
+      values: {
+        full_name: 'Alice Synthetic',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+        is_active: true,
+      },
+      nextRole: 'employee',
+      updateProfile,
+      setRole,
+    })
+    expect(unchanged.status).toBe('unchanged')
+    expect(updateProfile).not.toHaveBeenCalled()
+    expect(setRole).not.toHaveBeenCalled()
+
+    const full = await executeEmployeeEdit({
+      employee: syntheticEmployees[0],
+      values: {
+        full_name: 'Alice Lead',
+        department: 'Operations',
+        daily_capacity_hrs: 7,
+        is_active: true,
+      },
+      nextRole: 'dept_lead',
+      updateProfile,
+      setRole,
+    })
+    expect(full).toMatchObject({
+      status: 'updated',
+      profileUpdated: true,
+      roleUpdated: true,
+    })
+
+    setRole.mockRejectedValueOnce(new Error('set_user_role failed'))
+    const partial = await executeEmployeeEdit({
+      employee: syntheticEmployees[0],
+      values: {
+        full_name: 'Alice Updated',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+        is_active: true,
+      },
+      nextRole: 'system_manager',
+      updateProfile,
+      setRole,
+    })
+    expect(partial).toMatchObject({
+      status: 'partial_failure',
+      profileUpdated: true,
+      roleUpdated: false,
+      errorMessage: 'set_user_role failed',
+    })
+
+    updateProfile.mockRejectedValueOnce(new Error('profile save failed'))
+    await expect(
+      executeEmployeeEdit({
+        employee: syntheticEmployees[0],
+        values: {
+          full_name: 'Alice Fail',
+          department: 'Engineering',
+          daily_capacity_hrs: 8,
+          is_active: true,
+        },
+        nextRole: 'dept_lead',
+        updateProfile,
+        setRole,
+      }),
+    ).rejects.toThrow('profile save failed')
+  })
+
+  it('keeps Director API documentation, field names, and TopNavbar titles consistent (DEF-EMS-09)', () => {
+    expect(directorApiDoc).toContain('"department":')
+    expect(directorApiDoc).toContain('"daily_capacity_hrs":')
+    expect(directorApiDoc).not.toContain('department_id')
+    expect(directorApiDoc).not.toContain('daily_capacity_hours')
+
+    expect(topNavbarSource).toContain("'/my-time-logs': 'My Time Logs'")
+    expect(topNavbarSource).toContain("'/time-logs': 'Time Logs'")
+    expect(topNavbarSource).toContain("'/reports': 'Reports'")
+    expect(topNavbarSource).toContain("'/director/commercial-submissions': 'Commercial Submissions Review'")
   })
 })

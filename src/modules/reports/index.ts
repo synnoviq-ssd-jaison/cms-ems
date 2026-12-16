@@ -26,8 +26,11 @@ export {
 } from '@/modules/reports/services/reports.service';
 export {
   buildCsvContent,
+  countCompanyWorkingDays,
+  formatKolkataBusinessDate,
   getKolkataDateBounds,
   getKolkataTodayString,
+  isCompanyWorkingDay,
   isDateInRange,
   safePercentage,
   sanitizeCsvCell,

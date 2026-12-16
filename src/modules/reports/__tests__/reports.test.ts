@@ -11,8 +11,12 @@ import {
 } from '@/modules/reports/services/reports.service';
 import {
   buildCsvContent,
+  countCompanyWorkingDays,
+  formatKolkataBusinessDate,
   getKolkataDateBounds,
   getKolkataTodayString,
+  isCompanyWorkingDay,
+  isDateInRange,
   safePercentage,
   sanitizeCsvCell,
 } from '@/modules/reports/utils/reports.utils';
@@ -214,5 +218,21 @@ describe('reports schemas, utils, and calculations', () => {
     expect(
       getKolkataDateBounds('week', undefined, undefined, new Date('2026-12-20T18:29:59Z')),
     ).toEqual({ startDate: '2026-12-14', endDate: '2026-12-20' });
+  });
+
+  it('enforces Monday-Saturday working days and Asia/Kolkata timestamp boundaries (DEF-EMS-05 & DEF-EMS-09)', () => {
+    expect(isCompanyWorkingDay('2026-12-14')).toBe(true); // Monday
+    expect(isCompanyWorkingDay('2026-12-19')).toBe(true); // Saturday
+    expect(isCompanyWorkingDay('2026-12-20')).toBe(false); // Sunday
+
+    // Month boundary: Sat Nov 28 .. Wed Dec 2 (excludes Sun Nov 29) -> 4 working days
+    expect(countCompanyWorkingDays('2026-11-28', '2026-12-02')).toBe(4);
+    // Year boundary: Sat Dec 26 2026 .. Mon Jan 4 2027 (excludes Sun Dec 27 & Sun Jan 3) -> 8 working days
+    expect(countCompanyWorkingDays('2026-12-26', '2027-01-04')).toBe(8);
+
+    // 2026-12-14T19:00:00Z === 2026-12-15 00:30:00 IST
+    expect(formatKolkataBusinessDate('2026-12-14T19:00:00Z')).toBe('2026-12-15');
+    expect(isDateInRange('2026-12-14T19:00:00Z', '2026-12-15', '2026-12-15')).toBe(true);
+    expect(isDateInRange('2026-12-14T19:00:00Z', '2026-12-14', '2026-12-14')).toBe(false);
   });
 });

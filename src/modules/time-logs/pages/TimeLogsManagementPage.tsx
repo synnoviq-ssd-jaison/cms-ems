@@ -1,32 +1,74 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/modules/auth'
+import { useTasks } from '@/modules/tasks/hooks/useTasks'
+import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
 import {
   useTimeLogs,
   useVerifyTimeLogMutation,
 } from '@/modules/time-logs/hooks/useTimeLogs'
+import {
+  canVerifyTimeLog,
+  filterTimeLogsBySearch,
+  isSelfTimeLog,
+  resolveEmployeeDisplayName,
+  resolveTaskDisplayTitle,
+} from '@/modules/time-logs/utils/time-log-helpers'
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 export function TimeLogsManagementPage() {
   const { user } = useAuth()
+  const [search, setSearch] = useState('')
+  const [employeeFilter, setEmployeeFilter] = useState('all')
+  const [taskFilter, setTaskFilter] = useState('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [verification, setVerification] = useState<'all' | 'verified' | 'pending'>('pending')
   const [verifyError, setVerifyError] = useState<string | null>(null)
 
   const logsQuery = useTimeLogs({
+    userId: employeeFilter !== 'all' ? employeeFilter : undefined,
+    taskId: taskFilter !== 'all' ? taskFilter : undefined,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
     verification,
   })
+  const employeesQuery = useDirectoryEmployees({})
+  const tasksQuery = useTasks({})
   const verifyMutation = useVerifyTimeLogMutation()
 
-  const canVerify =
-    user?.role === 'director' ||
-    user?.role === 'system_manager' ||
-    user?.role === 'dept_lead'
+  const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data])
+  const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data])
 
-  const logs = logsQuery.data ?? []
+  const employeesById = useMemo(() => {
+    const map = new Map<string, EmployeeRecord>()
+    for (const emp of employees) {
+      map.set(emp.id, emp)
+    }
+    return map
+  }, [employees])
+
+  const tasksById = useMemo(() => {
+    const map = new Map<string, TaskRecord>()
+    for (const task of tasks) {
+      map.set(task.id, task)
+    }
+    return map
+  }, [tasks])
+
+  const rawLogs = useMemo(() => logsQuery.data ?? [], [logsQuery.data])
+  const logs = useMemo(
+    () =>
+      filterTimeLogsBySearch(rawLogs, {
+        search,
+        employeesById,
+        tasksById,
+      }),
+    [rawLogs, search, employeesById, tasksById],
+  )
 
   const handleVerify = async (logId: string) => {
     setVerifyError(null)
@@ -46,7 +88,40 @@ export function TimeLogsManagementPage() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search employee, task, or note..."
+          className="h-9 min-w-[200px] flex-1 rounded-md border border-input bg-background px-3 text-sm"
+        />
+        <select
+          aria-label="Filter by employee"
+          value={employeeFilter}
+          onChange={(e) => setEmployeeFilter(e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+        >
+          <option value="all">All Employees</option>
+          {employees.map((employee) => (
+            <option key={employee.id} value={employee.id}>
+              {employee.full_name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by task"
+          value={taskFilter}
+          onChange={(e) => setTaskFilter(e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+        >
+          <option value="all">All Tasks</option>
+          {tasks.map((task) => (
+            <option key={task.id} value={task.id}>
+              {task.title}
+            </option>
+          ))}
+        </select>
         <input
           type="date"
           value={fromDate}
@@ -96,41 +171,71 @@ export function TimeLogsManagementPage() {
             <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Date</th>
-                <th className="px-4 py-3 font-medium">Employee ID</th>
-                <th className="px-4 py-3 font-medium">Task ID</th>
+                <th className="px-4 py-3 font-medium">Employee</th>
+                <th className="px-4 py-3 font-medium">Task</th>
                 <th className="px-4 py-3 font-medium">Hours</th>
+                <th className="px-4 py-3 font-medium">Billable</th>
                 <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Note</th>
                 <th className="px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {logs.map((log) => (
-                <tr key={log.id} className="hover:bg-muted/30">
-                  <td className="px-4 py-3">{log.log_date}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{log.user_id}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{log.task_id}</td>
-                  <td className="px-4 py-3">
-                    {log.ended_at ? `${log.hours_spent ?? 0}h` : 'Running'}
-                  </td>
-                  <td className="px-4 py-3">
-                    {log.verified_at ? 'Verified' : 'Pending'}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {canVerify && !log.verified_at && log.ended_at ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={verifyMutation.isPending}
-                        onClick={() => void handleVerify(log.id)}
-                      >
-                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                        Verify
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
+              {logs.map((log) => {
+                const employeeName = resolveEmployeeDisplayName(log.user_id, employeesById)
+                const taskTitle = resolveTaskDisplayTitle(log.task_id, tasksById)
+                const isOwnLog = isSelfTimeLog(user?.id, log)
+                const canVerify = canVerifyTimeLog(user, log)
+
+                return (
+                  <tr key={log.id} className="hover:bg-muted/30">
+                    <td className="px-4 py-3">{log.log_date}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium text-foreground">{employeeName}</span>
+                        {isOwnLog ? <Badge variant="info">You</Badge> : null}
+                      </div>
+                      {employeeName === log.user_id ? (
+                        <p className="font-mono text-[11px] text-muted-foreground">{log.user_id}</p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="font-medium text-foreground">{taskTitle}</span>
+                      {taskTitle === log.task_id ? (
+                        <p className="font-mono text-[11px] text-muted-foreground">{log.task_id}</p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3">
+                      {log.ended_at ? `${log.hours_spent ?? 0}h` : 'Running'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={log.is_billable ? 'success' : 'outline'}>
+                        {log.is_billable ? 'Billable' : 'Non-billable'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      {log.verified_at ? 'Verified' : 'Pending'}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">{log.work_note ?? '—'}</td>
+                    <td className="px-4 py-3 text-right">
+                      {canVerify ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={verifyMutation.isPending}
+                          onClick={() => void handleVerify(log.id)}
+                        >
+                          <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                          Verify
+                        </Button>
+                      ) : isOwnLog && !log.verified_at && log.ended_at ? (
+                        <span className="text-xs text-muted-foreground">Self-verify blocked</span>
+                      ) : null}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

@@ -7,6 +7,7 @@ import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTa
 import type { TaskStatus } from '@/modules/tasks/schemas/tasks.schemas'
 import {
   ActiveTimerBar,
+  canStartTimerForTask,
   useActiveTimer,
   useStartTimerMutation,
 } from '@/modules/time-logs'
@@ -89,7 +90,7 @@ export function MyTasksPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={hasActiveTimer || startTimerMutation.isPending}
+                  disabled={!canStartTimerForTask(task, hasActiveTimer) || startTimerMutation.isPending}
                   onClick={() =>
                     void startTimerMutation
                       .mutateAsync({ task_id: task.id })

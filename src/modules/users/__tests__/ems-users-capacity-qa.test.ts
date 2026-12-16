@@ -204,13 +204,18 @@ describe('EMS QA - users, directory, capacity, and navigation', () => {
       endDate: '2026-12-15',
     })
 
-    // Sunday in IST (2026-12-20 23:59:59 IST)
+    // Sunday in IST (2026-12-20 23:59:59 IST): Monday-Saturday are working days (6), Sunday is excluded.
     const sundayWindow = getCapacityWindow('week', new Date('2026-12-20T18:29:59Z'))
     expect(sundayWindow).toEqual({
       rangeStart: '2026-12-14',
       rangeEnd: '2026-12-20',
-      workingDays: 7,
+      workingDays: 6,
     })
+
+    // Today preset on Sunday vs Monday & Saturday under Monday-Saturday workweek
+    expect(getCapacityWindow('today', new Date('2026-12-20T06:00:00Z')).workingDays).toBe(0)
+    expect(getCapacityWindow('today', new Date('2026-12-19T06:00:00Z')).workingDays).toBe(1)
+    expect(getCapacityWindow('today', new Date('2026-12-14T06:00:00Z')).workingDays).toBe(1)
 
     // Month-crossing week (Wednesday 2026-07-01 IST -> Monday 2026-06-29)
     expect(
@@ -286,6 +291,39 @@ describe('EMS QA - users, directory, capacity, and navigation', () => {
     expect(employeeDirectoryPageSource).toContain("canViewLeaves ? capacity.approvedLeaveDays : 'Restricted'")
   })
 
+  it('excludes Sunday from approved leave days across weekend, month, and year boundaries (DEF-EMS-05) and eliminates duplicate directory queries (DEF-EMS-06)', () => {
+    const fridayToMondayLeave: LeaveRecord[] = [
+      {
+        id: 'l-weekend-span',
+        user_id: 'u-1',
+        start_date: '2026-12-18',
+        end_date: '2026-12-21',
+        leave_type: 'annual',
+        status: 'approved',
+        approved_by: 'dir-1',
+        deleted_at: null,
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-01T00:00:00Z',
+      },
+    ]
+    // Fri (18), Sat (19), Mon (21) = 3 working days; Sun (20) excluded
+    expect(countApprovedLeaveDays(fridayToMondayLeave, '2026-12-14', '2026-12-26')).toBe(3)
+
+    // Year-crossing leave Dec 26 (Sat) to Jan 4 (Mon): excludes Dec 27 (Sun) & Jan 3 (Sun) -> 8 working days
+    const yearBoundaryLeave: LeaveRecord[] = [
+      {
+        ...fridayToMondayLeave[0],
+        id: 'l-year-span',
+        start_date: '2026-12-26',
+        end_date: '2027-01-04',
+      },
+    ]
+    expect(countApprovedLeaveDays(yearBoundaryLeave, '2026-12-25', '2027-01-05')).toBe(8)
+
+    expect(employeeDirectoryPageSource).toContain('filterDirectoryEmployees')
+    expect(employeeDirectoryPageSource.match(/useDirectoryEmployees\(/g)?.length).toBe(1)
+  })
+
   it('derives positive date bounds for week and month capacity windows', () => {
     const week = getCapacityWindow('week')
     expect(week.rangeStart <= week.rangeEnd).toBe(true)
@@ -294,8 +332,8 @@ describe('EMS QA - users, directory, capacity, and navigation', () => {
     const month = getCapacityWindow('month')
     expect(month.rangeStart <= month.rangeEnd).toBe(true)
     expect(month.rangeStart.endsWith('-01')).toBe(true)
-    expect(month.workingDays).toBeGreaterThanOrEqual(1)
-    expect(month.workingDays).toBeLessThanOrEqual(31)
+    expect(month.workingDays).toBeGreaterThanOrEqual(0)
+    expect(month.workingDays).toBeLessThanOrEqual(27)
   })
 
   it('propagates directory detail not-found and RPC errors cleanly', async () => {

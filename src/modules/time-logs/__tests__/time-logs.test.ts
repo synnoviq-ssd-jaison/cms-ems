@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   TimeLogsModuleError,
   calculateWorkingHourSummary,
+  canStartTimerForTask,
+  canVerifyTimeLog,
+  filterTimeLogsBySearch,
   formatElapsedTime,
   getActiveTimer,
+  isSelfTimeLog,
+  resolveEmployeeDisplayName,
+  resolveTaskDisplayTitle,
   startTimer,
   stopTimer,
   verifyTimeLog,
   type TimeLogRecord,
-} from '@/modules/time-logs/services/time-logs.service'
+} from '@/modules/time-logs'
 
 const mockMaybeSingle = vi.fn()
 const mockSingle = vi.fn()
@@ -123,5 +129,54 @@ describe('time-logs module', () => {
       verifiedHours: 3.5,
       pendingHours: 4,
     })
+  })
+
+  it('enforces self-verification guard, label resolution, task timer rules, and search filters (DEF-EMS-07)', () => {
+    const completedLog: TimeLogRecord = {
+      ...activeLog,
+      id: 'log-completed',
+      user_id: 'emp-1',
+      task_id: 'task-1',
+      ended_at: '2026-12-14T09:00:00Z',
+      hours_spent: 3,
+      work_note: 'Implemented QA checks',
+    }
+
+    expect(isSelfTimeLog('emp-1', completedLog)).toBe(true)
+    expect(isSelfTimeLog('dir-1', completedLog)).toBe(false)
+
+    // Managers cannot self-verify their own logs; employees cannot verify any log; running/verified logs cannot verify
+    expect(canVerifyTimeLog({ id: 'emp-1', role: 'dept_lead' }, completedLog)).toBe(false)
+    expect(canVerifyTimeLog({ id: 'emp-2', role: 'employee' }, completedLog)).toBe(false)
+    expect(canVerifyTimeLog({ id: 'dir-1', role: 'director' }, activeLog)).toBe(false)
+    expect(
+      canVerifyTimeLog(
+        { id: 'dir-1', role: 'director' },
+        { ...completedLog, verified_at: '2026-12-14T10:00:00Z' },
+      ),
+    ).toBe(false)
+    expect(canVerifyTimeLog({ id: 'dir-1', role: 'director' }, completedLog)).toBe(true)
+    expect(canVerifyTimeLog({ id: 'lead-1', role: 'dept_lead' }, completedLog)).toBe(true)
+
+    expect(canStartTimerForTask({ status: 'in_progress', deleted_at: null }, false)).toBe(true)
+    expect(canStartTimerForTask({ status: 'in_progress', deleted_at: null }, true)).toBe(false)
+    expect(canStartTimerForTask({ status: 'done', deleted_at: null }, false)).toBe(false)
+
+    const employeesById = new Map([['emp-1', { full_name: 'Alice Synthetic', department: 'Engineering' }]])
+    const tasksById = new Map([['task-1', { title: 'EMS QA Review' }]])
+    expect(resolveEmployeeDisplayName('emp-1', employeesById)).toBe('Alice Synthetic')
+    expect(resolveEmployeeDisplayName('unknown-user', employeesById)).toBe('unknown-user')
+    expect(resolveTaskDisplayTitle('task-1', tasksById)).toBe('EMS QA Review')
+    expect(resolveTaskDisplayTitle('unknown-task', tasksById)).toBe('unknown-task')
+
+    expect(
+      filterTimeLogsBySearch([completedLog], { search: 'alice', employeesById, tasksById }),
+    ).toHaveLength(1)
+    expect(
+      filterTimeLogsBySearch([completedLog], { search: 'qa review', employeesById, tasksById }),
+    ).toHaveLength(1)
+    expect(
+      filterTimeLogsBySearch([completedLog], { search: 'nonexistent', employeesById, tasksById }),
+    ).toHaveLength(0)
   })
 })

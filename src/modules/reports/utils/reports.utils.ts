@@ -57,6 +57,57 @@ export function getKolkataDateBounds(
   };
 }
 
+export function formatKolkataBusinessDate(
+  isoTimestamp: string | null | undefined,
+): string {
+  if (!isoTimestamp) {
+    return '—';
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoTimestamp.trim())) {
+    return isoTimestamp.trim();
+  }
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) {
+    return isoTimestamp.slice(0, 10);
+  }
+  return getKolkataTodayString(date);
+}
+
+export function isCompanyWorkingDay(isoDate: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  // Confirmed company workweek: Monday (1) through Saturday (6); Sunday (0) is the non-working day.
+  return date.getUTCDay() !== 0;
+}
+
+export function countCompanyWorkingDays(startDate: string, endDate: string): number {
+  const startMs = new Date(`${startDate.slice(0, 10)}T00:00:00Z`).getTime();
+  const endMs = new Date(`${endDate.slice(0, 10)}T00:00:00Z`).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return 0;
+  }
+  let workingDays = 0;
+  for (let ts = startMs; ts <= endMs; ts += 86_400_000) {
+    if (new Date(ts).getUTCDay() !== 0) {
+      workingDays += 1;
+    }
+  }
+  return workingDays;
+}
+
 export function isDateInRange(
   value: string | null | undefined,
   startDate: string,
@@ -65,7 +116,10 @@ export function isDateInRange(
   if (!value) {
     return false;
   }
-  const normalized = value.slice(0, 10);
+  const trimmed = value.trim();
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? trimmed
+    : formatKolkataBusinessDate(trimmed);
   return normalized >= startDate && normalized <= endDate;
 }
 

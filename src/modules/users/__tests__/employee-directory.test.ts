@@ -11,6 +11,7 @@ import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import {
   buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
+  filterDirectoryEmployees,
   formatUserRoleLabel,
   getCapacityWindow,
 } from '@/modules/users/utils/employee-directory'
@@ -130,9 +131,21 @@ describe('employee directory backend integration', () => {
     expect(formatUserRoleLabel('dept_lead')).toBe('Department Lead')
     expect(formatUserRoleLabel('employee')).toBe('Employee')
 
-    const todayWindow = getCapacityWindow('today')
+    const todayWindow = getCapacityWindow('today', new Date('2026-12-16T06:00:00Z'))
     expect(todayWindow.workingDays).toBe(1)
     expect(todayWindow.rangeStart).toBe(todayWindow.rangeEnd)
+
+    const sundayTodayWindow = getCapacityWindow('today', new Date('2026-12-20T06:00:00Z'))
+    expect(sundayTodayWindow.workingDays).toBe(0)
+
+    expect(
+      filterDirectoryEmployees(sampleDirectoryEmployees, {
+        search: 'elena',
+        department: 'Engineering',
+        role: 'employee',
+        status: 'active',
+      }),
+    ).toHaveLength(1)
   })
 
   it('wires /employees to EmployeeDirectoryPage using real backend hooks and centralized navigation', () => {

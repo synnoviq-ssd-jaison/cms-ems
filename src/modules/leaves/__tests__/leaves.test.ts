@@ -4,6 +4,8 @@ import navigationSource from '@/components/layout/navigation.ts?raw'
 import topNavbarSource from '@/components/layout/TopNavbar.tsx?raw'
 import statusBadgeSource from '@/components/shared/StatusBadge.tsx?raw'
 import applyLeaveDialogSource from '@/modules/leaves/components/ApplyLeaveDialog.tsx?raw'
+import leaveApprovalsPageSource from '@/modules/leaves/pages/LeaveApprovalsPage.tsx?raw'
+import leaveDecisionDialogSource from '@/modules/leaves/components/LeaveDecisionDialog.tsx?raw'
 import leavesPageSource from '@/modules/leaves/pages/LeavesPage.tsx?raw'
 import {
   createLeaveSchema,
@@ -331,5 +333,23 @@ describe('leaves module', () => {
       expect(source).not.toContain('leaves.mock')
       expect(source).not.toContain('leaves.store')
     }
+  })
+
+  it('preserves DEF-EMS-02 non-persistence disclaimer and avoids duplicate queries in LeaveApprovalsPage (DEF-EMS-06)', async () => {
+    await reviewLeaveRequest({
+      leave_id: syntheticLeave.id,
+      decision: 'rejected',
+    })
+    expect(mockRpc).toHaveBeenLastCalledWith('review_leave', {
+      leave_id: syntheticLeave.id,
+      decision: 'rejected',
+    })
+
+    expect(leaveDecisionDialogSource).toContain(
+      'Local confirmation check before rejecting (not stored by review_leave RPC).',
+    )
+    expect(leaveDecisionDialogSource).toContain('await onConfirmDecision(leave.id, decision)')
+    expect(leaveApprovalsPageSource).toContain('useLeaves({})')
+    expect(leaveApprovalsPageSource).not.toContain('usePendingLeaves')
   })
 })

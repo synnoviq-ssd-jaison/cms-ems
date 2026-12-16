@@ -4,9 +4,12 @@ import { errorResponse, jsonNoStore } from '../../_shared/responses'
 import { fetchActiveProfile, type BffEnv } from '../../_shared/session'
 
 export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => {
-  if (!validateOrigin(request, env.APP_ORIGIN)) {
-    return errorResponse('CSRF_FORBIDDEN', 'Invalid request origin.', 403)
-  }
+  let step = 'init'
+  try {
+    step = 'csrf'
+    if (!validateOrigin(request, env.APP_ORIGIN)) {
+      return errorResponse('CSRF_FORBIDDEN', 'Invalid request origin.', 403)
+    }
 
   let body: { email?: string; password?: string }
   try {
@@ -26,6 +29,7 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
   const rateKey = `${email}:${clientIp}`
   const rateStub = env.AUTH_RATE_LIMIT.get(env.AUTH_RATE_LIMIT.idFromName(rateKey))
 
+  step = 'rate_check'
   const checkRes = await rateStub.fetch('https://do.internal/check', { method: 'POST' })
   if (checkRes.status === 429) {
     const checkData = (await checkRes.json()) as { retryAfterMs: number }
@@ -37,6 +41,7 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
     )
   }
 
+  step = 'supabase_auth'
   const authRes = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: {
@@ -70,17 +75,24 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
     user: { id: string; email: string }
   }
 
+  step = 'fetch_profile'
   const profileCheck = await fetchActiveProfile(env, authData.user.id, authData.access_token)
   if (!profileCheck.ok) {
     return errorResponse(profileCheck.code, profileCheck.message, profileCheck.status)
   }
 
-  await rateStub.fetch('https://do.internal/reset', { method: 'POST' })
+  step = 'rate_reset'
+  try {
+    await rateStub.fetch('https://do.internal/reset', { method: 'POST' })
+  } catch (resetErr) {
+    console.log('[auth/login] rate_reset warning:', resetErr instanceof Error ? resetErr.message : 'Unknown error')
+  }
 
   const sessionId = crypto.randomUUID()
   const now = Date.now()
   const expiresAt = now + EIGHT_HOURS_SECONDS * 1000
 
+  step = 'session_create'
   const sessionStub = env.AUTH_SESSION_STORE.get(env.AUTH_SESSION_STORE.idFromName(sessionId))
   await sessionStub.fetch('https://do.internal/create', {
     method: 'POST',
@@ -108,4 +120,8 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
     200,
     { 'Set-Cookie': buildSessionCookie(sessionId, isHttps) },
   )
+  } catch (err) {
+    console.log('[auth/login] runtime error:', step, err instanceof Error ? err.message : 'Unknown error')
+    return errorResponse('INTERNAL_ERROR', 'Authentication service error.', 500, { 'X-Auth-Step': step })
+  }
 }

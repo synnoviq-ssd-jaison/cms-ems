@@ -51,6 +51,16 @@ export const onRequest: PagesFunction<BffEnv> = async ({ request, env, params })
     headers.set('Prefer', prefer)
   }
 
+  const accept = request.headers.get('Accept')
+  if (accept) {
+    headers.set('Accept', accept)
+  }
+
+  const range = request.headers.get('Range')
+  if (range) {
+    headers.set('Range', range)
+  }
+
   const upstreamRes = await fetch(targetUrl, {
     method: request.method,
     headers,

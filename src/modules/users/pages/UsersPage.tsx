@@ -19,6 +19,7 @@ import type {
   UpdateEmployeeFormValues,
 } from '@/modules/users/schemas/users.schemas'
 import type { EmployeeFilters, EmployeeRecord } from '@/modules/users/types/users.types'
+import { executeEmployeeEdit } from '@/modules/users/utils/employee-update'
 
 export function UsersPage() {
   const { user } = useAuth()
@@ -58,32 +59,64 @@ export function UsersPage() {
     )
   }
 
+  const openEditEmployee = (employee: EmployeeRecord) => {
+    updateMutation.reset()
+    roleMutation.reset()
+    setActionNotice(null)
+    setActionError(null)
+    setEditingEmployee(employee)
+  }
+
+  const closeEditEmployee = () => {
+    updateMutation.reset()
+    roleMutation.reset()
+    setEditingEmployee(null)
+  }
+
   const handleInviteSubmit = async (values: InviteEmployeeFormValues) => {
     await inviteMutation.mutateAsync(values)
     setInviteOpen(false)
   }
 
   const handleEditSubmit = async (
-    employeeId: string,
+    _employeeId: string,
     values: UpdateEmployeeFormValues,
     nextRole: UserRole,
   ) => {
-    await updateMutation.mutateAsync({
-      id: employeeId,
-      full_name: values.full_name,
-      department: values.department,
-      daily_capacity_hrs: values.daily_capacity_hrs,
-      is_active: values.is_active,
+    if (!editingEmployee) {
+      return
+    }
+    setActionNotice(null)
+    setActionError(null)
+
+    const result = await executeEmployeeEdit({
+      employee: editingEmployee,
+      values,
+      nextRole,
+      updateProfile: (input) => updateMutation.mutateAsync(input),
+      setRole: (input) => roleMutation.mutateAsync(input),
     })
 
-    if (editingEmployee && editingEmployee.role !== nextRole) {
-      await roleMutation.mutateAsync({
-        userId: employeeId,
-        role: nextRole,
-      })
+    if (result.status === 'unchanged') {
+      setEditingEmployee(null)
+      return
+    }
+
+    if (result.status === 'partial_failure') {
+      // Sync local snapshot to the committed profile fields so retrying only updates role,
+      // while closing the modal after refreshing queries prevents stale pre-edit state.
+      setEditingEmployee(null)
+      setActionNotice(
+        `Profile changes for ${result.updatedEmployee.full_name} were saved.`,
+      )
+      setActionError(
+        `Role update to ${nextRole} failed (${result.errorMessage}). Reopen Edit to retry the role change.`,
+      )
+      return
     }
 
     setEditingEmployee(null)
+    setActionNotice(`Updated ${result.updatedEmployee.full_name}.`)
   }
 
   const handleToggleActive = async (employee: EmployeeRecord) => {
@@ -169,7 +202,7 @@ export function UsersPage() {
           employees={employees}
           isTogglingId={togglingId}
           isResendingId={resendingId}
-          onEdit={setEditingEmployee}
+          onEdit={openEditEmployee}
           onToggleActive={handleToggleActive}
           onResendInvite={handleResendInvite}
         />
@@ -195,7 +228,7 @@ export function UsersPage() {
               ? roleMutation.error.message
               : null
         }
-        onClose={() => setEditingEmployee(null)}
+        onClose={closeEditEmployee}
         onSubmit={handleEditSubmit}
       />
     </main>

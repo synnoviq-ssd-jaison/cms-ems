@@ -1,8 +1,11 @@
 import type { BadgeVariant } from '@/components/ui/badge'
 import type { UserProfile } from '@/modules/auth'
 import type { ReviewStatus } from '@/modules/leaves/schemas/leaves.schemas'
+import { formatKolkataBusinessDate } from '@/modules/reports/utils/reports.utils'
 import type { AvailabilityStatus } from '@/modules/users/services/employee-capacity.service'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
+
+export { formatKolkataBusinessDate }
 
 const AVAILABILITY_BADGES: Record<
   AvailabilityStatus,
@@ -81,20 +84,4 @@ export function canViewEmployeeLeaveDetails(
     )
   }
   return false
-}
-
-export function formatKolkataBusinessDate(isoTimestamp: string | undefined): string {
-  if (!isoTimestamp) {
-    return '—'
-  }
-  const date = new Date(isoTimestamp)
-  if (Number.isNaN(date.getTime())) {
-    return isoTimestamp.slice(0, 10)
-  }
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date)
 }

@@ -1,11 +1,30 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useAuth } from '@/modules/auth'
 import { useTask } from '@/modules/tasks/hooks/useTasks'
-import { ActiveTimerBar } from '@/modules/time-logs'
+import {
+  ActiveTimerBar,
+  canStartTimerForTask,
+  useActiveTimer,
+  useStartTimerMutation,
+} from '@/modules/time-logs'
 
 export function TaskDetailsPage() {
   const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
   const taskQuery = useTask(id)
+  const activeTimerQuery = useActiveTimer(user?.id)
+  const startTimerMutation = useStartTimerMutation(user?.id)
+
+  const [workNote, setWorkNote] = useState('')
+  const [isBillable, setIsBillable] = useState(true)
+  const [timerError, setTimerError] = useState<string | null>(null)
+
+  const backTo = user?.role === 'employee' ? '/my-tasks' : '/tasks'
+  const backLabel = user?.role === 'employee' ? 'Back to My Tasks' : 'Back to Tasks'
+  const hasActiveTimer = Boolean(activeTimerQuery.data)
 
   if (taskQuery.isLoading) {
     return (
@@ -21,30 +40,83 @@ export function TaskDetailsPage() {
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
           {taskQuery.error instanceof Error ? taskQuery.error.message : 'Task not found.'}
         </div>
-        <Link to="/tasks" className="inline-flex items-center gap-1 text-sm underline">
+        <Link to={backTo} className="inline-flex items-center gap-1 text-sm underline">
           <ArrowLeft className="h-4 w-4" />
-          Back to Tasks
+          {backLabel}
         </Link>
       </main>
     )
   }
 
   const task = taskQuery.data
+  const canStart = canStartTimerForTask(task, hasActiveTimer)
+
+  const handleStartTimer = async () => {
+    setTimerError(null)
+    try {
+      await startTimerMutation.mutateAsync({
+        task_id: task.id,
+        work_note: workNote.trim() || undefined,
+        is_billable: isBillable,
+      })
+      setWorkNote('')
+    } catch (err) {
+      setTimerError(err instanceof Error ? err.message : 'Unable to start timer.')
+    }
+  }
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-6">
       <div className="space-y-1">
         <Link
-          to="/tasks"
+          to={backTo}
           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Tasks
+          {backLabel}
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">{task.title}</h1>
       </div>
 
-      <ActiveTimerBar />
+      <ActiveTimerBar taskTitle={task.title} />
+
+      {!hasActiveTimer ? (
+        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-3">
+            <input
+              type="text"
+              value={workNote}
+              onChange={(e) => setWorkNote(e.target.value)}
+              placeholder="Optional work note..."
+              className="h-9 min-w-[200px] flex-1 rounded-md border border-input bg-background px-3 text-sm"
+            />
+            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={isBillable}
+                onChange={(e) => setIsBillable(e.target.checked)}
+                className="h-4 w-4 rounded border"
+              />
+              Billable
+            </label>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!canStart || startTimerMutation.isPending}
+            onClick={() => void handleStartTimer()}
+          >
+            <Play className="mr-1.5 h-3.5 w-3.5" />
+            {startTimerMutation.isPending ? 'Starting...' : 'Start Timer'}
+          </Button>
+        </div>
+      ) : null}
+
+      {timerError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          {timerError}
+        </div>
+      ) : null}
 
       <div className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2">
         <div>

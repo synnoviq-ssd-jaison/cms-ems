@@ -1,6 +1,10 @@
 import type { FilterOption } from '@/components/shared/StatusFilter'
 import type { UserRole } from '@/modules/auth'
-import { getKolkataDateBounds } from '@/modules/reports/utils/reports.utils'
+import {
+  countCompanyWorkingDays,
+  getKolkataDateBounds,
+} from '@/modules/reports/utils/reports.utils'
+import type { DirectoryFilters } from '@/modules/users/services/employee-capacity.service'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 export type DirectoryRoleFilter = 'all' | UserRole
@@ -60,6 +64,35 @@ export function computeEmployeeDirectorySummary(
   }
 }
 
+export function filterDirectoryEmployees(
+  employees: readonly EmployeeRecord[],
+  filters: DirectoryFilters = {},
+): EmployeeRecord[] {
+  const search = filters.search?.trim().toLowerCase()
+  return employees.filter((item) => {
+    if (filters.department && filters.department !== 'all' && item.department !== filters.department) {
+      return false
+    }
+    if (filters.role && filters.role !== 'all' && item.role !== filters.role) {
+      return false
+    }
+    if (filters.status === 'active' && !item.is_active) {
+      return false
+    }
+    if (filters.status === 'inactive' && item.is_active) {
+      return false
+    }
+    if (
+      search &&
+      !item.full_name.toLowerCase().includes(search) &&
+      !item.email.toLowerCase().includes(search)
+    ) {
+      return false
+    }
+    return true
+  })
+}
+
 export function getCapacityWindow(
   preset: CapacityWindowPreset,
   now: Date = new Date(),
@@ -69,12 +102,7 @@ export function getCapacityWindow(
   workingDays: number
 } {
   const bounds = getKolkataDateBounds(preset, undefined, undefined, now)
-  const startMs = new Date(`${bounds.startDate}T00:00:00Z`).getTime()
-  const endMs = new Date(`${bounds.endDate}T00:00:00Z`).getTime()
-  const workingDays =
-    Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
-      ? Math.floor((endMs - startMs) / 86_400_000) + 1
-      : 1
+  const workingDays = countCompanyWorkingDays(bounds.startDate, bounds.endDate)
 
   return {
     rangeStart: bounds.startDate,

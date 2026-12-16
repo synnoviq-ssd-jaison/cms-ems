@@ -57,6 +57,57 @@ export function getKolkataDateBounds(
   };
 }
 
+export function formatKolkataBusinessDate(
+  isoTimestamp: string | null | undefined,
+): string {
+  if (!isoTimestamp) {
+    return '—';
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoTimestamp.trim())) {
+    return isoTimestamp.trim();
+  }
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) {
+    return isoTimestamp.slice(0, 10);
+  }
+  return getKolkataTodayString(date);
+}
+
+export function isCompanyWorkingDay(isoDate: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  // Confirmed company workweek: Monday (1) through Saturday (6); Sunday (0) is the non-working day.
+  return date.getUTCDay() !== 0;
+}
+
+export function countCompanyWorkingDays(startDate: string, endDate: string): number {
+  const startMs = new Date(`${startDate.slice(0, 10)}T00:00:00Z`).getTime();
+  const endMs = new Date(`${endDate.slice(0, 10)}T00:00:00Z`).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return 0;
+  }
+  let workingDays = 0;
+  for (let ts = startMs; ts <= endMs; ts += 86_400_000) {
+    if (new Date(ts).getUTCDay() !== 0) {
+      workingDays += 1;
+    }
+  }
+  return workingDays;
+}
+
 export function isDateInRange(
   value: string | null | undefined,
   startDate: string,
@@ -65,7 +116,10 @@ export function isDateInRange(
   if (!value) {
     return false;
   }
-  const normalized = value.slice(0, 10);
+  const trimmed = value.trim();
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? trimmed
+    : formatKolkataBusinessDate(trimmed);
   return normalized >= startDate && normalized <= endDate;
 }
 
@@ -105,4 +159,55 @@ export function buildCsvContent(
   const headerLine = headers.map((h) => sanitizeCsvCell(h)).join(',');
   const dataLines = rows.map((row) => row.map((cell) => sanitizeCsvCell(cell)).join(','));
   return [headerLine, ...dataLines].join('\r\n');
+}
+
+export function buildTimeLogCsvRows(
+  timeLogs: readonly {
+    id: string;
+    user_id: string;
+    task_id: string;
+    started_at: string | null;
+    ended_at: string | null;
+    hours_spent: number | null;
+    is_billable: boolean;
+    verified_at: string | null;
+  }[],
+  employeesById: ReadonlyMap<string, { full_name: string }>,
+  tasksById: ReadonlyMap<string, { title: string }>,
+): Array<Array<string | number | boolean | null>> {
+  return timeLogs.map((log) => [
+    log.id,
+    employeesById.get(log.user_id)?.full_name ?? log.user_id,
+    tasksById.get(log.task_id)?.title ?? log.task_id,
+    log.started_at ?? '',
+    log.ended_at ?? '',
+    log.hours_spent ?? '',
+    log.is_billable ? 'Yes' : 'No',
+    log.verified_at ?? '',
+  ]);
+}
+
+export function buildCapacityLeaveCsvRows(
+  leaves: readonly {
+    id: string;
+    user_id: string;
+    leave_type: string;
+    status: string;
+    start_date: string;
+    end_date: string;
+  }[],
+  employeesById: ReadonlyMap<string, { full_name: string; department?: string }>,
+): Array<Array<string | number | boolean | null>> {
+  return leaves.map((leave) => {
+    const employee = employeesById.get(leave.user_id);
+    return [
+      leave.id,
+      employee?.full_name ?? leave.user_id,
+      employee?.department ?? '',
+      leave.leave_type,
+      leave.status,
+      leave.start_date,
+      leave.end_date,
+    ];
+  });
 }

@@ -9,12 +9,70 @@ import {
   useTaskReport,
   useTimeLogReport,
 } from '@/modules/reports';
+import type { CommercialReportSummary } from '@/modules/reports/services/reports.service';
 import { getActiveTimer } from '@/modules/time-logs/services/time-logs.service';
 
 export interface QuickAction {
   label: string;
   to: string;
   roles: readonly UserRole[];
+}
+
+export interface CommercialCardViewState {
+  value: string;
+  subtitle: string;
+  employeeSummaryText: string;
+  tone: 'default' | 'success' | 'warning';
+  errorMessage: string | null;
+}
+
+export function getCommercialCardViewState(params: {
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  data?: CommercialReportSummary;
+}): CommercialCardViewState {
+  if (params.isLoading) {
+    return {
+      value: '...',
+      subtitle: 'Loading commercial submissions...',
+      employeeSummaryText: 'Checking...',
+      tone: 'default',
+      errorMessage: null,
+    };
+  }
+
+  if (params.isError) {
+    const errorMessage =
+      params.error instanceof Error && params.error.message.trim()
+        ? params.error.message
+        : 'Unable to load commercial submissions.';
+    return {
+      value: 'Error',
+      subtitle: errorMessage,
+      employeeSummaryText: errorMessage,
+      tone: 'warning',
+      errorMessage,
+    };
+  }
+
+  if (!params.data || params.data.totalSubmissions === 0) {
+    return {
+      value: '0',
+      subtitle: 'No commercial submissions yet',
+      employeeSummaryText: 'No submissions',
+      tone: 'default',
+      errorMessage: null,
+    };
+  }
+
+  return {
+    value: String(params.data.pendingCount),
+    subtitle: `${params.data.totalSubmissions} total submissions`,
+    employeeSummaryText: `${params.data.pendingCount} pending · ${params.data.approvedCount} approved`,
+    tone: params.data.pendingCount > 0 ? 'warning' : 'success',
+    errorMessage: null,
+  };
 }
 
 export const DASHBOARD_QUICK_ACTIONS: readonly QuickAction[] = [
@@ -27,7 +85,7 @@ export const DASHBOARD_QUICK_ACTIONS: readonly QuickAction[] = [
   { label: 'User Management', to: '/director/users', roles: ['director'] },
   { label: 'Finance', to: '/director/finance', roles: ['director'] },
   { label: 'Commercial Review', to: '/director/commercial-submissions', roles: ['director'] },
-  { label: 'My Submissions', to: '/my-commercial-submissions', roles: ['director', 'system_manager', 'dept_lead', 'employee'] },
+  { label: 'My Submissions', to: '/my-commercial-submissions', roles: ['system_manager', 'dept_lead', 'employee'] },
   { label: 'Reports', to: '/reports', roles: ['director', 'system_manager', 'dept_lead', 'employee'] },
 ];
 

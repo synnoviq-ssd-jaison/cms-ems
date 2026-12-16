@@ -38,10 +38,14 @@ export function resolveEmployeeCapacityQueryAccess(
   }
 }
 
-export function useDirectoryEmployees(filters: DirectoryFilters = {}) {
+export function useDirectoryEmployees(
+  filters: DirectoryFilters = {},
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: [...DIRECTORY_QUERY_KEY, filters],
     queryFn: () => listDirectoryEmployees(filters),
+    enabled: options?.enabled ?? true,
     refetchInterval: 30_000,
   })
 }

@@ -3,12 +3,15 @@ import type { FilterOption } from '@/components/shared/StatusFilter'
 import type { UserProfile, UserRole } from '@/modules/auth'
 import type { ReviewStatus } from '@/modules/leaves/schemas/leaves.schemas'
 import type { LeaveRecord } from '@/modules/leaves/services/leaves.service'
+import { formatKolkataBusinessDate } from '@/modules/reports/utils/reports.utils'
 import type {
   EmployeeLeaveHistoryFilters,
   LeaveRequestFilters,
   LeaveSummaryMetrics,
 } from '@/modules/leaves/types/leave.types'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
+
+export { formatKolkataBusinessDate }
 
 export const LEAVE_TYPE_SUGGESTIONS = ['annual', 'sick', 'casual', 'unpaid'] as const
 
@@ -67,24 +70,6 @@ export function formatLeaveTypeLabel(value: string): string {
   const trimmed = value.trim()
   if (!trimmed) return 'Leave'
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
-}
-
-export function formatKolkataBusinessDate(
-  isoTimestamp: string | null | undefined,
-): string {
-  if (!isoTimestamp) {
-    return '—'
-  }
-  const date = new Date(isoTimestamp)
-  if (Number.isNaN(date.getTime())) {
-    return isoTimestamp.slice(0, 10)
-  }
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date)
 }
 
 export function buildLeaveTypeOptions(

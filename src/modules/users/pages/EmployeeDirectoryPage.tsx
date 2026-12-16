@@ -33,6 +33,7 @@ import {
 import {
   buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
+  filterDirectoryEmployees,
   formatUserRoleLabel,
   getCapacityWindow,
   type DirectoryRoleFilter,
@@ -196,18 +197,21 @@ export function EmployeeDirectoryPage() {
   )
 
   const allEmployeesQuery = useDirectoryEmployees({})
-  const filteredQuery = useDirectoryEmployees({
-    search: searchQuery,
-    department: departmentFilter,
-    role: roleFilter,
-    status: statusFilter,
-  })
 
   const allEmployees = useMemo(
     () => allEmployeesQuery.data ?? [],
     [allEmployeesQuery.data],
   )
-  const employees = filteredQuery.data ?? []
+  const employees = useMemo(
+    () =>
+      filterDirectoryEmployees(allEmployees, {
+        search: searchQuery,
+        department: departmentFilter,
+        role: roleFilter,
+        status: statusFilter,
+      }),
+    [allEmployees, searchQuery, departmentFilter, roleFilter, statusFilter],
+  )
 
   const departmentOptions = useMemo<readonly FilterOption<string>[]>(
     () => buildDirectoryDepartmentOptions(allEmployees),
@@ -449,9 +453,9 @@ export function EmployeeDirectoryPage() {
         </CardContent>
       </Card>
 
-      {filteredQuery.isLoading ? (
+      {allEmployeesQuery.isLoading ? (
         <LoadingState label="Loading employee directory..." rows={5} />
-      ) : filteredQuery.isError ? (
+      ) : allEmployeesQuery.isError ? (
         <div
           role="alert"
           className="flex flex-col items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive sm:flex-row sm:items-center"
@@ -459,8 +463,8 @@ export function EmployeeDirectoryPage() {
           <div className="flex items-center gap-2">
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
             <span>
-              {filteredQuery.error instanceof Error
-                ? filteredQuery.error.message
+              {allEmployeesQuery.error instanceof Error
+                ? allEmployeesQuery.error.message
                 : 'Unable to load employee directory.'}
             </span>
           </div>
@@ -468,7 +472,7 @@ export function EmployeeDirectoryPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void filteredQuery.refetch()}
+            onClick={() => void allEmployeesQuery.refetch()}
           >
             <RefreshCw aria-hidden="true" className="size-3.5" />
             <span>Retry</span>

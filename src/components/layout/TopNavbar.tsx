@@ -20,12 +20,25 @@ import { cn } from '@/lib/utils'
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
+  '/director': 'Director Dashboard',
+  '/system-manager': 'System Manager Dashboard',
+  '/dept-lead': 'Department Lead Dashboard',
+  '/employee': 'Employee Dashboard',
   '/clients': 'Clients',
   '/leads': 'Leads',
+  '/projects': 'Projects',
+  '/tasks': 'Tasks',
+  '/my-tasks': 'My Tasks',
+  '/my-time-logs': 'My Time Logs',
+  '/time-logs': 'Time Logs',
+  '/my-commercial-submissions': 'My Commercial Submissions',
+  '/reports': 'Reports',
   '/employees': 'Employee Directory',
   '/leaves': 'Leave Management',
   '/leave-approvals': 'Leave Approvals',
   '/director/users': 'User Management',
+  '/director/finance': 'Finance Management',
+  '/director/commercial-submissions': 'Commercial Submissions Review',
 }
 
 export interface TopNavbarProps {
@@ -54,7 +67,11 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
       ? 'Employee Leave History'
       : location.pathname.startsWith('/employees/')
         ? 'Employee Profile'
-        : 'Workspace')
+        : location.pathname.startsWith('/projects/')
+          ? 'Project Details'
+          : location.pathname.startsWith('/tasks/')
+            ? 'Task Details'
+            : 'Workspace')
   const unreadCount = notifications.filter((item) => !item.read).length
 
   useEffect(() => {

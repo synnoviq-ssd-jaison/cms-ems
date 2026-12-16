@@ -24,6 +24,7 @@ import {
   listTimeLogs,
   type TimeLogRecord,
 } from '@/modules/time-logs/services/time-logs.service';
+import { listDirectoryEmployees } from '@/modules/users/services/employee-capacity.service';
 import { listEmployees } from '@/modules/users/services/users.service';
 import type { ReportCategory, ReportFilters } from '../schemas/reports.schemas';
 import {
@@ -353,8 +354,13 @@ export function computeCapacityLeaveReport(
 ): CapacityLeaveReportSummary {
   const bounds = getKolkataDateBounds(filters.preset, filters.startDate, filters.endDate);
 
+  const normalizedDepartmentFilter = filters.department?.trim().toLowerCase();
+
   const filteredEmployees = employees.filter((emp) => {
-    if (filters.department && emp.department !== filters.department) {
+    if (
+      normalizedDepartmentFilter &&
+      emp.department.trim().toLowerCase() !== normalizedDepartmentFilter
+    ) {
       return false;
     }
     if (filters.employeeId && emp.id !== filters.employeeId) {
@@ -362,6 +368,8 @@ export function computeCapacityLeaveReport(
     }
     return true;
   });
+
+  const allowedEmployeeIds = new Set(filteredEmployees.map((emp) => emp.id));
 
   const activeEmployees = filteredEmployees.filter((emp) => emp.is_active);
   const deptCounts = new Map<string, number>();
@@ -373,6 +381,9 @@ export function computeCapacityLeaveReport(
   }
 
   const filteredLeaves = leaves.filter((leave) => {
+    if (normalizedDepartmentFilter && !allowedEmployeeIds.has(leave.user_id)) {
+      return false;
+    }
     if (filters.employeeId && leave.user_id !== filters.employeeId) {
       return false;
     }
@@ -479,7 +490,7 @@ export async function fetchCapacityLeaveReport(
   filters: ReportFilters,
 ): Promise<CapacityLeaveReportSummary> {
   const [employees, leaves] = await Promise.all([
-    role === 'director' ? listEmployees(role) : Promise.resolve([]),
+    role === 'director' ? listEmployees(role) : listDirectoryEmployees(),
     listLeaves(),
   ]);
   return computeCapacityLeaveReport(employees, leaves, filters);

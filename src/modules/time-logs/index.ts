@@ -24,3 +24,11 @@ export type {
   TimeLogRecord,
   WorkingHourSummary,
 } from '@/modules/time-logs/services/time-logs.service'
+export {
+  canStartTimerForTask,
+  canVerifyTimeLog,
+  filterTimeLogsBySearch,
+  isSelfTimeLog,
+  resolveEmployeeDisplayName,
+  resolveTaskDisplayTitle,
+} from '@/modules/time-logs/utils/time-log-helpers'

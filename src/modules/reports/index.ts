@@ -25,9 +25,14 @@ export {
   getAuthorizedReportCategories,
 } from '@/modules/reports/services/reports.service';
 export {
+  buildCapacityLeaveCsvRows,
   buildCsvContent,
+  buildTimeLogCsvRows,
+  countCompanyWorkingDays,
+  formatKolkataBusinessDate,
   getKolkataDateBounds,
   getKolkataTodayString,
+  isCompanyWorkingDay,
   isDateInRange,
   safePercentage,
   sanitizeCsvCell,

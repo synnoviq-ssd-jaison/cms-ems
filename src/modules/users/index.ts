@@ -20,9 +20,12 @@ export type {
 export {
   buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
+  filterDirectoryEmployees,
   formatUserRoleLabel,
   getCapacityWindow,
 } from '@/modules/users/utils/employee-directory'
+export { executeEmployeeEdit } from '@/modules/users/utils/employee-update'
+export type { EmployeeUpdateOutcome } from '@/modules/users/utils/employee-update'
 export type {
   CapacityWindowPreset,
   DirectoryRoleFilter,

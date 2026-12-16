@@ -26,7 +26,6 @@ import { useLayoutContext } from '@/components/layout/layout-context'
 import { useAuth } from '@/modules/auth'
 import {
   useLeaves,
-  usePendingLeaves,
   useReviewLeaveMutation,
 } from '@/modules/leaves/hooks/useLeaves'
 import type {
@@ -68,7 +67,6 @@ function AuthorizedLeaveApprovalsWorkspace() {
   const { openDrawer, closeDrawer } = useLayoutContext()
 
   const allLeavesQuery = useLeaves({})
-  const pendingLeavesQuery = usePendingLeaves()
   const directoryQuery = useDirectoryEmployees({})
   const reviewLeaveMutation = useReviewLeaveMutation()
 
@@ -114,10 +112,6 @@ function AuthorizedLeaveApprovalsWorkspace() {
     () => allLeavesQuery.data ?? [],
     [allLeavesQuery.data],
   )
-  const pendingLeaves = useMemo(
-    () => pendingLeavesQuery.data ?? [],
-    [pendingLeavesQuery.data],
-  )
 
   const scopedAllLeaves = useMemo(
     () =>
@@ -132,8 +126,13 @@ function AuthorizedLeaveApprovalsWorkspace() {
     [allLeaves, employeesById, user],
   )
 
-  const activeSourceLeaves =
-    statusFilter === 'pending' ? pendingLeaves : allLeaves
+  const activeSourceLeaves = useMemo(
+    () =>
+      statusFilter === 'pending'
+        ? allLeaves.filter((leave) => leave.status === 'pending')
+        : allLeaves,
+    [allLeaves, statusFilter],
+  )
 
   const filteredQueue = useMemo(
     () =>
@@ -172,8 +171,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
     [allLeaves],
   )
 
-  const activeQuery =
-    statusFilter === 'pending' ? pendingLeavesQuery : allLeavesQuery
+  const activeQuery = allLeavesQuery
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||

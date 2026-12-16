@@ -103,7 +103,10 @@ export function countApprovedLeaveDays(
       new Date(`${leave.end_date}T00:00:00Z`).getTime(),
     )
     for (let ts = leaveStart; ts <= leaveEnd; ts += 24 * 60 * 60 * 1000) {
-      uniqueDays.add(new Date(ts).toISOString().slice(0, 10))
+      // Only Monday-Saturday working days deduct from capacity; Sunday is non-working.
+      if (new Date(ts).getUTCDay() !== 0) {
+        uniqueDays.add(new Date(ts).toISOString().slice(0, 10))
+      }
     }
   }
 

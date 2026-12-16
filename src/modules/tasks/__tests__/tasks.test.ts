@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import tasksPageSource from '@/modules/tasks/pages/TasksPage.tsx?raw'
+import myTasksPageSource from '@/modules/tasks/pages/MyTasksPage.tsx?raw'
 import { createTaskSchema, updateMyTaskSchema } from '@/modules/tasks/schemas/tasks.schemas'
 import {
   TasksModuleError,
@@ -7,7 +9,15 @@ import {
   listTasks,
   reassignTask,
   updateMyTask,
+  updateTask,
 } from '@/modules/tasks/services/tasks.service'
+import {
+  requiresTransitionDetails,
+  resolveTaskAssigneeName,
+  validateCreateTaskInput,
+  validateMyTaskTransition,
+  validateUpdateTaskInput,
+} from '@/modules/tasks/utils/task-helpers'
 
 const mockOrder = vi.fn()
 const mockSingle = vi.fn()
@@ -244,5 +254,82 @@ describe('tasks module', () => {
 
     expect(mockInsert).toHaveBeenCalledTimes(1)
     expect(mockSingle).toHaveBeenCalledTimes(1)
+  })
+
+  it('validates task creation/update inputs, wires update/reassign/archive UI, and resolves assignee names (Priority 1)', async () => {
+    expect(
+      validateCreateTaskInput({
+        project_id: 'not-a-uuid',
+        assignee_id: syntheticTask.assignee_id,
+        title: 'Build Auth Guard',
+        dod_criteria: 'Unit tests pass',
+        est_hours: 4,
+        due_date: '2026-12-20',
+      }),
+    ).toMatchObject({ ok: false })
+
+    expect(
+      validateUpdateTaskInput({
+        title: 'A',
+      }),
+    ).toMatchObject({ ok: false })
+
+    const updated = await updateTask(syntheticTask.id, { title: 'Updated Title' })
+    expect(mockUpdate).toHaveBeenCalledWith({ title: 'Updated Title' })
+    expect(updated.id).toBe(syntheticTask.id)
+
+    const employeesById = new Map([[syntheticTask.assignee_id, { full_name: 'Alice Synthetic' }]])
+    expect(resolveTaskAssigneeName(syntheticTask.assignee_id, employeesById)).toBe('Alice Synthetic')
+    expect(resolveTaskAssigneeName('missing-id', employeesById)).toBe('missing-id')
+
+    expect(tasksPageSource).toContain('useUpdateTaskMutation')
+    expect(tasksPageSource).toContain('useReassignTaskMutation')
+    expect(tasksPageSource).toContain('useArchiveTaskMutation')
+    expect(tasksPageSource).toContain('useDirectoryEmployees')
+    expect(tasksPageSource).toContain('validateCreateTaskInput')
+    expect(tasksPageSource).not.toContain('Assignee UUID')
+  })
+
+  it('requires blocker notes for blocked and DoD proof for done transitions in MyTasks (Priority 2)', () => {
+    expect(requiresTransitionDetails('blocked')).toBe(true)
+    expect(requiresTransitionDetails('done')).toBe(true)
+    expect(requiresTransitionDetails('in_progress')).toBe(false)
+
+    expect(
+      validateMyTaskTransition({
+        task: syntheticTask.id,
+        next_status: 'blocked',
+        note: '  ',
+        proof: '',
+      }),
+    ).toMatchObject({ ok: false })
+
+    expect(
+      validateMyTaskTransition({
+        task: syntheticTask.id,
+        next_status: 'done',
+        note: 'Finished coding',
+        proof: '',
+      }),
+    ).toMatchObject({ ok: false })
+
+    expect(
+      validateMyTaskTransition({
+        task: syntheticTask.id,
+        next_status: 'done',
+        note: 'Finished coding',
+        proof: 'https://example.test/pr/12',
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        task: syntheticTask.id,
+        next_status: 'done',
+        note: 'Finished coding',
+        proof: 'https://example.test/pr/12',
+      },
+    })
+
+    expect(myTasksPageSource).toContain('validateMyTaskTransition')
   })
 })

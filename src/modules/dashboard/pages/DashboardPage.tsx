@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/card';
 import {
   getAuthorizedQuickActions,
+  getCommercialCardViewState,
   useDashboardData,
 } from '../hooks/useDashboardData';
 
@@ -51,6 +52,12 @@ export function DashboardPage() {
   const quickActions = getAuthorizedQuickActions(role);
   const isDirector = role === 'director';
   const isEmployee = role === 'employee';
+  const commercialCardState = getCommercialCardViewState({
+    isLoading: commercialQuery.isLoading,
+    isError: commercialQuery.isError,
+    error: commercialQuery.error,
+    data: commercialQuery.data,
+  });
 
   const coreError =
     projectsQuery.error || tasksQuery.error || timeLogsQuery.error || capacityQuery.error;
@@ -169,14 +176,27 @@ export function DashboardPage() {
           />
           <SummaryCard
             title="Pending Commercial"
-            value={
-              commercialQuery.isError
-                ? 'Error'
-                : String(commercialQuery.data?.pendingCount ?? 0)
-            }
-            subtitle={`${commercialQuery.data?.totalSubmissions ?? 0} total submissions`}
+            value={commercialCardState.value}
+            subtitle={commercialCardState.subtitle}
+            tone={commercialCardState.tone}
             icon={<CheckCircle2 className="h-4 w-4" />}
           />
+        </div>
+      ) : null}
+
+      {!isEmployee && crmQuery.data && commercialCardState.errorMessage ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <span>
+            Pending Commercial could not be loaded: {commercialCardState.errorMessage}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void commercialQuery.refetch()}
+          >
+            Retry
+          </Button>
         </div>
       ) : null}
 
@@ -237,36 +257,55 @@ export function DashboardPage() {
         </Card>
       ) : null}
 
-      {isEmployee ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Active Timer & Submissions</CardTitle>
-            <CardDescription>
-              Your running timer status and commercial submissions.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-lg border border-border p-3">
-              <p className="text-xs text-muted-foreground">Active Timer</p>
-              <p className="mt-1 text-sm font-medium">
-                {activeTimerQuery.isLoading
-                  ? 'Checking...'
-                  : activeTimerQuery.data?.started_at
-                    ? `Running since ${new Date(activeTimerQuery.data.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`
-                    : 'No active timer running'}
-              </p>
-            </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            {isDirector ? 'Active Timer' : 'Active Timer & Submissions'}
+          </CardTitle>
+          <CardDescription>
+            {isDirector
+              ? 'Your current task timer status.'
+              : 'Your running timer status and commercial submissions.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className={isDirector ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
+          <div className="rounded-lg border border-border p-3">
+            <p className="text-xs text-muted-foreground">Active Timer</p>
+            <p className="mt-1 text-sm font-medium">
+              {activeTimerQuery.isLoading
+                ? 'Checking...'
+                : activeTimerQuery.data?.started_at
+                  ? `Running since ${new Date(activeTimerQuery.data.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`
+                  : 'No active timer running'}
+            </p>
+          </div>
+          {!isDirector ? (
             <div className="rounded-lg border border-border p-3">
               <p className="text-xs text-muted-foreground">My Commercial Submissions</p>
-              <p className="mt-1 text-sm font-medium">
-                {commercialQuery.data
-                  ? `${commercialQuery.data.pendingCount} pending · ${commercialQuery.data.approvedCount} approved`
-                  : 'No submissions'}
+              <p
+                className={
+                  commercialCardState.errorMessage
+                    ? 'mt-1 text-sm font-medium text-rose-600'
+                    : 'mt-1 text-sm font-medium'
+                }
+              >
+                {commercialCardState.employeeSummaryText}
               </p>
+              {commercialCardState.errorMessage ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void commercialQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              ) : null}
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
+          ) : null}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

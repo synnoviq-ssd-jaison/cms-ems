@@ -165,6 +165,7 @@ describe('employee profile backend integration', () => {
     expect(routerSource).toContain('element: <EmployeeProfilePage />')
     expect(employeeDirectoryPageSource).toContain('navigate(`/employees/${employeeId}`)')
     expect(employeeProfilePageSource).toContain("navigate('/employees')")
+    expect(employeeProfilePageSource.match(/useDirectoryEmployees\(/g)?.length).toBe(1)
     expect(statusBadgeSource).not.toContain('approved')
     expect(statusBadgeSource).not.toContain('Approved')
   })

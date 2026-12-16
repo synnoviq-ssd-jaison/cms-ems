@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/modules/auth';
+import { useEmployees } from '@/modules/users/hooks/useUsers';
 import {
   useArchiveContractMutation,
   useArchiveExpenseMutation,
@@ -55,6 +56,7 @@ export function FinancePage() {
   const [empRate, setEmpRate] = useState('');
 
   const { summary, isLoading: summaryLoading } = useFinanceSummary();
+  const employeesQuery = useEmployees({});
   const contractsQuery = useContracts();
   const invoicesQuery = useInvoices();
   const expensesQuery = useExpenses();
@@ -652,13 +654,25 @@ export function FinancePage() {
       {activeTab === 'employee' && (
         <section className="space-y-4">
           <form onSubmit={handleEmployeeFinanceSubmit} className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-3">
-            <input
-              type="text"
+            <select
               value={empUserId}
-              onChange={(e) => setEmpUserId(e.target.value)}
-              placeholder="Employee User UUID"
+              onChange={(e) => {
+                const selectedId = e.target.value;
+                setEmpUserId(selectedId);
+                const existing = (employeeFinanceQuery.data ?? []).find((r) => r.user_id === selectedId);
+                setEmpRate(existing ? String(existing.hourly_cost_rate) : '');
+              }}
               className="rounded-md border px-3 py-2 text-sm"
-            />
+            >
+              <option value="">Select Employee...</option>
+              {(employeesQuery.data ?? [])
+                .filter((emp) => emp.is_active)
+                .map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.full_name} ({emp.email} — {emp.department})
+                  </option>
+                ))}
+            </select>
             <input
               type="number"
               step="0.01"
@@ -670,10 +684,10 @@ export function FinancePage() {
             />
             <button
               type="submit"
-              disabled={upsertEmployeeMut.isPending}
+              disabled={upsertEmployeeMut.isPending || !empUserId}
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
             >
-              Save Employee Rate
+              {upsertEmployeeMut.isPending ? 'Saving...' : 'Save Employee Rate'}
             </button>
           </form>
 
@@ -681,19 +695,24 @@ export function FinancePage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3">User ID</th>
+                  <th className="px-4 py-3">Employee</th>
                   <th className="px-4 py-3">Hourly Cost Rate</th>
                   <th className="px-4 py-3">Currency</th>
                 </tr>
               </thead>
               <tbody>
-                {(employeeFinanceQuery.data ?? []).map((row) => (
-                  <tr key={row.user_id} className="border-b last:border-0">
-                    <td className="px-4 py-3 font-mono text-xs">{row.user_id}</td>
-                    <td className="px-4 py-3">{formatInr(Number(row.hourly_cost_rate))}</td>
-                    <td className="px-4 py-3">{row.currency}</td>
-                  </tr>
-                ))}
+                {(employeeFinanceQuery.data ?? []).map((row) => {
+                  const matched = (employeesQuery.data ?? []).find((e) => e.id === row.user_id);
+                  return (
+                    <tr key={row.user_id} className="border-b last:border-0">
+                      <td className="px-4 py-3">
+                        {matched ? `${matched.full_name} (${matched.email})` : row.user_id}
+                      </td>
+                      <td className="px-4 py-3">{formatInr(Number(row.hourly_cost_rate))}</td>
+                      <td className="px-4 py-3">{row.currency}</td>
+                    </tr>
+                  );
+                })}
                 {(employeeFinanceQuery.data ?? []).length === 0 && (
                   <tr>
                     <td colSpan={3} className="px-4 py-6 text-center text-muted-foreground">

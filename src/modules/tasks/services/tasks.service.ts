@@ -218,10 +218,9 @@ export async function updateMyTask(input: UpdateMyTaskPayload): Promise<void> {
 }
 
 export async function archiveTask(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('tasks')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
+  const { error } = await supabase.rpc('archive_task', {
+    p_task_id: id,
+  })
 
   if (error) {
     throw new TasksModuleError('ARCHIVE_FAILED', error.message)

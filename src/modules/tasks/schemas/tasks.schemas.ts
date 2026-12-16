@@ -30,7 +30,7 @@ export const updateTaskSchema = createTaskSchema.partial()
 
 export const updateMyTaskSchema = z.object({
   task: z.string().uuid('Valid task ID is required.'),
-  next_status: taskStatusSchema,
+  next_status: z.enum(['todo', 'in_progress', 'blocked', 'review']),
   note: z.string().trim().default(''),
   proof: z.string().trim().default(''),
 })

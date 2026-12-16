@@ -26,6 +26,7 @@ import {
   buildCapacityLeaveCsvRows,
   buildCsvContent,
   buildTimeLogCsvRows,
+  toKolkataDateString,
 } from '../utils/reports.utils';
 
 const CATEGORY_LABELS: Record<ReportCategory, string> = {
@@ -189,8 +190,8 @@ export function ReportsPage() {
         l.prospect_name,
         l.stage,
         l.source ?? '',
-        l.next_followup_at ?? '',
-        l.created_at,
+        toKolkataDateString(l.next_followup_at),
+        toKolkataDateString(l.created_at),
       ]);
     } else if (activeCategory === 'projects' && projectsQuery.data) {
       headers = ['ID', 'Name', 'Status', 'Start Date', 'Target End'];
@@ -266,7 +267,7 @@ export function ReportsPage() {
         <button
           type="button"
           onClick={handleExportCsv}
-          disabled={activeQuery.isLoading || !activeQuery.data}
+          disabled={activeQuery.isLoading || !activeQuery.data || !filtersValidation.success}
           className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <Download className="h-4 w-4" />

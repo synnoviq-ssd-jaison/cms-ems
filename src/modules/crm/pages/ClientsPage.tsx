@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -40,17 +39,10 @@ import type {
 } from '@/modules/crm/types/crm.types'
 
 type ClientStatusFilter = 'All' | ClientStatus
-type ArchiveScopeFilter = 'active_only' | 'archived_only' | 'all'
 
 const STATUS_FILTER_OPTIONS: readonly FilterOption<ClientStatusFilter>[] = [
-  { label: 'All statuses', value: 'All' },
   ...CLIENT_STATUS_OPTIONS.map((status) => ({ label: status, value: status })),
-]
-
-const ARCHIVE_SCOPE_OPTIONS: readonly FilterOption<ArchiveScopeFilter>[] = [
-  { label: 'Active clients', value: 'active_only' },
-  { label: 'Archived clients', value: 'archived_only' },
-  { label: 'All records', value: 'all' },
+  { label: 'All statuses', value: 'All' },
 ]
 
 export function ClientsPage() {
@@ -58,9 +50,7 @@ export function ClientsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const searchQuery = searchParams.get('q') ?? ''
-  const [statusFilter, setStatusFilter] = useState<ClientStatusFilter>('All')
-  const [archiveScope, setArchiveScope] =
-    useState<ArchiveScopeFilter>('active_only')
+  const [statusFilter, setStatusFilter] = useState<ClientStatusFilter>('Active')
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null)
 
   const [formDialogOpen, setFormDialogOpen] = useState(false)
@@ -71,9 +61,7 @@ export function ClientsPage() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   const clientsQuery = useClients({
-    search: searchQuery,
-    status: statusFilter,
-    includeArchived: archiveScope !== 'active_only',
+    includeArchived: statusFilter !== 'Active',
   })
   const createClientMutation = useCreateClientMutation()
   const updateClientMutation = useUpdateClientMutation()
@@ -128,7 +116,7 @@ export function ClientsPage() {
       setSelectedClientId(client.id)
       openDrawer({
         title: client.companyName,
-        subtitle: `${client.city || 'Client'} · ${client.status}`,
+        subtitle: client.city || 'Client account',
         content: (
           <ClientDetailsDrawerContent
             clientId={client.id}
@@ -190,10 +178,8 @@ export function ClientsPage() {
   const filteredClients = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
     return clients.filter((client) => {
-      const archived = Boolean(client.isArchived)
-      if (archiveScope === 'active_only' && archived) return false
-      if (archiveScope === 'archived_only' && !archived) return false
-      if (statusFilter !== 'All' && client.status !== statusFilter) return false
+      if (statusFilter === 'Active' && client.isArchived) return false
+      if (statusFilter === 'Archived' && !client.isArchived) return false
       if (!query) return true
       return (
         client.companyName.toLowerCase().includes(query) ||
@@ -202,12 +188,14 @@ export function ClientsPage() {
         client.city.toLowerCase().includes(query)
       )
     })
-  }, [clients, searchQuery, statusFilter, archiveScope])
+  }, [clients, searchQuery, statusFilter])
+
+  const hasActiveFilters =
+    statusFilter !== 'Active' || searchQuery.trim().length > 0
 
   const resetFilters = () => {
     handleSearchChange('')
-    setStatusFilter('All')
-    setArchiveScope('active_only')
+    setStatusFilter('Active')
   }
 
   const columns: readonly DataTableColumn<Client>[] = [
@@ -216,10 +204,7 @@ export function ClientsPage() {
       header: 'Company',
       cell: (client) => (
         <div className="min-w-44">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <p className="font-medium text-foreground">{client.companyName}</p>
-            {client.isArchived ? <Badge variant="muted">Archived</Badge> : null}
-          </div>
+          <p className="font-medium text-foreground">{client.companyName}</p>
           <p className="text-xs text-muted-foreground">
             {client.city || 'No location'}
           </p>
@@ -241,7 +226,12 @@ export function ClientsPage() {
     {
       key: 'status',
       header: 'Status',
-      cell: (client) => <StatusBadge label={client.status} />,
+      cell: (client) => (
+        <StatusBadge
+          label={client.status}
+          variant={client.isArchived ? 'muted' : 'success'}
+        />
+      ),
     },
     {
       key: 'actions',
@@ -368,14 +358,14 @@ export function ClientsPage() {
         </div>
       ) : null}
 
-      {actionError || queryErrorMessage ? (
+      {queryErrorMessage ? (
         <div
           role="alert"
           className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
         >
           <div className="flex items-center gap-2">
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            <span>{actionError ?? queryErrorMessage}</span>
+            <span>{queryErrorMessage}</span>
           </div>
           <Button
             type="button"
@@ -385,6 +375,25 @@ export function ClientsPage() {
           >
             Retry
           </Button>
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="font-medium underline underline-offset-4"
+          >
+            Dismiss
+          </button>
         </div>
       ) : null}
 
@@ -405,13 +414,6 @@ export function ClientsPage() {
               options={STATUS_FILTER_OPTIONS}
               onChange={setStatusFilter}
             />
-            <StatusFilter
-              id="clients-archive-filter"
-              label="Visibility"
-              value={archiveScope}
-              options={ARCHIVE_SCOPE_OPTIONS}
-              onChange={setArchiveScope}
-            />
             <span className="text-xs text-muted-foreground tabular-nums">
               {filteredClients.length} of {clients.length} shown
             </span>
@@ -421,6 +423,22 @@ export function ClientsPage() {
 
       {clientsQuery.isLoading ? (
         <LoadingState label="Loading clients..." rows={4} />
+      ) : clientsQuery.isError ? (
+        <EmptyState
+          icon={<AlertCircle className="size-5 text-destructive" />}
+          title="Unable to load clients"
+          description="Fix the connection or permission issue and retry loading client accounts."
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void clientsQuery.refetch()}
+            >
+              Retry
+            </Button>
+          }
+        />
       ) : (
         <DataTable
           data={filteredClients}
@@ -433,18 +451,18 @@ export function ClientsPage() {
             <EmptyState
               icon={<Building2 className="size-5" />}
               title={
-                clients.length === 0
-                  ? 'No clients available'
-                  : 'No matching clients'
+                hasActiveFilters
+                  ? 'No matching clients'
+                  : 'No clients available'
               }
               description={
-                clients.length === 0
-                  ? 'Add a client record to start managing client accounts.'
-                  : 'No client accounts match the current search, status, or visibility filters.'
+                hasActiveFilters
+                  ? 'No client accounts match the current search or status filter.'
+                  : 'Add a client record to start managing client accounts.'
               }
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {clients.length > 0 ? (
+                  {hasActiveFilters ? (
                     <Button
                       type="button"
                       variant="outline"

@@ -4,9 +4,7 @@ import type { ClientStatus } from '@/modules/crm/types/crm.types'
 
 export const CLIENT_STATUS_OPTIONS: readonly ClientStatus[] = [
   'Active',
-  'Onboarding',
-  'At Risk',
-  'Inactive',
+  'Archived',
 ]
 
 export const LEAD_STAGE_OPTIONS: readonly DbLeadStage[] = [

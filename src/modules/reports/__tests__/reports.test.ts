@@ -22,6 +22,7 @@ import {
   isDateInRange,
   safePercentage,
   sanitizeCsvCell,
+  toKolkataDateString,
 } from '@/modules/reports/utils/reports.utils';
 
 describe('reports schemas, utils, and calculations', () => {
@@ -312,5 +313,88 @@ describe('reports schemas, utils, and calculations', () => {
         employeesById,
       ),
     ).toEqual([['lv-1', 'Alice Synthetic', 'Engineering', 'annual', 'approved', '2026-12-15', '2026-12-15']]);
+  });
+
+  it('normalizes UTC timestamps into Asia/Kolkata dates for CRM follow-ups and date ranges', () => {
+    expect(toKolkataDateString('2026-12-15T20:00:00Z')).toBe('2026-12-16');
+    expect(isDateInRange('2026-12-15T20:00:00Z', '2026-12-16', '2026-12-16')).toBe(true);
+    expect(isDateInRange('2026-12-15T20:00:00Z', '2026-12-15', '2026-12-15')).toBe(false);
+
+    const crm = computeCrmReport(
+      [
+        { id: 'c-active', isArchived: false } as never,
+        { id: 'c-archived', isArchived: true } as never,
+      ],
+      [
+        {
+          id: 'l-ist-today',
+          stage: 'qualified',
+          source: 'Referral',
+          next_followup_at: '2026-12-15T20:00:00Z',
+          deleted_at: null,
+          created_at: '2026-12-15T20:00:00Z',
+        } as never,
+        {
+          id: 'l-deleted',
+          stage: 'won',
+          source: 'Referral',
+          next_followup_at: null,
+          deleted_at: '2026-12-16T01:00:00Z',
+          created_at: '2026-12-16T00:00:00Z',
+        } as never,
+      ],
+      { preset: 'custom', startDate: '2026-12-16', endDate: '2026-12-16' },
+      '2026-12-16',
+    );
+    expect(crm.totalActiveClients).toBe(1);
+    expect(crm.totalLeads).toBe(1);
+    expect(crm.dueTodayFollowUps).toBe(1);
+    expect(crm.overdueFollowUps).toBe(0);
+  });
+
+  it('excludes cancelled and soft-deleted projects from overdueProjects and handles spanning leaves', () => {
+    const projects = computeProjectReport(
+      [
+        { id: 'p-active-late', status: 'active', target_end: '2026-12-10', deleted_at: null } as never,
+        { id: 'p-cancelled-late', status: 'cancelled', target_end: '2026-12-10', deleted_at: null } as never,
+        { id: 'p-deleted-late', status: 'active', target_end: '2026-12-10', deleted_at: '2026-12-11T00:00:00Z' } as never,
+      ],
+      { preset: 'month' },
+      '2026-12-16',
+    );
+    expect(projects.totalProjects).toBe(2);
+    expect(projects.overdueProjects).toBe(1);
+
+    const leaves = computeCapacityLeaveReport(
+      [],
+      [
+        {
+          id: 'lv-spanning',
+          user_id: 'u1',
+          status: 'approved',
+          start_date: '2026-11-28',
+          end_date: '2026-12-20',
+        } as never,
+      ],
+      { preset: 'custom', startDate: '2026-12-14', endDate: '2026-12-16' },
+    );
+    expect(leaves.approvedLeaves).toBe(1);
+  });
+
+  it('prevents inverted custom date bounds and rejects invalid calendar dates in reportFiltersSchema', () => {
+    const now = new Date('2026-12-16T10:00:00+05:30');
+    const partialFuture = getKolkataDateBounds('custom', '2026-12-20', undefined, now);
+    expect(partialFuture.startDate <= partialFuture.endDate).toBe(true);
+
+    const partialPast = getKolkataDateBounds('custom', undefined, '2026-12-01', now);
+    expect(partialPast.startDate <= partialPast.endDate).toBe(true);
+
+    expect(
+      reportFiltersSchema.safeParse({
+        preset: 'custom',
+        startDate: '2026-02-29',
+        endDate: '2026-03-05',
+      }).success,
+    ).toBe(false);
   });
 });

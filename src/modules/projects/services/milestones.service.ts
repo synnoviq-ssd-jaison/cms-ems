@@ -38,6 +38,22 @@ export class MilestonesModuleError extends Error {
 const MILESTONE_COLUMNS =
   'id, project_id, title, planned_date, actual_date, qa_checklist_json, defect_severity, test_evidence_url, completed_deliverables, handover_url, client_accepted, signoff_by, deleted_at, created_at, updated_at'
 
+function extractMilestoneRow(
+  data: unknown,
+  code: string,
+  fallbackMessage: string,
+): MilestoneRecord {
+  const row = Array.isArray(data) ? data[0] : data
+  if (
+    !row ||
+    typeof row !== 'object' ||
+    typeof (row as MilestoneRecord).id !== 'string'
+  ) {
+    throw new MilestonesModuleError(code, fallbackMessage)
+  }
+  return row as MilestoneRecord
+}
+
 export async function listProjectMilestones(projectId: string): Promise<MilestoneRecord[]> {
   const { data, error } = await supabase
     .from('milestones_qa')
@@ -73,7 +89,11 @@ export async function createMilestone(input: CreateMilestonePayload): Promise<Mi
     throw new MilestonesModuleError('CREATE_FAILED', error?.message ?? 'Failed to create milestone.')
   }
 
-  return data as MilestoneRecord
+  return extractMilestoneRow(
+    data,
+    'CREATE_FAILED',
+    'Milestone was not returned after creation.',
+  )
 }
 
 export async function updateMilestone(
@@ -83,7 +103,7 @@ export async function updateMilestone(
   const payload: Record<string, unknown> = {}
   if (input.title !== undefined) payload.title = input.title.trim()
   if (input.planned_date !== undefined) payload.planned_date = input.planned_date
-  if (input.actual_date !== undefined) payload.actual_date = input.actual_date
+  if (input.actual_date !== undefined) payload.actual_date = input.actual_date || null
   if (input.defect_severity !== undefined) payload.defect_severity = input.defect_severity
   if (input.test_evidence_url !== undefined) {
     payload.test_evidence_url = input.test_evidence_url?.trim() || null
@@ -106,7 +126,11 @@ export async function updateMilestone(
     throw new MilestonesModuleError('UPDATE_FAILED', error?.message ?? 'Failed to update milestone.')
   }
 
-  return data as MilestoneRecord
+  return extractMilestoneRow(
+    data,
+    'UPDATE_FAILED',
+    'Milestone was not returned after update.',
+  )
 }
 
 export async function updateMilestoneQa(
@@ -133,7 +157,11 @@ export async function updateMilestoneQa(
     throw new MilestonesModuleError('QA_UPDATE_FAILED', error?.message ?? 'Failed to update QA status.')
   }
 
-  return data as MilestoneRecord
+  return extractMilestoneRow(
+    data,
+    'QA_UPDATE_FAILED',
+    'Milestone was not returned after QA update.',
+  )
 }
 
 export async function archiveMilestone(id: string): Promise<void> {

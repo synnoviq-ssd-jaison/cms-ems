@@ -57,6 +57,10 @@ function extractProjectRow(
 const PROJECT_COLUMNS =
   'id, project_code, client_id, lead_id, name, scope_summary, deliverables, agreement_reference, lead_owner_id, start_date, target_end, status, drive_folder_url, deleted_at, created_at, updated_at'
 
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&')
+}
+
 export async function listProjects(filters: ProjectFilters = {}): Promise<ProjectRecord[]> {
   let query = supabase
     .from('projects')
@@ -70,8 +74,9 @@ export async function listProjects(filters: ProjectFilters = {}): Promise<Projec
 
   const trimmedSearch = filters.search?.trim()
   if (trimmedSearch) {
+    const escaped = escapeIlikePattern(trimmedSearch)
     query = query.or(
-      `name.ilike.%${trimmedSearch}%,project_code.ilike.%${trimmedSearch}%`,
+      `name.ilike.%${escaped}%,project_code.ilike.%${escaped}%`,
     )
   }
 

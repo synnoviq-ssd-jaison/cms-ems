@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, Search } from 'lucide-react'
+import { Eye, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useProjects } from '@/modules/projects/hooks/useProjects'
 import type { ProjectStatus } from '@/modules/projects/schemas/projects.schemas'
@@ -14,11 +14,26 @@ export function ProjectsPage() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-        <p className="text-sm text-muted-foreground">
-          Track delivery projects, timelines, and milestones.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
+          <p className="text-sm text-muted-foreground">
+            Track delivery projects, timelines, and milestones.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={projectsQuery.isFetching}
+          onClick={() => void projectsQuery.refetch()}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={projectsQuery.isFetching ? 'mr-1.5 h-3.5 w-3.5 animate-spin' : 'mr-1.5 h-3.5 w-3.5'}
+          />
+          Refresh
+        </Button>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -29,11 +44,13 @@ export function ProjectsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by project name or code..."
+            aria-label="Search projects"
             className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
         <select
+          aria-label="Filter projects by status"
           value={status}
           onChange={(e) => setStatus(e.target.value as 'all' | ProjectStatus)}
           className="h-9 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
@@ -52,10 +69,23 @@ export function ProjectsPage() {
           Loading projects...
         </div>
       ) : projectsQuery.isError ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          {projectsQuery.error instanceof Error
-            ? projectsQuery.error.message
-            : 'Failed to load projects.'}
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+        >
+          <span>
+            {projectsQuery.error instanceof Error
+              ? projectsQuery.error.message
+              : 'Failed to load projects.'}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void projectsQuery.refetch()}
+          >
+            Retry
+          </Button>
         </div>
       ) : projects.length === 0 ? (
         <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">

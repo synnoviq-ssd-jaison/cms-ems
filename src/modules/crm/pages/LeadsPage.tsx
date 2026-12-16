@@ -97,11 +97,8 @@ export function LeadsPage() {
   const [convertedProjectId, setConvertedProjectId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const leadsQuery = useLeads({
-    search: searchQuery,
-    stage: stageFilter,
-  })
-  const clientsQuery = useClients()
+  const leadsQuery = useLeads()
+  const clientsQuery = useClients({ includeArchived: true })
   const createLeadMutation = useCreateLeadMutation()
   const updateLeadMutation = useUpdateLeadMutation()
   const updateStageMutation = useUpdateLeadStageMutation()
@@ -262,6 +259,11 @@ export function LeadsPage() {
       )
     }
   }
+
+  const hasActiveFilters =
+    stageFilter !== 'all' ||
+    followUpFilter !== 'all' ||
+    searchQuery.trim().length > 0
 
   const resetFilters = () => {
     handleSearchChange('')
@@ -528,14 +530,14 @@ export function LeadsPage() {
         </div>
       ) : null}
 
-      {actionError || queryErrorMessage ? (
+      {queryErrorMessage ? (
         <div
           role="alert"
           className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
         >
           <div className="flex items-center gap-2">
             <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
-            <span>{actionError ?? queryErrorMessage}</span>
+            <span>{queryErrorMessage}</span>
           </div>
           <Button
             type="button"
@@ -545,6 +547,25 @@ export function LeadsPage() {
           >
             Retry
           </Button>
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="font-medium underline underline-offset-4"
+          >
+            Dismiss
+          </button>
         </div>
       ) : null}
 
@@ -583,6 +604,22 @@ export function LeadsPage() {
 
           {leadsQuery.isLoading ? (
             <LoadingState label="Loading leads..." rows={4} />
+          ) : leadsQuery.isError ? (
+            <EmptyState
+              icon={<AlertCircle className="size-5 text-destructive" />}
+              title="Unable to load leads"
+              description="Fix the connection or permission issue and retry loading CRM leads."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void leadsQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              }
+            />
           ) : (
             <DataTable
               data={filteredLeads}
@@ -595,18 +632,18 @@ export function LeadsPage() {
                 <EmptyState
                   icon={<Target className="size-5" />}
                   title={
-                    leads.length === 0
-                      ? 'No leads available'
-                      : 'No matching leads'
+                    hasActiveFilters
+                      ? 'No matching leads'
+                      : 'No leads available'
                   }
                   description={
-                    leads.length === 0
-                      ? 'Add a lead record to begin tracking your CRM pipeline.'
-                      : 'No leads match the current search, stage, or follow-up filters.'
+                    hasActiveFilters
+                      ? 'No leads match the current search, stage, or follow-up filters.'
+                      : 'Add a lead record to begin tracking your CRM pipeline.'
                   }
                   action={
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                      {leads.length > 0 ? (
+                      {hasActiveFilters ? (
                         <Button
                           type="button"
                           variant="outline"
@@ -646,6 +683,7 @@ export function LeadsPage() {
         }}
         lead={convertingLead}
         onConverted={(projectId, convertedLead) => {
+          setActionError(null)
           setConvertedProjectId(projectId)
           setFeedbackMessage(
             `Converted "${convertedLead.title}" into project ${projectId}.`,

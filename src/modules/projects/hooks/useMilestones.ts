@@ -28,11 +28,10 @@ export function useCreateMilestoneMutation() {
 
   return useMutation({
     mutationFn: (input: CreateMilestonePayload) => createMilestone(input),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({
+    onSuccess: (_data, variables) =>
+      queryClient.invalidateQueries({
         queryKey: [...MILESTONES_QUERY_KEY, variables.project_id],
-      })
-    },
+      }),
   })
 }
 
@@ -49,11 +48,10 @@ export function useUpdateMilestoneMutation() {
       projectId: string
       input: UpdateMilestonePayload
     }) => updateMilestone(id, input),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({
+    onSuccess: (_data, variables) =>
+      queryClient.invalidateQueries({
         queryKey: [...MILESTONES_QUERY_KEY, variables.projectId],
-      })
-    },
+      }),
   })
 }
 
@@ -70,11 +68,10 @@ export function useUpdateMilestoneQaMutation() {
       projectId: string
       input: QaSignoffPayload
     }) => updateMilestoneQa(id, input),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({
+    onSuccess: (_data, variables) =>
+      queryClient.invalidateQueries({
         queryKey: [...MILESTONES_QUERY_KEY, variables.projectId],
-      })
-    },
+      }),
   })
 }
 
@@ -83,10 +80,9 @@ export function useArchiveMilestoneMutation() {
 
   return useMutation({
     mutationFn: ({ id }: { id: string; projectId: string }) => archiveMilestone(id),
-    onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({
+    onSuccess: (_data, variables) =>
+      queryClient.invalidateQueries({
         queryKey: [...MILESTONES_QUERY_KEY, variables.projectId],
-      })
-    },
+      }),
   })
 }

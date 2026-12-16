@@ -1,34 +1,26 @@
 import type { DbLeadStage } from '@/modules/crm/schemas/leads.schemas'
 
-export type ClientStatus = 'Active' | 'Onboarding' | 'At Risk' | 'Inactive'
+export type ClientStatus = 'Active' | 'Archived'
 
 export interface Client {
   id: string
   companyName: string
   contactName: string
   contactEmail: string
-  contactPhone: string
-  industry: string
   accountOwner: string
   status: ClientStatus
   isArchived?: boolean
   archivedAt?: string
-  activeProjectsCount: number
   city: string
-  notes: string
   createdAt: string
+  updatedAt?: string
 }
 
 export interface CreateClientInput {
   companyName: string
   contactName: string
   contactEmail: string
-  contactPhone: string
-  industry: string
-  accountOwner: string
-  status: ClientStatus
   city: string
-  notes: string
 }
 
 export type ClientFormInput = CreateClientInput

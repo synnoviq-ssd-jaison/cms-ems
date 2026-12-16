@@ -12,28 +12,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { CLIENT_STATUS_OPTIONS } from '@/modules/crm/constants/crm.constants'
 import { clientFormSchema } from '@/modules/crm/schemas/clients.schemas'
-import type {
-  Client,
-  ClientFormInput,
-  ClientStatus,
-} from '@/modules/crm/types/crm.types'
+import type { Client, ClientFormInput } from '@/modules/crm/types/crm.types'
 
 const EMPTY_CLIENT_VALUES: ClientFormInput = {
   companyName: '',
   contactName: '',
   contactEmail: '',
-  contactPhone: '',
-  industry: '',
-  accountOwner: '',
-  status: 'Active',
   city: '',
-  notes: '',
 }
 
 function toClientFormValues(client: Client | null): ClientFormInput {
@@ -42,12 +30,7 @@ function toClientFormValues(client: Client | null): ClientFormInput {
     companyName: client.companyName,
     contactName: client.contactName,
     contactEmail: client.contactEmail,
-    contactPhone: client.contactPhone,
-    industry: client.industry,
-    accountOwner: client.accountOwner,
-    status: client.status,
     city: client.city,
-    notes: client.notes,
   }
 }
 
@@ -155,21 +138,6 @@ export function ClientFormDialog({
               </FormField>
 
               <FormField
-                id="client-industry"
-                label="Industry"
-                required
-                error={errors.industry?.message}
-              >
-                <Input
-                  id="client-industry"
-                  placeholder="e.g. Manufacturing"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.industry ? 'true' : 'false'}
-                  {...register('industry')}
-                />
-              </FormField>
-
-              <FormField
                 id="client-contact-name"
                 label="Primary Contact"
                 required
@@ -201,57 +169,6 @@ export function ClientFormDialog({
               </FormField>
 
               <FormField
-                id="client-contact-phone"
-                label="Phone"
-                required
-                error={errors.contactPhone?.message}
-              >
-                <Input
-                  id="client-contact-phone"
-                  type="tel"
-                  placeholder="+1 (555) 000-0000"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.contactPhone ? 'true' : 'false'}
-                  {...register('contactPhone')}
-                />
-              </FormField>
-
-              <FormField
-                id="client-owner"
-                label="Account Owner"
-                required
-                error={errors.accountOwner?.message}
-              >
-                <Input
-                  id="client-owner"
-                  placeholder="Owner name or ID"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.accountOwner ? 'true' : 'false'}
-                  {...register('accountOwner')}
-                />
-              </FormField>
-
-              <FormField
-                id="client-status"
-                label="Status"
-                required
-                error={errors.status?.message}
-              >
-                <Select
-                  id="client-status"
-                  disabled={isSubmitting}
-                  aria-invalid={errors.status ? 'true' : 'false'}
-                  {...register('status')}
-                >
-                  {CLIENT_STATUS_OPTIONS.map((status: ClientStatus) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
-
-              <FormField
                 id="client-city"
                 label="Country / Location"
                 error={errors.city?.message}
@@ -260,24 +177,11 @@ export function ClientFormDialog({
                   id="client-city"
                   placeholder="e.g. India"
                   disabled={isSubmitting}
+                  aria-invalid={errors.city ? 'true' : 'false'}
                   {...register('city')}
                 />
               </FormField>
             </div>
-
-            <FormField
-              id="client-notes"
-              label="Account Notes"
-              error={errors.notes?.message}
-            >
-              <Textarea
-                id="client-notes"
-                placeholder="Key onboarding requirements or preferences..."
-                disabled={isSubmitting}
-                aria-invalid={errors.notes ? 'true' : 'false'}
-                {...register('notes')}
-              />
-            </FormField>
 
             {submitError ? (
               <div

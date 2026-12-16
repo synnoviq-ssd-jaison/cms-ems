@@ -60,7 +60,11 @@ export function DashboardPage() {
   });
 
   const coreError =
-    projectsQuery.error || tasksQuery.error || timeLogsQuery.error || capacityQuery.error;
+    projectsQuery.error ||
+    tasksQuery.error ||
+    timeLogsQuery.error ||
+    capacityQuery.error ||
+    (!isEmployee ? crmQuery.error || commercialQuery.error : null);
 
   const isLoadingCore =
     projectsQuery.isLoading ||

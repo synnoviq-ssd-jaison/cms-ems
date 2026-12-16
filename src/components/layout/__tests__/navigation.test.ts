@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { getNavItemsForRole } from '@/components/layout/navigation'
 
 describe('role-based sidebar navigation', () => {
-  it('allows director access to Dashboard, Clients, Leads, User Management, and Finance', () => {
-    const labels = getNavItemsForRole('director', true).map((i) => i.label)
+  it('allows director access to Dashboard, Clients, Leads, User Management, Finance, and Commercial Review without My Submissions', () => {
+    const navItems = getNavItemsForRole('director', true)
+    const labels = navItems.map((i) => i.label)
+    const routes = navItems.map((i) => i.to)
     expect(labels).toEqual([
       'Dashboard',
       'Clients',
@@ -12,7 +14,6 @@ describe('role-based sidebar navigation', () => {
       'Tasks',
       'My Tasks',
       'My Time Logs',
-      'My Submissions',
       'Reports',
       'Time Logs',
       'Employee Directory',
@@ -22,6 +23,9 @@ describe('role-based sidebar navigation', () => {
       'Finance',
       'Commercial Review',
     ])
+    expect(labels).not.toContain('My Submissions')
+    expect(routes).not.toContain('/my-commercial-submissions')
+    expect(routes).toContain('/director/commercial-submissions')
   })
 
   it('hides User Management and Finance from system_manager and dept_lead', () => {

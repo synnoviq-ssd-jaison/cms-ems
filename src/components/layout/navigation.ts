@@ -80,7 +80,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'My Submissions',
     to: '/my-commercial-submissions',
     icon: FileSpreadsheet,
-    roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+    roles: ['system_manager', 'dept_lead', 'employee'],
   },
   {
     label: 'Reports',

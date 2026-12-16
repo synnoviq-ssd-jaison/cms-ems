@@ -87,8 +87,17 @@ export const router = createBrowserRouter([
             element: <MyTimeLogsPage />,
           },
           {
-            path: 'my-commercial-submissions',
-            element: <MyCommercialSubmissionsPage />,
+            element: (
+              <RoleGuard
+                allowedRoles={['system_manager', 'dept_lead', 'employee']}
+              />
+            ),
+            children: [
+              {
+                path: 'my-commercial-submissions',
+                element: <MyCommercialSubmissionsPage />,
+              },
+            ],
           },
           {
             path: 'reports',

@@ -19,6 +19,9 @@ import {
   listExpenses,
   listFinanceAuditLogs,
   listInvoices,
+  updateContract,
+  updateExpense,
+  updateInvoice,
   upsertEmployeeFinance,
 } from '@/modules/finance/services/finance.service'
 
@@ -141,4 +144,37 @@ export function useUpsertEmployeeFinanceMutation() {
     mutationFn: (input: EmployeeFinancePayload) => upsertEmployeeFinance(input),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
   })
+}
+
+export function useUpdateContractMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateContract>[1] }) =>
+      updateContract(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['finance'] });
+    },
+  });
+}
+
+export function useUpdateInvoiceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateInvoice>[1] }) =>
+      updateInvoice(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['finance'] });
+    },
+  });
+}
+
+export function useUpdateExpenseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateExpense>[1] }) =>
+      updateExpense(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['finance'] });
+    },
+  });
 }

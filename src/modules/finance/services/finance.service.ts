@@ -327,3 +327,78 @@ export function calculateFinanceSummary(
     netCashFlow: Number((totalReceivedPayments - totalExpenses).toFixed(2)),
   }
 }
+
+export async function updateContract(
+  id: string,
+  input: Partial<ContractPayload>,
+): Promise<FinanceContractRecord> {
+  const { data, error } = await supabase
+    .from('finance_contracts')
+    .update({
+      ...(input.project_id !== undefined ? { project_id: input.project_id } : {}),
+      ...(input.contract_val !== undefined ? { contract_val: input.contract_val } : {}),
+      ...(input.currency !== undefined ? { currency: input.currency } : {}),
+    })
+    .eq('id', id)
+    .is('deleted_at', null)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new FinanceModuleError('CONTRACT_UPDATE_FAILED', error.message);
+  }
+  return data as FinanceContractRecord;
+}
+
+export async function updateInvoice(
+  id: string,
+  input: Partial<InvoicePayload>,
+): Promise<FinanceInvoiceRecord> {
+  const { data, error } = await supabase
+    .from('finance_invoices')
+    .update({
+      ...(input.project_id !== undefined ? { project_id: input.project_id } : {}),
+      ...(input.inv_no !== undefined ? { inv_no: input.inv_no.trim() } : {}),
+      ...(input.billed_amt !== undefined ? { billed_amt: input.billed_amt } : {}),
+      ...(input.paid_amt !== undefined ? { paid_amt: input.paid_amt } : {}),
+      ...(input.refund_amt !== undefined ? { refund_amt: input.refund_amt } : {}),
+      ...(input.currency !== undefined ? { currency: input.currency } : {}),
+      ...(input.issued_date !== undefined ? { issued_date: input.issued_date } : {}),
+      ...(input.due_date !== undefined ? { due_date: input.due_date } : {}),
+      ...(input.paid_date !== undefined ? { paid_date: input.paid_date } : {}),
+    })
+    .eq('id', id)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new FinanceModuleError('INVOICE_UPDATE_FAILED', error.message);
+  }
+  return data as FinanceInvoiceRecord;
+}
+
+export async function updateExpense(
+  id: string,
+  input: Partial<ExpensePayload>,
+): Promise<FinanceExpenseRecord> {
+  const { data, error } = await supabase
+    .from('finance_expenses')
+    .update({
+      ...(input.project_id !== undefined ? { project_id: input.project_id } : {}),
+      ...(input.category !== undefined ? { category: input.category.trim() } : {}),
+      ...(input.amount !== undefined ? { amount: input.amount } : {}),
+      ...(input.currency !== undefined ? { currency: input.currency } : {}),
+      ...(input.expense_date !== undefined ? { expense_date: input.expense_date } : {}),
+      ...(input.note !== undefined ? { note: input.note?.trim() || null } : {}),
+      ...(input.is_direct !== undefined ? { is_direct: input.is_direct } : {}),
+    })
+    .eq('id', id)
+    .is('deleted_at', null)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new FinanceModuleError('EXPENSE_UPDATE_FAILED', error.message);
+  }
+  return data as FinanceExpenseRecord;
+}

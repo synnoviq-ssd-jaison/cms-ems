@@ -3,6 +3,7 @@ import { FileText, Plus, Search, ExternalLink } from 'lucide-react';
 import { useAuth } from '@/modules/auth';
 import {
   useCreateCommercialSubmissionMutation,
+  useDirectorSubmissions,
   useMyCommercialSubmissions,
 } from '../hooks/useCommercialSubmissions';
 import type { CommercialSubmissionRecord } from '../services/commercial-submissions.service';
@@ -49,7 +50,10 @@ export function MyCommercialSubmissionsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const submissionsQuery = useMyCommercialSubmissions(user?.id ?? null);
+  const isDirector = user?.role === 'director';
+  const mySubmissionsQuery = useMyCommercialSubmissions(isDirector ? null : (user?.id ?? null));
+  const directorSubmissionsQuery = useDirectorSubmissions(isDirector);
+  const submissionsQuery = isDirector ? directorSubmissionsQuery : mySubmissionsQuery;
   const createMutation = useCreateCommercialSubmissionMutation(user?.id ?? null);
 
   const filteredSubmissions = useMemo(() => {

@@ -103,7 +103,11 @@ export function useCommercialReport(
   return useQuery({
     queryKey: ['reports', 'commercial', userId, role, filters],
     queryFn: () => fetchCommercialReport(role!, userId!, filters),
-    enabled: Boolean(userId && role && activeCategory === 'commercial'),
+    enabled: Boolean(
+      userId &&
+        (role === 'director' || role === 'employee') &&
+        activeCategory === 'commercial',
+    ),
     refetchInterval: 30000,
   });
 }

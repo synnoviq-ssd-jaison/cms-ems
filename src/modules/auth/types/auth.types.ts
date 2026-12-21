@@ -1,5 +1,7 @@
 export type UserRole = 'director' | 'system_manager' | 'dept_lead' | 'employee'
 
+export type UserGenderCategory = 'male' | 'female'
+
 export interface UserProfile {
   id: string
   email: string
@@ -8,6 +10,8 @@ export interface UserProfile {
   is_active: boolean
   department: string
   daily_capacity_hrs: number
+  /** Optional until backend users.gender_category column is deployed by Jaison. */
+  gender_category?: UserGenderCategory | null
   created_at?: string
   updated_at?: string
 }

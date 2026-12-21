@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { AttendanceNavbarIndicator } from '@/modules/attendance'
 import { useAuth } from '@/modules/auth'
 import {
   useMarkAllNotificationsReadMutation,
@@ -181,6 +182,8 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
             className="h-8 w-52 pl-8 text-xs lg:w-64"
           />
         </form>
+
+        <AttendanceNavbarIndicator />
 
         {/* Notifications dropdown */}
         <div ref={notificationsRef} className="relative">

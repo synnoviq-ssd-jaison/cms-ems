@@ -62,6 +62,7 @@ export {
   updateEmployeeProfile,
 } from '@/modules/users/services/users.service'
 export {
+  genderCategorySchema,
   inviteEmployeeSchema,
   setUserRoleSchema,
   updateEmployeeSchema,

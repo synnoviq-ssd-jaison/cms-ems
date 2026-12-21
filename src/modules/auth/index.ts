@@ -43,6 +43,7 @@ export type {
   ForgotPasswordPayload,
   LoginCredentials,
   ResetPasswordPayload,
+  UserGenderCategory,
   UserProfile,
   UserRole,
 } from '@/modules/auth/types/auth.types'

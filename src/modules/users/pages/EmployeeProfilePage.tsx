@@ -35,6 +35,7 @@ import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { formatShortCode } from '@/lib/business-codes'
 import {
   AttendanceProfileTab,
+  canViewEmployeeAttendance,
   formatGenderCategoryLabel,
   getLunchBreakSlotForGender,
 } from '@/modules/attendance'
@@ -230,11 +231,15 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
-  const activeTab: 'overview' | 'attendance' =
-    searchParams.get('tab') === 'attendance' ? 'attendance' : 'overview'
   const [capacityPreset, setCapacityPreset] =
     useState<CapacityWindowPreset>('week')
 
+  const canViewAttendance = useMemo(
+    () => canViewEmployeeAttendance(user, employee),
+    [user, employee],
+  )
+  const activeTab: 'overview' | 'attendance' =
+    canViewAttendance && searchParams.get('tab') === 'attendance' ? 'attendance' : 'overview'
   const handleTabChange = (tab: 'overview' | 'attendance') => {
     const next = new URLSearchParams(searchParams)
     if (tab === 'attendance') {
@@ -394,37 +399,57 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
       <div
         role="tablist"
         aria-label="Employee profile sections"
-        className="flex flex-wrap items-center gap-2 border-b border-border pb-2"
+        className="flex items-center gap-1 border-b border-border"
       >
-        <Button
+        <button
+          id="employee-profile-tab-overview"
           type="button"
           role="tab"
           aria-selected={activeTab === 'overview'}
-          variant={activeTab === 'overview' ? 'default' : 'ghost'}
-          size="sm"
+          aria-controls="employee-profile-panel-overview"
           onClick={() => handleTabChange('overview')}
+          className={
+            activeTab === 'overview'
+              ? 'border-b-2 border-primary px-3 py-2 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+              : 'border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+          }
         >
           Overview
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'attendance'}
-          variant={activeTab === 'attendance' ? 'default' : 'ghost'}
-          size="sm"
-          onClick={() => handleTabChange('attendance')}
-        >
-          <Clock aria-hidden="true" className="size-3.5" />
-          <span>Attendance</span>
-        </Button>
+        </button>
+        {canViewAttendance ? (
+          <button
+            id="employee-profile-tab-attendance"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'attendance'}
+            aria-controls="employee-profile-panel-attendance"
+            onClick={() => handleTabChange('attendance')}
+            className={
+              activeTab === 'attendance'
+                ? 'border-b-2 border-primary px-3 py-2 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+                : 'border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+            }
+          >
+            Attendance
+          </button>
+        ) : null}
       </div>
 
-      {activeTab === 'attendance' ? (
-        <div role="tabpanel" aria-label="Attendance">
+      {activeTab === 'attendance' && canViewAttendance ? (
+        <div
+          id="employee-profile-panel-attendance"
+          role="tabpanel"
+          aria-labelledby="employee-profile-tab-attendance"
+        >
           <AttendanceProfileTab employee={employee} />
         </div>
       ) : (
-        <div role="tabpanel" aria-label="Overview" className="space-y-6">
+        <div
+          id="employee-profile-panel-overview"
+          role="tabpanel"
+          aria-labelledby="employee-profile-tab-overview"
+          className="space-y-6"
+        >
       <section aria-label="Employee profile overview metrics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard

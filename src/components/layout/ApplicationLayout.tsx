@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopNavbar } from '@/components/layout/TopNavbar'
@@ -7,26 +7,50 @@ import {
   LayoutContext,
   type ContextDrawerPayload,
 } from '@/components/layout/layout-context'
+import { useAuth } from '@/modules/auth'
 
 export function ApplicationLayout() {
+  const { user, isAuthenticated } = useAuth()
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [drawerPayload, setDrawerPayload] = useState<ContextDrawerPayload | null>(
     null,
   )
+  const previousViewerKeyRef = useRef<string | null>(
+    isAuthenticated && user?.is_active ? `${user.id}:${user.role}` : null,
+  )
+  const drawerOwnerRef = useRef<string | undefined>(undefined)
 
   const openDrawer = useCallback((payload: ContextDrawerPayload) => {
+    drawerOwnerRef.current = payload.owner
     setDrawerPayload(payload)
     setIsDrawerOpen(true)
   }, [])
 
-  const closeDrawer = useCallback(() => {
+  const closeDrawer = useCallback((owner?: string) => {
+    if (owner && drawerOwnerRef.current !== owner) {
+      return
+    }
+    drawerOwnerRef.current = undefined
     setIsDrawerOpen(false)
+    setDrawerPayload(null)
   }, [])
 
   const toggleDrawer = useCallback(() => {
     setIsDrawerOpen((prev) => !prev)
   }, [])
+
+  // Clear drawer state on sign-out, inactive transition, user switch, or role change.
+  useEffect(() => {
+    const nextViewerKey =
+      isAuthenticated && user?.is_active ? `${user.id}:${user.role}` : null
+    if (previousViewerKeyRef.current !== nextViewerKey) {
+      previousViewerKeyRef.current = nextViewerKey
+      drawerOwnerRef.current = undefined
+      setIsDrawerOpen(false)
+      setDrawerPayload(null)
+    }
+  }, [isAuthenticated, user?.id, user?.role, user?.is_active])
 
   const contextValue = useMemo(
     () => ({

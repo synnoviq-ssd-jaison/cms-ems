@@ -111,3 +111,8 @@ export { AttendanceNavbarIndicator } from '@/modules/attendance/components/Atten
 export { AttendanceTimeline } from '@/modules/attendance/components/AttendanceTimeline'
 export { AttendanceCalendar } from '@/modules/attendance/components/AttendanceCalendar'
 export { AttendanceProfileTab } from '@/modules/attendance/components/AttendanceProfileTab'
+export { DirectorAttendancePage } from '@/modules/attendance/pages/DirectorAttendancePage'
+export { EmployeeAttendanceSection } from '@/modules/attendance/components/EmployeeAttendanceSection'
+export {
+  canAccessTeamAttendanceBoard,
+} from '@/modules/attendance/utils/attendance.permissions'

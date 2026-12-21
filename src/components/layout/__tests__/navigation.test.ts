@@ -6,7 +6,7 @@ import {
 } from '@/components/layout/navigation'
 
 describe('role-based sidebar navigation', () => {
-  it('allows director access to Dashboard, Clients, Leads, User Management, Finance, and Commercial Review without My Submissions', () => {
+  it('allows director access to Dashboard, Clients, Leads, User Management, Live Team Attendance, Finance, Commercial Review, and Email Audit Logs without My Submissions', () => {
     const navItems = getNavItemsForRole('director', true)
     const labels = navItems.map((i) => i.label)
     const routes = navItems.map((i) => i.to)
@@ -24,15 +24,19 @@ describe('role-based sidebar navigation', () => {
       'Leave Management',
       'Leave Approvals',
       'User Management',
+      'Live Team Attendance',
       'Finance',
       'Commercial Review',
+      'Email Audit Logs',
     ])
     expect(labels).not.toContain('My Submissions')
     expect(routes).not.toContain('/my-commercial-submissions')
     expect(routes).toContain('/director/commercial-submissions')
+    expect(routes).toContain('/director/attendance')
+    expect(routes).toContain('/director/email-audit-logs')
   })
 
-  it('hides User Management and Finance from system_manager and dept_lead', () => {
+  it('hides User Management, Finance, and Email Audit Logs from system_manager and dept_lead while allowing Live Team Attendance', () => {
     const managerLabels = getNavItemsForRole('system_manager', true).map((i) => i.label)
     const leadLabels = getNavItemsForRole('dept_lead', true).map((i) => i.label)
 
@@ -50,6 +54,7 @@ describe('role-based sidebar navigation', () => {
       'Employee Directory',
       'Leave Management',
       'Leave Approvals',
+      'Live Team Attendance',
     ])
     expect(leadLabels).toEqual([
       'Dashboard',
@@ -65,10 +70,13 @@ describe('role-based sidebar navigation', () => {
       'Employee Directory',
       'Leave Management',
       'Leave Approvals',
+      'Live Team Attendance',
     ])
     expect(managerLabels).not.toContain('Finance')
     expect(managerLabels).not.toContain('Commercial Review')
     expect(managerLabels).not.toContain('User Management')
+    expect(managerLabels).not.toContain('Email Audit Logs')
+    expect(leadLabels).not.toContain('Email Audit Logs')
   })
 
   it('restricts employee to Dashboard, Projects, My Tasks, My Time Logs, My Submissions, Employee Directory, and Leave Management', () => {
@@ -84,6 +92,8 @@ describe('role-based sidebar navigation', () => {
       'Leave Management',
     ])
     expect(labels).not.toContain('Leave Approvals')
+    expect(labels).not.toContain('Live Team Attendance')
+    expect(labels).not.toContain('Email Audit Logs')
   })
 
   it('returns empty navigation for inactive, missing, or invalid roles', () => {
@@ -120,6 +130,7 @@ describe('role-based sidebar navigation', () => {
         'Leave Management',
         'Leave Approval',
         'User Management',
+        'Live Team Attendance',
       ])
     }
 

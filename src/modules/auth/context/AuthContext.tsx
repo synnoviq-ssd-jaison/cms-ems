@@ -6,6 +6,7 @@ import {
 } from '@/modules/auth/services/auth.service'
 import type { AuthSession, AuthState, UserProfile } from '@/modules/auth/types/auth.types'
 import { getDashboardPathForRole } from '@/modules/auth/utils/role-redirect'
+import { clearEmailFailureBannerDismissals } from '@/modules/auth/utils/session-expiry'
 
 export interface AuthContextValue extends AuthState {
   refreshAuth: () => Promise<void>
@@ -29,10 +30,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(result.user)
         setSession(result.session)
       } else {
+        clearEmailFailureBannerDismissals()
+        queryClient.clear()
         setUser(null)
         setSession(null)
       }
     } catch {
+      clearEmailFailureBannerDismissals()
+      queryClient.clear()
       setUser(null)
       setSession(null)
     } finally {
@@ -51,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await logoutService()
+    clearEmailFailureBannerDismissals()
     queryClient.clear()
     setUser(null)
     setSession(null)

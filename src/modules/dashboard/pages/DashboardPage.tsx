@@ -22,6 +22,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { AttendanceTimerWidget } from '@/modules/attendance';
+import { EmailFailureBanner } from '@/modules/email-audit';
 import {
   getAuthorizedQuickActions,
   getCommercialCardViewState,
@@ -83,6 +84,8 @@ export function DashboardPage() {
             : 'Operational overview'
         }
       />
+
+      {isDirector && user?.is_active ? <EmailFailureBanner /> : null}
 
       {coreError ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">

@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   CalendarDays,
   CheckSquare,
@@ -10,6 +11,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   ListTodo,
+  MailSearch,
   Target,
   Timer,
   UserCheck,
@@ -119,6 +121,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     roles: ['director'],
   },
   {
+    label: 'Live Team Attendance',
+    to: '/director/attendance',
+    icon: Activity,
+    roles: ['director', 'system_manager', 'dept_lead'],
+  },
+  {
     label: 'Finance',
     to: '/director/finance',
     icon: DollarSign,
@@ -128,6 +136,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Commercial Review',
     to: '/director/commercial-submissions',
     icon: FileSpreadsheet,
+    roles: ['director'],
+  },
+  {
+    label: 'Email Audit Logs',
+    to: '/director/email-audit-logs',
+    icon: MailSearch,
     roles: ['director'],
   },
 ]
@@ -238,6 +252,12 @@ export const NAV_STRUCTURE: readonly NavEntry[] = [
         icon: UserCheck,
         roles: ['director'],
       },
+      {
+        label: 'Live Team Attendance',
+        to: '/director/attendance',
+        icon: Activity,
+        roles: ['director', 'system_manager', 'dept_lead'],
+      },
     ],
   },
   {
@@ -266,6 +286,13 @@ export const NAV_STRUCTURE: readonly NavEntry[] = [
     label: 'Commercial Review',
     to: '/director/commercial-submissions',
     icon: FileSpreadsheet,
+    roles: ['director'],
+  },
+  {
+    type: 'item',
+    label: 'Email Audit Logs',
+    to: '/director/email-audit-logs',
+    icon: MailSearch,
     roles: ['director'],
   },
 ]

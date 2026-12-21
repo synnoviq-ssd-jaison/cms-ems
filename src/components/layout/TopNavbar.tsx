@@ -1,15 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
+  AlertCircle,
   Bell,
+  CalendarCheck,
+  CalendarPlus,
+  CalendarX,
   ChevronRight,
+  ClipboardList,
+  ClockAlert,
+  Coffee,
+  Loader2,
+  LogIn,
   LogOut,
   Menu,
   PanelRight,
   PanelRightClose,
+  PauseCircle,
+  RefreshCw,
   Search,
+  Target,
   User,
 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useLayoutContext } from '@/components/layout/layout-context'
@@ -21,7 +34,42 @@ import {
   useMyNotifications,
 } from '@/modules/notifications/hooks/useNotifications'
 import type { NotificationRecord } from '@/modules/notifications/services/notifications.service'
+import {
+  formatNotificationTimestampIst,
+  getNotificationDisplayMeta,
+  resolveNotificationLinkPath,
+  type NotificationIconName,
+} from '@/modules/notifications/utils/notification-display'
 import { cn } from '@/lib/utils'
+
+function renderNotificationIcon(iconName: NotificationIconName) {
+  const iconClass = 'size-3.5 shrink-0'
+  switch (iconName) {
+    case 'log-in':
+      return <LogIn aria-hidden="true" className={iconClass} />
+    case 'coffee':
+      return <Coffee aria-hidden="true" className={iconClass} />
+    case 'clock-alert':
+      return <ClockAlert aria-hidden="true" className={iconClass} />
+    case 'log-out':
+      return <LogOut aria-hidden="true" className={iconClass} />
+    case 'clipboard-list':
+      return <ClipboardList aria-hidden="true" className={iconClass} />
+    case 'target':
+      return <Target aria-hidden="true" className={iconClass} />
+    case 'calendar-plus':
+      return <CalendarPlus aria-hidden="true" className={iconClass} />
+    case 'calendar-check':
+      return <CalendarCheck aria-hidden="true" className={iconClass} />
+    case 'calendar-x':
+      return <CalendarX aria-hidden="true" className={iconClass} />
+    case 'pause-circle':
+      return <PauseCircle aria-hidden="true" className={iconClass} />
+    case 'bell':
+    default:
+      return <Bell aria-hidden="true" className={iconClass} />
+  }
+}
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
@@ -42,8 +90,10 @@ const ROUTE_TITLES: Record<string, string> = {
   '/leaves': 'Leave Management',
   '/leave-approvals': 'Leave Approvals',
   '/director/users': 'User Management',
+  '/director/attendance': 'Live Team Attendance',
   '/director/finance': 'Finance Management',
   '/director/commercial-submissions': 'Commercial Submissions Review',
+  '/director/email-audit-logs': 'Email Audit Logs',
 }
 
 export interface TopNavbarProps {
@@ -126,9 +176,10 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
     if (!item.is_read) {
       void markReadMutation.mutateAsync(item.id)
     }
-    setNotificationsOpen(false)
-    if (item.link_path) {
-      navigate(item.link_path)
+    const targetPath = resolveNotificationLinkPath(item.link_path, user)
+    if (targetPath) {
+      setNotificationsOpen(false)
+      navigate(targetPath)
     }
   }
 
@@ -215,16 +266,30 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
             <div
               role="menu"
               aria-label="Notifications"
-              className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
+              className="absolute right-0 mt-2 w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
             >
-              <div className="flex items-center justify-between border-b border-border pb-2">
+              <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
                 <div>
-                  <p className="text-xs font-semibold">Notifications</p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-semibold">Notifications</p>
+                    {notificationsQuery.isFetching && !notificationsQuery.isLoading ? (
+                      <Loader2
+                        aria-label="Refreshing notifications"
+                        className="size-3 animate-spin text-muted-foreground"
+                      />
+                    ) : null}
+                  </div>
                   <p className="text-[11px] text-muted-foreground">
-                    {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
+                    {notificationsQuery.isLoading
+                      ? 'Loading notifications...'
+                      : notificationsQuery.isError
+                        ? 'Unable to load notifications'
+                        : unreadCount > 0
+                          ? `${unreadCount} unread`
+                          : 'All caught up'}
                   </p>
                 </div>
-                {unreadCount > 0 ? (
+                {!notificationsQuery.isError && unreadCount > 0 ? (
                   <button
                     type="button"
                     disabled={markAllReadMutation.isPending}
@@ -235,38 +300,143 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
                   </button>
                 ) : null}
               </div>
-              {notifications.length === 0 ? (
+
+              {notificationsQuery.isLoading ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground"
+                >
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                  <span>Loading notifications...</span>
+                </div>
+              ) : notificationsQuery.isError ? (
+                <div
+                  role="alert"
+                  className="mt-2 space-y-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <p className="leading-relaxed">
+                      {notificationsQuery.error instanceof Error
+                        ? notificationsQuery.error.message
+                        : 'Unable to load notifications right now.'}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={notificationsQuery.isFetching}
+                    onClick={() => void notificationsQuery.refetch()}
+                  >
+                    <RefreshCw aria-hidden="true" className="size-3.5" />
+                    <span>Retry</span>
+                  </Button>
+                </div>
+              ) : notifications.length === 0 ? (
                 <p className="py-6 text-center text-xs text-muted-foreground">
                   No notifications yet.
                 </p>
               ) : (
-                <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-                  {notifications.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleNotificationClick(item)}
-                        className={cn(
-                          'w-full rounded-lg border border-border/70 p-2.5 text-left text-xs transition-colors hover:bg-muted/70',
-                          item.is_read ? 'bg-background' : 'bg-muted/50',
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-medium text-foreground">{item.title}</p>
-                          <span className="shrink-0 text-[10px] text-muted-foreground">
-                            {new Date(item.created_at).toLocaleDateString('en-IN', {
-                              timeZone: 'Asia/Kolkata',
-                              month: 'short',
-                              day: 'numeric',
-                            })}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                          {item.description}
-                        </p>
-                      </button>
-                    </li>
-                  ))}
+                <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto pr-0.5">
+                  {notifications.map((item) => {
+                    const meta = getNotificationDisplayMeta(item.event_type)
+                    const resolvedLink = resolveNotificationLinkPath(
+                      item.link_path,
+                      user,
+                    )
+                    const timestampLabel = formatNotificationTimestampIst(
+                      item.created_at,
+                    )
+
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleNotificationClick(item)}
+                          className={cn(
+                            'w-full rounded-lg border p-2.5 text-left text-xs transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                            item.is_read
+                              ? 'border-border/60 bg-background'
+                              : 'border-border bg-muted/50',
+                            meta.isOperationalDelay &&
+                              !item.is_read &&
+                              'border-amber-300/80 dark:border-amber-800/70',
+                          )}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border',
+                                meta.badgeVariant === 'destructive'
+                                  ? 'border-destructive/20 bg-destructive/10 text-destructive'
+                                  : meta.badgeVariant === 'warning'
+                                    ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300'
+                                    : meta.badgeVariant === 'success'
+                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                      : meta.badgeVariant === 'info'
+                                        ? 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/50 dark:text-sky-300'
+                                        : 'border-border bg-muted text-muted-foreground',
+                              )}
+                            >
+                              {renderNotificationIcon(meta.icon)}
+                            </span>
+
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge
+                                  variant={meta.badgeVariant}
+                                  className="px-1.5 py-0 text-[10px]"
+                                >
+                                  {meta.category}
+                                </Badge>
+                                <span className="truncate text-[10px] font-medium text-muted-foreground">
+                                  {meta.label}
+                                </span>
+                                {!item.is_read ? (
+                                  <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-medium text-primary">
+                                    <span
+                                      aria-hidden="true"
+                                      className="size-1.5 rounded-full bg-primary"
+                                    />
+                                    <span>Unread</span>
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <p className="font-medium break-words text-foreground">
+                                {item.title || meta.label}
+                              </p>
+
+                              {item.description ? (
+                                <p className="text-[11px] leading-relaxed break-words text-muted-foreground">
+                                  {item.description}
+                                </p>
+                              ) : null}
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-muted-foreground">
+                                <span className="tabular-nums">
+                                  {timestampLabel}
+                                </span>
+                                {resolvedLink ? (
+                                  <span className="inline-flex items-center gap-0.5 font-medium text-primary">
+                                    <span>Open</span>
+                                    <ChevronRight
+                                      aria-hidden="true"
+                                      className="size-3"
+                                    />
+                                  </span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </div>

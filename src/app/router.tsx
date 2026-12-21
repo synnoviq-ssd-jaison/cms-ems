@@ -5,6 +5,8 @@ import { ProtectedRoute, RoleGuard } from '@/modules/auth'
 import { AcceptInvitePage } from '@/modules/auth/pages/AcceptInvitePage'
 import { LoginPage } from '@/modules/auth/pages/LoginPage'
 import { ResetPasswordPage } from '@/modules/auth/pages/ResetPasswordPage'
+import { DirectorAttendancePage } from '@/modules/attendance'
+import { EmailAuditLogsPage } from '@/modules/email-audit'
 import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
@@ -147,6 +149,10 @@ export const router = createBrowserRouter([
                 path: 'leave-approvals',
                 element: <LeaveApprovalsPage />,
               },
+              {
+                path: 'director/attendance',
+                element: <DirectorAttendancePage />,
+              },
             ],
           },
           {
@@ -167,6 +173,10 @@ export const router = createBrowserRouter([
               {
                 path: 'director/commercial-submissions',
                 element: <DirectorCommercialSubmissionsPage />,
+              },
+              {
+                path: 'director/email-audit-logs',
+                element: <EmailAuditLogsPage />,
               },
             ],
           },

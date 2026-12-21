@@ -56,7 +56,7 @@ export function ContextDrawer() {
       {/* Mobile/tablet overlay backdrop */}
       <div
         className="fixed inset-0 z-40 bg-foreground/25 backdrop-blur-[1px] xl:hidden"
-        onClick={closeDrawer}
+        onClick={() => closeDrawer()}
         aria-hidden="true"
       />
 
@@ -77,7 +77,7 @@ export function ContextDrawer() {
             type="button"
             variant="ghost"
             size="icon-sm"
-            onClick={closeDrawer}
+            onClick={() => closeDrawer()}
             aria-label="Close context drawer"
           >
             <X className="size-4" />

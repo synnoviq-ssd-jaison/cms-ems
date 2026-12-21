@@ -32,8 +32,35 @@ export function isSessionExpired(expiresAt: number | null, now: number = Date.no
   return now >= expiresAt
 }
 
+const EMAIL_FAILURE_BANNER_DISMISS_PREFIX =
+  'cms_ems_email_failure_banner_dismissed:'
+
 export function clearSessionStart(): void {
   if (typeof window !== 'undefined' && window.sessionStorage) {
     window.sessionStorage.removeItem(SESSION_STARTED_AT_KEY)
+  }
+}
+
+/**
+ * Removes only the namespaced email-failure banner dismissal keys from
+ * `sessionStorage` without clearing unrelated keys.
+ */
+export function clearEmailFailureBannerDismissals(): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) {
+    return
+  }
+  try {
+    const keysToRemove: string[] = []
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i)
+      if (key && key.startsWith(EMAIL_FAILURE_BANNER_DISMISS_PREFIX)) {
+        keysToRemove.push(key)
+      }
+    }
+    for (const key of keysToRemove) {
+      window.sessionStorage.removeItem(key)
+    }
+  } catch {
+    // Ignore restricted/unavailable sessionStorage.
   }
 }

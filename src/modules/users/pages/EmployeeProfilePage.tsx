@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
@@ -33,6 +33,10 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { formatShortCode } from '@/lib/business-codes'
+import {
+  EmployeeAttendanceSection,
+  canViewEmployeeAttendance,
+} from '@/modules/attendance'
 import { useAuth } from '@/modules/auth'
 import { useLeaves, useMyLeaves, type LeaveRecord } from '@/modules/leaves'
 import { calculateLeaveDays } from '@/modules/leaves/utils/leave-helpers'
@@ -223,9 +227,34 @@ function AuthorizedTeamLeaveSection({
 
 function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [capacityPreset, setCapacityPreset] =
     useState<CapacityWindowPreset>('week')
+
+  const canViewAttendance = useMemo(
+    () => canViewEmployeeAttendance(user, employee),
+    [user, employee],
+  )
+  const requestedTab = searchParams.get('tab')
+  const activeTab: 'overview' | 'attendance' =
+    requestedTab === 'attendance' && canViewAttendance ? 'attendance' : 'overview'
+
+  const handleTabChange = (tab: 'overview' | 'attendance') => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'attendance') {
+      next.set('tab', 'attendance')
+    } else {
+      next.delete('tab')
+    }
+    setSearchParams(next)
+  }
+
+  const employeeShortCode = formatShortCode(
+    'EMP',
+    employee.id,
+    (employee as EmployeeRecord & { short_code?: string | null }).short_code,
+  )
 
   const capacityWindow = useMemo(
     () => getCapacityWindow(capacityPreset),
@@ -371,6 +400,67 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
         }
       />
 
+      <div
+        role="tablist"
+        aria-label="Employee profile sections"
+        className="flex items-center gap-1 border-b border-border"
+      >
+        <button
+          id="employee-profile-tab-overview"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
+          aria-controls="employee-profile-panel-overview"
+          onClick={() => handleTabChange('overview')}
+          className={
+            activeTab === 'overview'
+              ? 'border-b-2 border-primary px-3 py-2 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+              : 'border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+          }
+        >
+          Overview
+        </button>
+        {canViewAttendance ? (
+          <button
+            id="employee-profile-tab-attendance"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'attendance'}
+            aria-controls="employee-profile-panel-attendance"
+            onClick={() => handleTabChange('attendance')}
+            className={
+              activeTab === 'attendance'
+                ? 'border-b-2 border-primary px-3 py-2 text-sm font-medium text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+                : 'border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
+            }
+          >
+            Attendance
+          </button>
+        ) : null}
+      </div>
+
+      {activeTab === 'attendance' && canViewAttendance ? (
+        <div
+          id="employee-profile-panel-attendance"
+          role="tabpanel"
+          aria-labelledby="employee-profile-tab-attendance"
+        >
+          <EmployeeAttendanceSection
+            employee={{
+              id: employee.id,
+              full_name: employee.full_name,
+              department: employee.department,
+              employee_code: employeeShortCode,
+            }}
+          />
+        </div>
+      ) : (
+        <div
+          id="employee-profile-panel-overview"
+          role="tabpanel"
+          aria-labelledby="employee-profile-tab-overview"
+          className="space-y-6"
+        >
       <section aria-label="Employee profile overview metrics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
@@ -693,6 +783,8 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
           )}
         </CardContent>
       </Card>
+        </div>
+      )}
     </div>
   )
 }

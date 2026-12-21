@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import type {
   CreateCommercialSubmissionPayload,
   ReviewCommercialPayload,
@@ -46,8 +47,17 @@ export function useCreateCommercialSubmissionMutation(userId: string | null | un
     mutationFn: (input: CreateCommercialSubmissionPayload) =>
       createCommercialSubmission(userId as string, input),
     retry: false,
-    onSuccess: () => {
+    onSuccess: (created, variables) => {
       void queryClient.invalidateQueries({ queryKey: COMMERCIAL_KEY })
+      void emitAuditEvent({
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_SUBMITTED',
+        subjectContext: variables.title || created.id,
+        payload: {
+          submission_id: created.id,
+          project_id: variables.project_id ?? null,
+        },
+      })
     },
   })
 }
@@ -58,8 +68,19 @@ export function useReviewCommercialSubmissionMutation() {
   return useMutation({
     mutationFn: (input: ReviewCommercialPayload) => reviewCommercialSubmission(input),
     retry: false,
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: COMMERCIAL_KEY })
+      void emitAuditEvent({
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_REVIEWED',
+        subjectContext: variables.submission,
+        payload: {
+          submission_id: variables.submission,
+          decision: variables.decision,
+          amount: variables.amount,
+          project: variables.project ?? null,
+        },
+      })
     },
   })
 }

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import type {
   CreateLeadPayload,
   DbLeadStage,
@@ -71,8 +72,17 @@ export function useUpdateLeadStageMutation() {
   return useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: DbLeadStage }) =>
       updateLeadStage(id, stage),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
+    onSuccess: (updated, variables) => {
+      if (variables.stage === 'won' || variables.stage === 'lost') {
+        void emitAuditEvent({
+          module: 'CRM',
+          eventType: `LEAD_${variables.stage.toUpperCase()}`,
+          subjectContext: updated.title,
+          payload: { lead_id: updated.id, stage: variables.stage },
+        })
+      }
+      return queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
+    },
   })
 }
 
@@ -99,8 +109,15 @@ export function useArchiveLeadMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveLead(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
+    onSuccess: (_data, id) => {
+      void emitAuditEvent({
+        module: 'SYSTEM_AUDIT',
+        eventType: 'LEAD_ARCHIVED',
+        subjectContext: id,
+        payload: { lead_id: id },
+      })
+      return queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY })
+    },
   })
 }
 

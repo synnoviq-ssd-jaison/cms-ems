@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import type {
   CreateLeavePayload,
   ReviewLeavePayload,
@@ -54,9 +55,20 @@ export function useCreateLeaveMutation(userId: string | null | undefined) {
   return useMutation({
     mutationFn: (input: CreateLeavePayload) => submitLeaveWithPolicy(userId as string, input),
     retry: false,
-    onSuccess: () => {
+    onSuccess: (created, variables) => {
       void queryClient.invalidateQueries({ queryKey: LEAVES_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: ['employee-capacity'] })
+      void emitAuditEvent({
+        module: 'LEAVE',
+        eventType: 'LEAVE_APPLIED',
+        subjectContext: `${variables.leave_type} (${variables.start_date} to ${variables.end_date})`,
+        payload: {
+          leave_id: created.id,
+          leave_type: variables.leave_type,
+          start_date: variables.start_date,
+          end_date: variables.end_date,
+        },
+      })
     },
   })
 }
@@ -67,9 +79,19 @@ export function useReviewLeaveMutation() {
   return useMutation({
     mutationFn: (input: ReviewLeavePayload) => reviewLeaveWithPolicy(input),
     retry: false,
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: LEAVES_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: ['employee-capacity'] })
+      void emitAuditEvent({
+        module: 'LEAVE',
+        eventType: variables.decision === 'approved' ? 'LEAVE_APPROVED' : 'LEAVE_REJECTED',
+        subjectContext: variables.leave_id,
+        payload: {
+          leave_id: variables.leave_id,
+          decision: variables.decision,
+          note: variables.note ?? null,
+        },
+      })
     },
   })
 }

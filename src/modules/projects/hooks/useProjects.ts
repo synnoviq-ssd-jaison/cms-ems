@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import type {
   ProjectStatus,
   UpdateProjectPayload,
@@ -78,8 +79,15 @@ export function useArchiveProjectMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveProject(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
+    onSuccess: (_data, id) => {
+      void emitAuditEvent({
+        module: 'PROJECTS',
+        eventType: 'PROJECT_ARCHIVED',
+        subjectContext: id,
+        payload: { project_id: id },
+      })
+      return queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY })
+    },
   })
 }
 
@@ -88,7 +96,14 @@ export function useRestoreProjectMutation() {
 
   return useMutation({
     mutationFn: (id: string) => restoreProject(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
+    onSuccess: (_data, id) => {
+      void emitAuditEvent({
+        module: 'SYSTEM_AUDIT',
+        eventType: 'PROJECT_RESTORED',
+        subjectContext: id,
+        payload: { project_id: id },
+      })
+      return queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY })
+    },
   })
 }

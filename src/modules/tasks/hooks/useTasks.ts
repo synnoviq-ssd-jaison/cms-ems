@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import type {
   CreateTaskPayload,
   UpdateMyTaskPayload,
@@ -72,8 +73,19 @@ export function useCreateTaskMutation() {
 
   return useMutation({
     mutationFn: (input: CreateTaskPayload) => createTask(input),
-    onSuccess: () => {
+    onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY })
+      void emitAuditEvent({
+        module: 'TASKS',
+        eventType: 'TASK_CREATED',
+        subjectContext: created.title,
+        payload: {
+          task_id: created.id,
+          project_id: created.project_id,
+          assignee_id: created.assignee_id,
+          due_date: created.due_date,
+        },
+      })
     },
   })
 }
@@ -118,6 +130,17 @@ export function useUpdateMyTaskMutation() {
       void queryClient.invalidateQueries({
         queryKey: [...TASKS_QUERY_KEY, 'detail', variables.task],
       })
+      if (variables.next_status === 'review' || variables.next_status === 'blocked') {
+        void emitAuditEvent({
+          module: 'TASKS',
+          eventType: `TASK_${variables.next_status.toUpperCase()}`,
+          subjectContext: variables.task,
+          payload: {
+            task_id: variables.task,
+            next_status: variables.next_status,
+          },
+        })
+      }
     },
   })
 }
@@ -127,8 +150,14 @@ export function useArchiveTaskMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveTask(id),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
       void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY })
+      void emitAuditEvent({
+        module: 'TASKS',
+        eventType: 'TASK_ARCHIVED',
+        subjectContext: id,
+        payload: { task_id: id },
+      })
     },
   })
 }

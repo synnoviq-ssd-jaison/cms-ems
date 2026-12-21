@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import {
   archiveClient,
   createClient,
@@ -32,8 +33,15 @@ export function useCreateClientMutation() {
 
   return useMutation({
     mutationFn: (input: CreateClientInput) => createClient(input),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
+    onSuccess: (created) => {
+      void emitAuditEvent({
+        module: 'CRM',
+        eventType: 'CLIENT_ONBOARDED',
+        subjectContext: created.companyName,
+        payload: { client_id: created.id, company_name: created.companyName },
+      })
+      return queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
+    },
   })
 }
 
@@ -53,8 +61,15 @@ export function useArchiveClientMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveClient(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
+    onSuccess: (_data, id) => {
+      void emitAuditEvent({
+        module: 'CRM',
+        eventType: 'CLIENT_ARCHIVED',
+        subjectContext: id,
+        payload: { client_id: id },
+      })
+      return queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
+    },
   })
 }
 
@@ -63,7 +78,14 @@ export function useRestoreClientMutation() {
 
   return useMutation({
     mutationFn: (id: string) => restoreClient(id),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY }),
+    onSuccess: (_data, id) => {
+      void emitAuditEvent({
+        module: 'SYSTEM_AUDIT',
+        eventType: 'CLIENT_RESTORED',
+        subjectContext: id,
+        payload: { client_id: id },
+      })
+      return queryClient.invalidateQueries({ queryKey: CLIENTS_QUERY_KEY })
+    },
   })
 }

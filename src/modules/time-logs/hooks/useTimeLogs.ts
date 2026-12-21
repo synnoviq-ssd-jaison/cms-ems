@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { emitAuditEvent } from '@/lib/audit-email'
 import type { StartTimerPayload } from '@/modules/time-logs/schemas/time-logs.schemas'
 import {
   calculateWorkingHourSummary,
@@ -74,9 +75,15 @@ export function useStopTimerMutation() {
   return useMutation({
     mutationFn: (logId: string) => stopTimer(logId),
     retry: false,
-    onSuccess: () => {
+    onSuccess: (_data, logId) => {
       void queryClient.invalidateQueries({ queryKey: TIME_LOGS_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      void emitAuditEvent({
+        module: 'TIME_LOGS',
+        eventType: 'TIME_LOG_SUBMITTED',
+        subjectContext: logId,
+        payload: { time_log_id: logId },
+      })
     },
   })
 }
@@ -87,8 +94,14 @@ export function useVerifyTimeLogMutation() {
   return useMutation({
     mutationFn: (logId: string) => verifyTimeLog(logId),
     retry: false,
-    onSuccess: () => {
+    onSuccess: (_data, logId) => {
       void queryClient.invalidateQueries({ queryKey: TIME_LOGS_QUERY_KEY })
+      void emitAuditEvent({
+        module: 'TIME_LOGS',
+        eventType: 'TIME_LOG_REVIEWED',
+        subjectContext: logId,
+        payload: { time_log_id: logId },
+      })
     },
   })
 }

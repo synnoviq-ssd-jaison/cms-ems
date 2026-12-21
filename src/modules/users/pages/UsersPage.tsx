@@ -99,6 +99,11 @@ export function UsersPage() {
 
     if (result.status === 'unchanged') {
       setEditingEmployee(null)
+      if (result.genderCategoryPendingBackend) {
+        setActionNotice(
+          'No database changes were saved. Backend persistence for gender_category is pending deployment.',
+        )
+      }
       return
     }
 
@@ -107,7 +112,9 @@ export function UsersPage() {
       // while closing the modal after refreshing queries prevents stale pre-edit state.
       setEditingEmployee(null)
       setActionNotice(
-        `Profile changes for ${result.updatedEmployee.full_name} were saved.`,
+        result.genderCategoryPendingBackend
+          ? `Profile changes for ${result.updatedEmployee.full_name} were saved. gender_category was not persisted (backend contract pending).`
+          : `Profile changes for ${result.updatedEmployee.full_name} were saved.`,
       )
       setActionError(
         `Role update to ${nextRole} failed (${result.errorMessage}). Reopen Edit to retry the role change.`,
@@ -116,7 +123,11 @@ export function UsersPage() {
     }
 
     setEditingEmployee(null)
-    setActionNotice(`Updated ${result.updatedEmployee.full_name}.`)
+    setActionNotice(
+      result.genderCategoryPendingBackend
+        ? `Updated ${result.updatedEmployee.full_name}. Note: gender_category was not persisted because backend support is pending deployment.`
+        : `Updated ${result.updatedEmployee.full_name}.`,
+    )
   }
 
   const handleToggleActive = async (employee: EmployeeRecord) => {

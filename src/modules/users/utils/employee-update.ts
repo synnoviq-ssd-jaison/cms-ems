@@ -5,17 +5,20 @@ import type { EmployeeRecord, SetUserRoleInput, UpdateEmployeeInput } from '@/mo
 export type EmployeeUpdateOutcome =
   | {
       status: 'unchanged'
+      genderCategoryPendingBackend?: boolean
     }
   | {
       status: 'updated'
       profileUpdated: boolean
       roleUpdated: boolean
+      genderCategoryPendingBackend?: boolean
       updatedEmployee: EmployeeRecord
     }
   | {
       status: 'partial_failure'
       profileUpdated: true
       roleUpdated: false
+      genderCategoryPendingBackend?: boolean
       updatedEmployee: EmployeeRecord
       errorMessage: string
     }
@@ -42,8 +45,19 @@ export async function executeEmployeeEdit(params: {
 
   const roleChanged = params.employee.role !== params.nextRole
 
+  // gender_category persistence requires backend column & RPC support from Jaison.
+  const previousGender = params.employee.gender_category ?? null
+  const requestedGender =
+    params.values.gender_category !== undefined
+      ? params.values.gender_category
+      : previousGender
+  const genderCategoryPendingBackend = requestedGender !== previousGender
+
   if (!profileChanged && !roleChanged) {
-    return { status: 'unchanged' }
+    return {
+      status: 'unchanged',
+      ...(genderCategoryPendingBackend ? { genderCategoryPendingBackend: true } : {}),
+    }
   }
 
   if (profileChanged) {
@@ -76,6 +90,7 @@ export async function executeEmployeeEdit(params: {
           status: 'partial_failure',
           profileUpdated: true,
           roleUpdated: false,
+          ...(genderCategoryPendingBackend ? { genderCategoryPendingBackend: true } : {}),
           updatedEmployee: savedProfileSnapshot,
           errorMessage: message,
         }
@@ -88,6 +103,7 @@ export async function executeEmployeeEdit(params: {
     status: 'updated',
     profileUpdated: profileChanged,
     roleUpdated: roleChanged,
+    ...(genderCategoryPendingBackend ? { genderCategoryPendingBackend: true } : {}),
     updatedEmployee: {
       ...savedProfileSnapshot,
       role: params.nextRole,

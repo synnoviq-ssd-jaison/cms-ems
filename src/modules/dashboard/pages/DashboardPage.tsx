@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { AttendanceTimerWidget } from '@/modules/attendance';
 import {
   getAuthorizedQuickActions,
   getCommercialCardViewState,
@@ -90,6 +91,8 @@ export function DashboardPage() {
             : 'Unable to load dashboard metrics.'}
         </div>
       ) : null}
+
+      <AttendanceTimerWidget />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard

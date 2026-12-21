@@ -1,4 +1,4 @@
-import type { UserRole } from '@/modules/auth'
+import type { UserGenderCategory, UserRole } from '@/modules/auth'
 
 export interface EmployeeRecord {
   id: string
@@ -8,6 +8,8 @@ export interface EmployeeRecord {
   department: string
   daily_capacity_hrs: number
   is_active: boolean
+  /** Optional until backend users.gender_category column is deployed by Jaison. */
+  gender_category?: UserGenderCategory | null
   created_at?: string
   updated_at?: string
 }
@@ -32,6 +34,7 @@ export interface UpdateEmployeeInput {
   department: string
   daily_capacity_hrs: number
   is_active: boolean
+  gender_category?: UserGenderCategory | null
 }
 
 export interface SetUserRoleInput {

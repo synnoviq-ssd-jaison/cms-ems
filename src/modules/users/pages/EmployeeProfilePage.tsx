@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   ArrowLeft,
@@ -33,6 +33,11 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { formatShortCode } from '@/lib/business-codes'
+import {
+  AttendanceProfileTab,
+  formatGenderCategoryLabel,
+  getLunchBreakSlotForGender,
+} from '@/modules/attendance'
 import { useAuth } from '@/modules/auth'
 import { useLeaves, useMyLeaves, type LeaveRecord } from '@/modules/leaves'
 import { calculateLeaveDays } from '@/modules/leaves/utils/leave-helpers'
@@ -223,9 +228,24 @@ function AuthorizedTeamLeaveSection({
 
 function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
+  const activeTab: 'overview' | 'attendance' =
+    searchParams.get('tab') === 'attendance' ? 'attendance' : 'overview'
   const [capacityPreset, setCapacityPreset] =
     useState<CapacityWindowPreset>('week')
+
+  const handleTabChange = (tab: 'overview' | 'attendance') => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'attendance') {
+      next.set('tab', 'attendance')
+    } else {
+      next.delete('tab')
+    }
+    setSearchParams(next, { replace: true })
+  }
+
+  const lunchSlot = getLunchBreakSlotForGender(employee.gender_category)
 
   const capacityWindow = useMemo(
     () => getCapacityWindow(capacityPreset),
@@ -371,6 +391,40 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
         }
       />
 
+      <div
+        role="tablist"
+        aria-label="Employee profile sections"
+        className="flex flex-wrap items-center gap-2 border-b border-border pb-2"
+      >
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'overview'}
+          variant={activeTab === 'overview' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => handleTabChange('overview')}
+        >
+          Overview
+        </Button>
+        <Button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'attendance'}
+          variant={activeTab === 'attendance' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => handleTabChange('attendance')}
+        >
+          <Clock aria-hidden="true" className="size-3.5" />
+          <span>Attendance</span>
+        </Button>
+      </div>
+
+      {activeTab === 'attendance' ? (
+        <div role="tabpanel" aria-label="Attendance">
+          <AttendanceProfileTab employee={employee} />
+        </div>
+      ) : (
+        <div role="tabpanel" aria-label="Overview" className="space-y-6">
       <section aria-label="Employee profile overview metrics">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
@@ -501,6 +555,18 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
                 <dt className="text-muted-foreground">Profile Created</dt>
                 <dd className="mt-1 font-medium text-foreground tabular-nums">
                   {formatKolkataBusinessDate(employee.created_at)}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Gender Category</dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {formatGenderCategoryLabel(employee.gender_category)}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border p-3">
+                <dt className="text-muted-foreground">Lunch Break Slot</dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {lunchSlot ? lunchSlot.label : 'Not configured'}
                 </dd>
               </div>
             </dl>
@@ -693,6 +759,8 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
           )}
         </CardContent>
       </Card>
+        </div>
+      )}
     </div>
   )
 }
@@ -785,5 +853,5 @@ export function EmployeeProfilePage() {
     )
   }
 
-  return <EmployeeProfileContent employee={employee} />
+  return <EmployeeProfileContent key={employee.id} employee={employee} />
 }

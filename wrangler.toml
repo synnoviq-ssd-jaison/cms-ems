@@ -14,3 +14,7 @@ script_name = "cms-ems-auth-do"
 name = "AUTH_RATE_LIMIT"
 class_name = "AuthRateLimiter"
 script_name = "cms-ems-auth-do"
+
+# Scheduled Delay Scanner Cron (for companion scheduled Worker; Mon-Sat 09:30-18:45 IST = 04:00-13:15 UTC):
+# [triggers]
+# crons = ["*/10 4-13 * * 1-6"]

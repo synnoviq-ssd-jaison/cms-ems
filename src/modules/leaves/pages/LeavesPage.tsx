@@ -25,6 +25,7 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
 import {
   useArchiveLeaveMutation,
@@ -252,9 +253,10 @@ function LeavesWorkspace({
   const handleConfirmDecision = async (
     leaveId: string,
     decision: LeaveDecision,
+    note?: string,
   ) => {
     setErrorMessage(null)
-    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision })
+    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision, note })
     setFeedbackMessage(
       `${decision === 'approved' ? 'Approved' : 'Rejected'} leave request ${leaveId}.`,
     )
@@ -342,9 +344,25 @@ function LeavesWorkspace({
       key: 'status',
       header: 'Status',
       cell: (leave) => (
-        <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
-          {formatLeaveStatusLabel(leave.status)}
-        </Badge>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
+              {formatLeaveStatusLabel(leave.status)}
+            </Badge>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {formatShortCode('LV', leave.id, leave.short_code)}
+            </span>
+          </div>
+          {leave.status === 'approved' && leave.payment_classification ? (
+            <p className="text-[11px] text-muted-foreground">
+              {leave.payment_classification === 'paid'
+                ? `Paid (${leave.paid_days ?? 0}d)`
+                : leave.payment_classification === 'partially_paid'
+                  ? `Partially Paid (${leave.paid_days ?? 0}d paid / ${leave.unpaid_days ?? 0}d unpaid)`
+                  : `Unpaid (${leave.unpaid_days ?? 0}d)`}
+            </p>
+          ) : null}
+        </div>
       ),
     },
     {

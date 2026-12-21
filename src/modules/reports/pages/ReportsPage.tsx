@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, Download } from 'lucide-react';
+import { formatShortCode } from '@/lib/business-codes';
 import { useAuth } from '@/modules/auth';
 import { useTasks } from '@/modules/tasks/hooks/useTasks';
 import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory';
@@ -184,9 +185,9 @@ export function ReportsPage() {
     let rows: Array<Array<string | number | boolean | null>> = [];
 
     if (activeCategory === 'crm' && crmQuery.data) {
-      headers = ['ID', 'Prospect', 'Stage', 'Source', 'Follow-up Date', 'Created At'];
+      headers = ['Code', 'Prospect', 'Stage', 'Source', 'Follow-up Date', 'Created At'];
       rows = crmQuery.data.leads.map((l) => [
-        l.id,
+        formatShortCode('LED', l.id),
         l.prospect_name,
         l.stage,
         l.source ?? '',
@@ -194,18 +195,18 @@ export function ReportsPage() {
         toKolkataDateString(l.created_at),
       ]);
     } else if (activeCategory === 'projects' && projectsQuery.data) {
-      headers = ['ID', 'Name', 'Status', 'Start Date', 'Target End'];
+      headers = ['Code', 'Name', 'Status', 'Start Date', 'Target End'];
       rows = projectsQuery.data.projects.map((p) => [
-        p.id,
+        formatShortCode('PRJ', p.id),
         p.name,
         p.status,
         p.start_date ?? '',
         p.target_end ?? '',
       ]);
     } else if (activeCategory === 'tasks' && tasksQuery.data) {
-      headers = ['ID', 'Title', 'Status', 'Priority', 'Due Date', 'Est Hours'];
+      headers = ['Code', 'Title', 'Status', 'Priority', 'Due Date', 'Est Hours'];
       rows = tasksQuery.data.tasks.map((t) => [
-        t.id,
+        formatShortCode('TSK', t.id),
         t.title,
         t.status,
         t.priority,
@@ -342,6 +343,28 @@ export function ReportsPage() {
           </>
         ) : null}
 
+        {activeCategory === 'crm' ? (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="report-crm-stage">
+              Lead Stage
+            </label>
+            <select
+              id="report-crm-stage"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+            >
+              <option value="">All Stages</option>
+              <option value="new">New</option>
+              <option value="contacted">Contacted</option>
+              <option value="qualified">Qualified</option>
+              <option value="proposal">Proposal</option>
+              <option value="won">Won</option>
+              <option value="lost">Lost</option>
+            </select>
+          </div>
+        ) : null}
+
         {activeCategory === 'capacity-leaves' ? (
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="report-dept">
@@ -393,6 +416,39 @@ export function ReportsPage() {
             <KpiCard label="Due Today" value={crmQuery.data.dueTodayFollowUps} />
             <KpiCard label="Upcoming Follow-ups" value={crmQuery.data.upcomingFollowUps} />
           </div>
+          {crmQuery.data.leads.some((lead) => lead.stage === 'lost') ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-sm font-semibold text-slate-800">
+                Lost Leads ({crmQuery.data.leads.filter((lead) => lead.stage === 'lost').length})
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3 font-medium">Code</th>
+                      <th className="py-2 pr-3 font-medium">Lead</th>
+                      <th className="py-2 pr-3 font-medium">Prospect</th>
+                      <th className="py-2 pr-3 font-medium">Outcome</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {crmQuery.data.leads
+                      .filter((lead) => lead.stage === 'lost')
+                      .map((lead) => (
+                        <tr key={lead.id} className="border-b border-slate-100 last:border-0">
+                          <td className="py-2 pr-3 font-mono text-slate-700">
+                            {formatShortCode('LED', lead.id)}
+                          </td>
+                          <td className="py-2 pr-3 font-medium text-slate-900">{lead.title}</td>
+                          <td className="py-2 pr-3 text-slate-700">{lead.prospect_name}</td>
+                          <td className="py-2 pr-3 text-slate-600">{lead.outcome || '—'}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : activeCategory === 'projects' && projectsQuery.data ? (
         <div className="space-y-6">

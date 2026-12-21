@@ -7,6 +7,7 @@ import {
   Mail,
   MapPin,
   Pencil,
+  Phone,
   User,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -130,6 +131,12 @@ export function ClientDetailsDrawerContent({
           <Mail aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="truncate">
             {client.contactEmail || 'No email recorded'}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Phone aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="truncate">
+            {client.contactPhone || 'No contact number recorded'}
           </span>
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">

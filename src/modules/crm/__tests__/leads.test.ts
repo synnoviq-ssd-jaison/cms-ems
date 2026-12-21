@@ -13,6 +13,7 @@ const mockOrder = vi.fn()
 const mockSingle = vi.fn()
 const mockEq = vi.fn()
 const mockUpdate = vi.fn()
+const mockRpc = vi.fn().mockResolvedValue({ error: null })
 
 const mockGetCurrentAuthenticatedUser = vi.fn()
 
@@ -47,6 +48,7 @@ vi.mock('@/lib/supabase', () => ({
         }
       },
     }),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }))
 
@@ -76,6 +78,7 @@ describe('leads module', () => {
     mockOrder.mockResolvedValue({ data: [syntheticLead], error: null })
     mockSingle.mockResolvedValue({ data: syntheticLead, error: null })
     mockEq.mockResolvedValue({ error: null })
+    mockRpc.mockResolvedValue({ error: null })
   })
 
   it('validates lead stages and form inputs', () => {
@@ -117,9 +120,9 @@ describe('leads module', () => {
     expect(mockUpdate).toHaveBeenCalledWith({ stage: 'qualified' })
 
     await archiveLead('lead-1')
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ deleted_at: expect.any(String) }),
-    )
+    expect(mockRpc).toHaveBeenCalledWith('archive_lead', {
+      p_lead_id: 'lead-1',
+    })
   })
 
   it('throws LeadsModuleError on database failures', async () => {

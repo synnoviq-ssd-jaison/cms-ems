@@ -3,10 +3,12 @@ export { MyTasksPage } from '@/modules/tasks/pages/MyTasksPage'
 export { TaskDetailsPage } from '@/modules/tasks/pages/TaskDetailsPage'
 export {
   useArchiveTaskMutation,
+  useArchivedTasks,
   useCreateTaskMutation,
   useMyTasks,
   useProjectTasks,
   useReassignTaskMutation,
+  useRestoreTaskMutation,
   useTask,
   useTasks,
   useUpdateMyTaskMutation,
@@ -17,9 +19,11 @@ export {
   archiveTask,
   createTask,
   getTaskById,
+  listArchivedTasks,
   listMyTasks,
   listTasks,
   reassignTask,
+  restoreTask,
   updateMyTask,
   updateTask,
 } from '@/modules/tasks/services/tasks.service'

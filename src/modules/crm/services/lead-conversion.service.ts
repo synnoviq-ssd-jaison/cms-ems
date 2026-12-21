@@ -43,6 +43,26 @@ function mapRpcError(message: string): LeadConversionError {
   return new LeadConversionError('RPC_ERROR', message)
 }
 
+export interface TeamOption {
+  id: string
+  name: string
+  department: string
+}
+
+export async function listAllocationTeams(): Promise<TeamOption[]> {
+  const { data, error } = await supabase
+    .from('teams')
+    .select('id, name, department')
+    .eq('is_active', true)
+    .order('name', { ascending: true })
+
+  if (error) {
+    return []
+  }
+
+  return (data ?? []) as TeamOption[]
+}
+
 export async function convertLead(input: ConvertLeadPayload): Promise<ConvertLeadResult> {
   const parsed = convertLeadSchema.safeParse(input)
   if (!parsed.success) {
@@ -64,6 +84,52 @@ export async function convertLead(input: ConvertLeadPayload): Promise<ConvertLea
 
   if (typeof data !== 'string' || !data) {
     throw new LeadConversionError('RPC_ERROR', 'Conversion did not return a project ID.')
+  }
+
+  const updatePayload: Record<string, unknown> = {}
+  if (parsed.data.allocation_type) {
+    updatePayload.allocation_type = parsed.data.allocation_type
+    updatePayload.allocated_department =
+      parsed.data.allocation_type === 'department'
+        ? parsed.data.allocated_department || null
+        : null
+    updatePayload.allocated_team_id =
+      parsed.data.allocation_type === 'team'
+        ? parsed.data.allocated_team_id || null
+        : null
+    updatePayload.allocated_user_id =
+      parsed.data.allocation_type === 'employee'
+        ? parsed.data.allocated_user_id || null
+        : null
+  }
+  if (parsed.data.lead_owner_id) {
+    updatePayload.lead_owner_id = parsed.data.lead_owner_id
+  }
+  if (parsed.data.start_date) {
+    updatePayload.start_date = parsed.data.start_date
+    updatePayload.end_date = parsed.data.end_date || parsed.data.target_date
+    updatePayload.deadline = parsed.data.deadline || parsed.data.target_date
+  }
+  if (parsed.data.end_date) {
+    updatePayload.end_date = parsed.data.end_date
+    updatePayload.target_end = parsed.data.end_date
+  }
+  if (parsed.data.deadline) {
+    updatePayload.deadline = parsed.data.deadline
+  }
+
+  if (Object.keys(updatePayload).length > 0) {
+    const { error: updateError } = await supabase
+      .from('projects')
+      .update(updatePayload)
+      .eq('id', data)
+
+    if (updateError) {
+      throw new LeadConversionError(
+        'RPC_ERROR',
+        `Project created, but failed to save allocation/schedule: ${updateError.message}`,
+      )
+    }
   }
 
   return { projectId: data }

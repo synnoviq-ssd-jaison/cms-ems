@@ -346,9 +346,11 @@ describe('leaves module', () => {
     })
 
     expect(leaveDecisionDialogSource).toContain(
-      'Local confirmation check before rejecting (not stored by review_leave RPC).',
+      'Saved with the rejected leave record.',
     )
-    expect(leaveDecisionDialogSource).toContain('await onConfirmDecision(leave.id, decision)')
+    expect(leaveDecisionDialogSource).toContain(
+      "await onConfirmDecision(leave.id, decision, getValues('reviewNote'))",
+    )
     expect(leaveApprovalsPageSource).toContain('useLeaves({})')
     expect(leaveApprovalsPageSource).not.toContain('usePendingLeaves')
   })

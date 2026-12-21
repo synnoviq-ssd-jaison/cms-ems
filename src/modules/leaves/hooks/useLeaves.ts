@@ -5,11 +5,11 @@ import type {
 } from '@/modules/leaves/schemas/leaves.schemas'
 import {
   archiveLeaveRequest,
-  createLeaveRequest,
   getLeaveById,
   listLeaves,
   listMyLeaves,
-  reviewLeaveRequest,
+  reviewLeaveWithPolicy,
+  submitLeaveWithPolicy,
   type LeaveFilters,
 } from '@/modules/leaves/services/leaves.service'
 
@@ -52,7 +52,7 @@ export function useCreateLeaveMutation(userId: string | null | undefined) {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: CreateLeavePayload) => createLeaveRequest(userId as string, input),
+    mutationFn: (input: CreateLeavePayload) => submitLeaveWithPolicy(userId as string, input),
     retry: false,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: LEAVES_QUERY_KEY })
@@ -65,7 +65,7 @@ export function useReviewLeaveMutation() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: ReviewLeavePayload) => reviewLeaveRequest(input),
+    mutationFn: (input: ReviewLeavePayload) => reviewLeaveWithPolicy(input),
     retry: false,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: LEAVES_QUERY_KEY })

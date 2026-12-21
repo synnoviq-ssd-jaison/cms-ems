@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle,
   Archive,
+  ArchiveRestore,
   BarChart3,
   Calendar,
   CalendarClock,
@@ -26,6 +27,8 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { useAuth } from '@/modules/auth'
+import { formatShortCode } from '@/lib/business-codes'
 import {
   LEAD_STAGE_LABELS,
   LEAD_STAGE_OPTIONS,
@@ -33,8 +36,10 @@ import {
 import { useClients } from '@/modules/crm/hooks/useClients'
 import {
   useArchiveLeadMutation,
+  useArchivedLeads,
   useCreateLeadMutation,
   useLeads,
+  useRestoreLeadMutation,
   useUpdateLeadMutation,
   useUpdateLeadStageMutation,
 } from '@/modules/crm/hooks/useLeads'
@@ -79,6 +84,12 @@ const FOLLOWUP_STATUS_OPTIONS: readonly FilterOption<FollowUpStatusFilter>[] = [
 
 export function LeadsPage() {
   const { openDrawer } = useLayoutContext()
+  const { user } = useAuth()
+  const canManageArchive =
+    user?.role === 'director' ||
+    user?.role === 'system_manager' ||
+    user?.role === 'dept_lead'
+  const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>('active')
   const [searchParams, setSearchParams] = useSearchParams()
 
   const searchQuery = searchParams.get('q') ?? ''
@@ -98,13 +109,21 @@ export function LeadsPage() {
   const [actionError, setActionError] = useState<string | null>(null)
 
   const leadsQuery = useLeads()
+  const archivedLeadsQuery = useArchivedLeads(canManageArchive && archiveFilter === 'archived')
   const clientsQuery = useClients({ includeArchived: true })
   const createLeadMutation = useCreateLeadMutation()
   const updateLeadMutation = useUpdateLeadMutation()
   const updateStageMutation = useUpdateLeadStageMutation()
   const archiveLeadMutation = useArchiveLeadMutation()
+  const restoreLeadMutation = useRestoreLeadMutation()
 
-  const leads = useMemo(() => leadsQuery.data ?? [], [leadsQuery.data])
+  const leads = useMemo(
+    () =>
+      archiveFilter === 'archived'
+        ? (archivedLeadsQuery.data ?? [])
+        : (leadsQuery.data ?? []),
+    [archiveFilter, archivedLeadsQuery.data, leadsQuery.data],
+  )
 
   const clientNameById = useMemo(() => {
     const map = new Map<string, string>()
@@ -281,7 +300,12 @@ export function LeadsPage() {
           : undefined
         return (
           <div className="min-w-44">
-            <p className="font-medium text-foreground">{lead.title}</p>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs text-muted-foreground">
+                {formatShortCode('LED', lead.id, lead.short_code)}
+              </span>
+              <p className="font-medium text-foreground">{lead.title}</p>
+            </div>
             <p className="text-xs text-muted-foreground">
               {lead.prospect_name}
               {clientName ? ` · ${clientName}` : ''}
@@ -403,21 +427,46 @@ export function LeadsPage() {
               <span>Convert</span>
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={archiveLeadMutation.isPending}
-            onClick={(event) => {
-              event.stopPropagation()
-              setArchiveTarget(lead)
-            }}
-            aria-label={`Archive ${lead.title}`}
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Archive aria-hidden="true" className="size-3.5" />
-            <span>Archive</span>
-          </Button>
+          {lead.deleted_at ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={restoreLeadMutation.isPending}
+              onClick={async (event) => {
+                event.stopPropagation()
+                setActionError(null)
+                try {
+                  await restoreLeadMutation.mutateAsync(lead.id)
+                  setFeedbackMessage(`Restored lead "${lead.title}".`)
+                } catch (err) {
+                  setActionError(
+                    err instanceof Error ? err.message : 'Failed to restore lead.',
+                  )
+                }
+              }}
+              aria-label={`Restore ${lead.title}`}
+            >
+              <ArchiveRestore aria-hidden="true" className="size-3.5" />
+              <span>Restore</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={archiveLeadMutation.isPending}
+              onClick={(event) => {
+                event.stopPropagation()
+                setArchiveTarget(lead)
+              }}
+              aria-label={`Archive ${lead.title}`}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Archive aria-hidden="true" className="size-3.5" />
+              <span>Archive</span>
+            </Button>
+          )}
         </div>
       ),
     },
@@ -581,6 +630,18 @@ export function LeadsPage() {
                 className="lg:max-w-sm"
               />
               <div className="flex flex-wrap items-center gap-3">
+                {canManageArchive ? (
+                  <StatusFilter
+                    id="leads-archive-filter"
+                    label="Records"
+                    value={archiveFilter}
+                    options={[
+                      { label: 'Active', value: 'active' },
+                      { label: 'Archived', value: 'archived' },
+                    ]}
+                    onChange={setArchiveFilter}
+                  />
+                ) : null}
                 <StatusFilter
                   id="leads-stage-filter"
                   label="Stage"

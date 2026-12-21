@@ -23,6 +23,8 @@ import {
   LEAD_STAGE_OPTIONS,
 } from '@/modules/crm/constants/crm.constants'
 import { useClients } from '@/modules/crm/hooks/useClients'
+import { useAuth } from '@/modules/auth'
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
 import {
   leadStageSchema,
   type CreateLeadPayload,
@@ -43,6 +45,7 @@ const leadFormFieldsSchema = z.object({
   country: z.string().trim().optional(),
   source: z.string().trim().optional(),
   stage: leadStageSchema,
+  owner_id: z.string().uuid('Select a responsible employee.'),
   followup_date: z
     .string()
     .trim()
@@ -50,13 +53,29 @@ const leadFormFieldsSchema = z.object({
       (val) => val === '' || isValidIsoDate(val),
       'Enter a valid calendar date (YYYY-MM-DD).',
     ),
+  followup_time: z
+    .string()
+    .trim()
+    .regex(/^(\d{2}:\d{2})?$/, 'Time must be HH:MM.'),
   next_action: z.string().trim().optional(),
   outcome: z.string().trim().optional(),
 })
 
 type LeadFormFields = z.infer<typeof leadFormFieldsSchema>
 
-function toFormValues(lead: LeadRecord | null): LeadFormFields {
+function getKolkataTimeString(value: string | null): string {
+  if (!value) return '09:00'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '09:00'
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d)
+}
+
+function toFormValues(lead: LeadRecord | null, defaultOwnerId: string = ''): LeadFormFields {
   if (!lead) {
     return {
       title: '',
@@ -65,7 +84,9 @@ function toFormValues(lead: LeadRecord | null): LeadFormFields {
       country: '',
       source: LEAD_SOURCE_OPTIONS[0],
       stage: 'new',
+      owner_id: defaultOwnerId,
       followup_date: '',
+      followup_time: '09:00',
       next_action: '',
       outcome: '',
     }
@@ -77,18 +98,21 @@ function toFormValues(lead: LeadRecord | null): LeadFormFields {
     country: lead.country ?? '',
     source: lead.source ?? '',
     stage: lead.stage,
+    owner_id: lead.owner_id,
     followup_date: lead.next_followup_at
       ? getKolkataDateString(lead.next_followup_at)
       : '',
+    followup_time: getKolkataTimeString(lead.next_followup_at),
     next_action: lead.next_action ?? '',
     outcome: lead.outcome ?? '',
   }
 }
 
-function toKolkataTimestamp(dateStr: string): string | null {
+function toKolkataTimestamp(dateStr: string, timeStr: string): string | null {
   const trimmed = dateStr.trim()
   if (!trimmed) return null
-  return `${trimmed}T09:00:00+05:30`
+  const normalizedTime = /^\d{2}:\d{2}$/.test(timeStr.trim()) ? timeStr.trim() : '09:00'
+  return `${trimmed}T${normalizedTime}:00+05:30`
 }
 
 export interface LeadFormDialogProps {
@@ -107,6 +131,9 @@ export function LeadFormDialog({
   editingLead,
   onSave,
 }: LeadFormDialogProps) {
+  const { user } = useAuth()
+  const employeesQuery = useDirectoryEmployees({ status: 'active' })
+  const eligibleOwners = (employeesQuery.data ?? []).filter((emp) => emp.is_active)
   const clientsQuery = useClients({ includeArchived: true })
   const clients = (clientsQuery.data ?? []).filter(
     (client) => !client.isArchived || client.id === editingLead?.client_id,
@@ -130,16 +157,16 @@ export function LeadFormDialog({
   } = useForm<LeadFormFields>({
     resolver: zodResolver(leadFormFieldsSchema),
     mode: 'onTouched',
-    defaultValues: toFormValues(editingLead),
+    defaultValues: toFormValues(editingLead, user?.id ?? ''),
   })
 
   const selectedClientId = useWatch({ control, name: 'client_id' }) ?? ''
 
   useEffect(() => {
     if (open) {
-      reset(toFormValues(editingLead))
+      reset(toFormValues(editingLead, user?.id ?? ''))
     }
-  }, [open, editingLead, reset])
+  }, [open, editingLead, reset, user?.id])
 
   const handleCloseAttempt = (nextOpen: boolean) => {
     if (isSubmitting) return
@@ -169,7 +196,8 @@ export function LeadFormDialog({
         country: values.country?.trim() || null,
         source: values.source?.trim() || null,
         stage: values.stage,
-        next_followup_at: toKolkataTimestamp(values.followup_date),
+        owner_id: values.owner_id,
+        next_followup_at: toKolkataTimestamp(values.followup_date, values.followup_time),
         next_action: values.next_action?.trim() || null,
         outcome: values.outcome?.trim() || null,
       }
@@ -315,6 +343,27 @@ export function LeadFormDialog({
               </FormField>
 
               <FormField
+                id="lead-owner"
+                label="Responsible Employee"
+                required
+                error={errors.owner_id?.message}
+              >
+                <Select
+                  id="lead-owner"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.owner_id ? 'true' : 'false'}
+                  {...register('owner_id')}
+                >
+                  <option value="">Select employee</option>
+                  {eligibleOwners.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.full_name} ({emp.department})
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <FormField
                 id="lead-follow-up"
                 label="Next Follow-up Date"
                 hint="Scheduled in Asia/Kolkata calendar date."
@@ -326,6 +375,20 @@ export function LeadFormDialog({
                   disabled={isSubmitting}
                   aria-invalid={errors.followup_date ? 'true' : 'false'}
                   {...register('followup_date')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-follow-up-time"
+                label="Follow-up Time (IST)"
+                error={errors.followup_time?.message}
+              >
+                <Input
+                  id="lead-follow-up-time"
+                  type="time"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.followup_time ? 'true' : 'false'}
+                  {...register('followup_time')}
                 />
               </FormField>
 

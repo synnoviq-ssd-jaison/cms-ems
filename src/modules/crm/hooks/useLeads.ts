@@ -8,7 +8,9 @@ import {
   archiveLead,
   createLead,
   getLeadById,
+  listArchivedLeads,
   listLeads,
+  restoreLead,
   updateLead,
   updateLeadFollowUp,
   updateLeadStage,
@@ -22,6 +24,14 @@ export function useLeads(filters: LeadFilters = {}) {
     queryKey: [...LEADS_QUERY_KEY, filters],
     queryFn: () => listLeads(filters),
     refetchInterval: 30_000,
+  })
+}
+
+export function useArchivedLeads(enabled = true) {
+  return useQuery({
+    queryKey: [...LEADS_QUERY_KEY, 'archived'],
+    queryFn: () => listArchivedLeads(),
+    enabled,
   })
 }
 
@@ -89,6 +99,16 @@ export function useArchiveLeadMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveLead(id),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
+  })
+}
+
+export function useRestoreLeadMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => restoreLead(id),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY }),
   })

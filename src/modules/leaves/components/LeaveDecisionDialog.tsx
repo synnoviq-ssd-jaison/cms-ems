@@ -16,7 +16,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import type { LeaveDecision } from '@/modules/leaves/schemas/leaves.schemas'
-import type { LeaveRecord } from '@/modules/leaves/services/leaves.service'
+import {
+  getLeaveDocumentSignedUrl,
+  type LeaveRecord,
+} from '@/modules/leaves/services/leaves.service'
 import {
   calculateLeaveDays,
   formatLeaveTypeLabel,
@@ -43,7 +46,11 @@ export interface LeaveDecisionDialogProps {
   leave: LeaveRecord | null
   employeeName: string
   isSubmittingExternal?: boolean
-  onConfirmDecision: (leaveId: string, decision: LeaveDecision) => Promise<void>
+  onConfirmDecision: (
+    leaveId: string,
+    decision: LeaveDecision,
+    note?: string,
+  ) => Promise<void>
 }
 
 function LeaveDecisionDialogBody({
@@ -61,6 +68,7 @@ function LeaveDecisionDialogBody({
   const {
     register,
     handleSubmit,
+    getValues,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<DecisionFormValues>({
@@ -84,7 +92,7 @@ function LeaveDecisionDialogBody({
   const executeDecision = async () => {
     setSubmitError(null)
     try {
-      await onConfirmDecision(leave.id, decision)
+      await onConfirmDecision(leave.id, decision, getValues('reviewNote'))
       reset({ reviewNote: '' })
       onOpenChange(false)
     } catch (error) {
@@ -144,6 +152,32 @@ function LeaveDecisionDialogBody({
             <p className="font-mono text-[11px] text-muted-foreground">
               {leave.id}
             </p>
+            {leave.reason ? (
+              <p className="text-foreground">
+                <span className="text-muted-foreground">Reason: </span>
+                {leave.reason}
+              </p>
+            ) : null}
+            {leave.document_url ? (
+              <div>
+                <button
+                  type="button"
+                  className="font-medium text-primary underline underline-offset-4"
+                  onClick={async () => {
+                    try {
+                      const url = await getLeaveDocumentSignedUrl(leave.document_url as string)
+                      window.open(url, '_blank', 'noopener,noreferrer')
+                    } catch (err) {
+                      setSubmitError(
+                        err instanceof Error ? err.message : 'Unable to open document.',
+                      )
+                    }
+                  }}
+                >
+                  View Supporting Document
+                </button>
+              </div>
+            ) : null}
           </div>
 
           <form
@@ -156,14 +190,14 @@ function LeaveDecisionDialogBody({
               id="leave-review-note"
               label={
                 isReject
-                  ? 'Rejection Reason Confirmation'
-                  : 'Review Confirmation Note (Optional)'
+                  ? 'Rejection Reason'
+                  : 'Review Note (Optional)'
               }
               required={isReject}
               hint={
                 isReject
-                  ? 'Local confirmation check before rejecting (not stored by review_leave RPC).'
-                  : 'Optional local confirmation note (not stored in database).'
+                  ? 'Saved with the rejected leave record.'
+                  : 'Optional review note saved with the decision.'
               }
               error={errors.reviewNote?.message}
             >

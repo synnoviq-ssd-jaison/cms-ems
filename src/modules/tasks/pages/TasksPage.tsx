@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Archive, Eye, Pencil, Plus, Search, UserCheck } from 'lucide-react'
+import { AlertTriangle, Archive, ArchiveRestore, Eye, Pencil, Plus, Search, UserCheck } from 'lucide-react'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
+import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
 import { useProjects } from '@/modules/projects'
 import {
   useArchiveTaskMutation,
+  useArchivedTasks,
   useCreateTaskMutation,
   useReassignTaskMutation,
+  useRestoreTaskMutation,
   useTasks,
   useUpdateTaskMutation,
 } from '@/modules/tasks/hooks/useTasks'
@@ -29,13 +32,15 @@ export function TasksPage() {
   const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [status, setStatus] = useState<'all' | TaskStatus>('all')
   const [priority, setPriority] = useState<'all' | TaskPriority>('all')
+  const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>('active')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [newProjectId, setNewProjectId] = useState('')
   const [newAssigneeId, setNewAssigneeId] = useState('')
   const [newTitle, setNewTitle] = useState('')
   const [newDod, setNewDod] = useState('')
-  const [newDueDate, setNewDueDate] = useState('')
+  const [newStartAt, setNewStartAt] = useState('')
+  const [newEndAt, setNewEndAt] = useState('')
   const [newEstHours, setNewEstHours] = useState(4)
   const [newPriority, setNewPriority] = useState<TaskPriority>('med')
   const [createError, setCreateError] = useState<string | null>(null)
@@ -44,6 +49,8 @@ export function TasksPage() {
   const [editTitle, setEditTitle] = useState('')
   const [editDod, setEditDod] = useState('')
   const [editDueDate, setEditDueDate] = useState('')
+  const [editStartAt, setEditStartAt] = useState('')
+  const [editEndAt, setEditEndAt] = useState('')
   const [editEstHours, setEditEstHours] = useState(4)
   const [editPriority, setEditPriority] = useState<TaskPriority>('med')
   const [editStatus, setEditStatus] = useState<TaskStatus>('todo')
@@ -66,12 +73,39 @@ export function TasksPage() {
     status,
     priority,
   })
+  const archivedTasksQuery = useArchivedTasks(archiveFilter === 'archived')
   const createTaskMutation = useCreateTaskMutation()
   const updateTaskMutation = useUpdateTaskMutation()
   const reassignTaskMutation = useReassignTaskMutation()
   const archiveTaskMutation = useArchiveTaskMutation()
+  const restoreTaskMutation = useRestoreTaskMutation()
 
-  const tasks = tasksQuery.data ?? []
+  const tasks = useMemo(() => {
+    if (archiveFilter !== 'archived') {
+      return tasksQuery.data ?? []
+    }
+    const q = search.trim().toLowerCase()
+    return (archivedTasksQuery.data ?? []).filter((task) => {
+      if (projectId !== 'all' && task.project_id !== projectId) return false
+      if (assigneeFilter !== 'all' && task.assignee_id !== assigneeFilter) return false
+      if (status !== 'all' && task.status !== status) return false
+      if (priority !== 'all' && task.priority !== priority) return false
+      if (!q) return true
+      return (
+        task.title.toLowerCase().includes(q) ||
+        (task.short_code ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [
+    archiveFilter,
+    archivedTasksQuery.data,
+    assigneeFilter,
+    priority,
+    projectId,
+    search,
+    status,
+    tasksQuery.data,
+  ])
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
   const projectMap = useMemo(
     () => new Map(projects.map((p) => [p.id, p.name])),
@@ -104,6 +138,7 @@ export function TasksPage() {
     setActionNotice(null)
     setActionError(null)
 
+    const derivedDueDate = newEndAt ? newEndAt.slice(0, 10) : ''
     const validation = validateCreateTaskInput({
       project_id: newProjectId,
       assignee_id: effectiveCreateAssigneeId,
@@ -111,7 +146,9 @@ export function TasksPage() {
       dod_criteria: newDod,
       priority: newPriority,
       est_hours: newEstHours,
-      due_date: newDueDate,
+      due_date: derivedDueDate,
+      start_at: newStartAt ? new Date(newStartAt).toISOString() : null,
+      end_at: newEndAt ? new Date(newEndAt).toISOString() : null,
     })
 
     if (!validation.ok) {
@@ -124,7 +161,8 @@ export function TasksPage() {
       setCreateOpen(false)
       setNewTitle('')
       setNewDod('')
-      setNewDueDate('')
+      setNewStartAt('')
+      setNewEndAt('')
       setNewAssigneeId('')
       setActionNotice('Task created successfully.')
     } catch (err) {
@@ -132,11 +170,21 @@ export function TasksPage() {
     }
   }
 
+  const toDateTimeLocal = (iso: string | null | undefined) => {
+    if (!iso) return ''
+    const d = new Date(iso)
+    if (Number.isNaN(d.getTime())) return ''
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+
   const openEditTask = (task: TaskRecord) => {
     setEditingTask(task)
     setEditTitle(task.title)
     setEditDod(task.dod_criteria)
     setEditDueDate(task.due_date)
+    setEditStartAt(toDateTimeLocal(task.start_at))
+    setEditEndAt(toDateTimeLocal(task.end_at))
     setEditEstHours(Number(task.est_hours))
     setEditPriority((task.priority as TaskPriority) || 'med')
     setEditStatus(task.status)
@@ -154,6 +202,8 @@ export function TasksPage() {
       title: editTitle,
       dod_criteria: editDod,
       due_date: editDueDate,
+      start_at: editStartAt ? new Date(editStartAt).toISOString() : null,
+      end_at: editEndAt ? new Date(editEndAt).toISOString() : null,
       est_hours: editEstHours,
       priority: editPriority,
       status: editStatus,
@@ -300,14 +350,27 @@ export function TasksPage() {
               </option>
             ))}
           </select>
-          <input
-            type="date"
-            required
-            value={newDueDate}
-            onChange={(e) => setNewDueDate(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-          />
-          <div className="flex gap-2">
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">Start Date & Time (Optional)</label>
+            <input
+              type="datetime-local"
+              value={newStartAt}
+              onChange={(e) => setNewStartAt(e.target.value)}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-muted-foreground">End Date & Time (Due) *</label>
+            <input
+              type="datetime-local"
+              required
+              value={newEndAt}
+              min={newStartAt || undefined}
+              onChange={(e) => setNewEndAt(e.target.value)}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+          <div className="flex items-end gap-2">
             <input
               type="number"
               min={0.5}
@@ -381,6 +444,18 @@ export function TasksPage() {
           ))}
         </select>
 
+        {canManage ? (
+          <select
+            aria-label="Filter by archive status"
+            value={archiveFilter}
+            onChange={(e) => setArchiveFilter(e.target.value as 'active' | 'archived')}
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="active">Active Tasks</option>
+            <option value="archived">Archived Tasks</option>
+          </select>
+        ) : null}
+
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value as 'all' | TaskStatus)}
@@ -427,73 +502,110 @@ export function TasksPage() {
                 <th className="px-4 py-3 font-medium">Task</th>
                 <th className="px-4 py-3 font-medium">Project</th>
                 <th className="px-4 py-3 font-medium">Assignee</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Priority</th>
-                <th className="px-4 py-3 font-medium">Due Date</th>
-                <th className="px-4 py-3 font-medium">Est. Hrs</th>
-                <th className="px-4 py-3 text-right font-medium">Actions</th>
+                <th className="whitespace-nowrap px-4 py-3 font-medium">Status</th>
+                <th className="whitespace-nowrap px-4 py-3 font-medium">Priority</th>
+                <th className="whitespace-nowrap px-4 py-3 font-medium">Schedule</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Est. Hrs</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {tasks.map((task) => {
                 const assigneeName = resolveTaskAssigneeName(task.assignee_id, employeesById)
                 return (
-                  <tr key={task.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3">
+                  <tr key={task.id} className="align-middle hover:bg-muted/30">
+                    <td className="max-w-xs px-4 py-3">
                       <div className="flex items-center gap-2 font-medium">
-                        <span>{task.title}</span>
+                        <span className="font-mono text-xs text-muted-foreground shrink-0">
+                          {formatShortCode('TSK', task.id, task.short_code)}
+                        </span>
+                        <span className="truncate">{task.title}</span>
                         {task.is_blocker ? (
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                    <td className="max-w-[180px] truncate px-4 py-3 text-muted-foreground">
                       {projectMap.get(task.project_id) ?? task.project_id}
                     </td>
-                    <td className="px-4 py-3 text-foreground">{assigneeName}</td>
-                    <td className="px-4 py-3 capitalize">{task.status.replace('_', ' ')}</td>
-                    <td className="px-4 py-3 capitalize">{task.priority}</td>
-                    <td className="px-4 py-3">{task.due_date}</td>
-                    <td className="px-4 py-3">{task.est_hours}h</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <Link to={`/tasks/${task.id}`}>
-                          <Button type="button" variant="outline" size="sm">
-                            <Eye className="mr-1.5 h-3.5 w-3.5" />
-                            View
-                          </Button>
-                        </Link>
+                    <td className="whitespace-nowrap px-4 py-3 text-foreground">{assigneeName}</td>
+                    <td className="whitespace-nowrap px-4 py-3 capitalize">{task.status.replace('_', ' ')}</td>
+                    <td className="whitespace-nowrap px-4 py-3 capitalize">{task.priority}</td>
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums">
+                      <div>{task.due_date}</div>
+                      {task.start_at || task.end_at ? (
+                        <div className="text-[11px] text-muted-foreground">
+                          {task.start_at ? new Date(task.start_at).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                          {' → '}
+                          {task.end_at ? new Date(task.end_at).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{task.est_hours}h</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {!task.deleted_at ? (
+                          <Link to={`/tasks/${task.id}`}>
+                            <Button type="button" variant="outline" size="sm">
+                              <Eye className="mr-1.5 h-3.5 w-3.5" />
+                              View
+                            </Button>
+                          </Link>
+                        ) : null}
                         {canManage ? (
-                          <>
+                          task.deleted_at ? (
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => openEditTask(task)}
+                              disabled={restoreTaskMutation.isPending}
+                              onClick={async () => {
+                                setActionError(null)
+                                try {
+                                  await restoreTaskMutation.mutateAsync(task.id)
+                                  setActionNotice(`Restored task "${task.title}".`)
+                                } catch (err) {
+                                  setActionError(
+                                    err instanceof Error ? err.message : 'Failed to restore task.',
+                                  )
+                                }
+                              }}
                             >
-                              <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                              Edit
+                              <ArchiveRestore className="mr-1.5 h-3.5 w-3.5" />
+                              Restore
                             </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openReassignModal(task)}
-                            >
-                              <UserCheck className="mr-1.5 h-3.5 w-3.5" />
-                              Reassign
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={archiveTaskMutation.isPending}
-                              onClick={() => setArchiveTarget(task)}
-                            >
-                              <Archive className="mr-1.5 h-3.5 w-3.5" />
-                              Archive
-                            </Button>
-                          </>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openEditTask(task)}
+                              >
+                                <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openReassignModal(task)}
+                              >
+                                <UserCheck className="mr-1.5 h-3.5 w-3.5" />
+                                Reassign
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={archiveTaskMutation.isPending}
+                                onClick={() => setArchiveTarget(task)}
+                              >
+                                <Archive className="mr-1.5 h-3.5 w-3.5" />
+                                Archive
+                              </Button>
+                            </>
+                          )
                         ) : null}
                       </div>
                     </td>
@@ -576,6 +688,25 @@ export function TasksPage() {
                   step={0.5}
                   value={editEstHours}
                   onChange={(e) => setEditEstHours(Number(e.target.value))}
+                  className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium">Start Date & Time</label>
+                <input
+                  type="datetime-local"
+                  value={editStartAt}
+                  onChange={(e) => setEditStartAt(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium">End Date & Time</label>
+                <input
+                  type="datetime-local"
+                  value={editEndAt}
+                  min={editStartAt || undefined}
+                  onChange={(e) => setEditEndAt(e.target.value)}
                   className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 />
               </div>

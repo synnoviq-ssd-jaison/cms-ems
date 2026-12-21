@@ -146,13 +146,16 @@ export function computeCrmReport(
     if (lead.deleted_at) {
       return false;
     }
-    if (filters.status && lead.stage !== filters.status) {
+    if (filters.status && lead.stage.toLowerCase() !== filters.status.toLowerCase()) {
       return false;
     }
     if (filters.employeeId && lead.owner_id !== filters.employeeId) {
       return false;
     }
-    return isDateInRange(lead.created_at, bounds.startDate, bounds.endDate);
+    return (
+      isDateInRange(lead.created_at, bounds.startDate, bounds.endDate) ||
+      isDateInRange(lead.updated_at, bounds.startDate, bounds.endDate)
+    );
   });
 
   const statusCounts = new Map<string, number>();

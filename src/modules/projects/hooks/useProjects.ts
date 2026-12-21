@@ -6,7 +6,9 @@ import type {
 import {
   archiveProject,
   getProjectById,
+  listArchivedProjects,
   listProjects,
+  restoreProject,
   updateProject,
   updateProjectStatus,
   type ProjectFilters,
@@ -19,6 +21,14 @@ export function useProjects(filters: ProjectFilters = {}) {
     queryKey: [...PROJECTS_QUERY_KEY, filters],
     queryFn: () => listProjects(filters),
     refetchInterval: 30_000,
+  })
+}
+
+export function useArchivedProjects(enabled = true) {
+  return useQuery({
+    queryKey: [...PROJECTS_QUERY_KEY, 'archived'],
+    queryFn: () => listArchivedProjects(),
+    enabled,
   })
 }
 
@@ -68,6 +78,16 @@ export function useArchiveProjectMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveProject(id),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
+  })
+}
+
+export function useRestoreProjectMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => restoreProject(id),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY }),
   })

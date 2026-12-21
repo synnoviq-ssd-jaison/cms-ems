@@ -25,6 +25,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
 import {
   useDirectoryEmployees,
@@ -278,7 +279,12 @@ export function EmployeeDirectoryPage() {
       header: 'Employee',
       cell: (employee) => (
         <div className="min-w-44">
-          <p className="font-medium text-foreground">{employee.full_name}</p>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-muted-foreground">
+              {formatShortCode('EMP', employee.id, (employee as EmployeeRecord & { short_code?: string | null }).short_code)}
+            </span>
+            <p className="font-medium text-foreground">{employee.full_name}</p>
+          </div>
           <p className="text-xs text-muted-foreground">{employee.email}</p>
         </div>
       ),

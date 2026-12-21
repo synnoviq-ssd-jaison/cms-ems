@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
 import { useTasks } from '@/modules/tasks/hooks/useTasks'
 import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
@@ -189,7 +190,12 @@ export function TimeLogsManagementPage() {
 
                 return (
                   <tr key={log.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3">{log.log_date}</td>
+                    <td className="px-4 py-3">
+                      <div>{log.log_date}</div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        {formatShortCode('TML', log.id, (log as typeof log & { short_code?: string | null }).short_code)}
+                      </div>
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium text-foreground">{employeeName}</span>

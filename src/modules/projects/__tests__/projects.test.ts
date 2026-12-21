@@ -20,6 +20,7 @@ const mockOrder = vi.fn()
 const mockSingle = vi.fn()
 const mockEq = vi.fn()
 const mockUpdate = vi.fn()
+const mockRpc = vi.fn().mockResolvedValue({ error: null })
 const mockGetCurrentAuthenticatedUser = vi.fn()
 
 vi.mock('@/modules/auth/services/auth.service', () => ({
@@ -59,6 +60,7 @@ vi.mock('@/lib/supabase', () => ({
         }
       },
     }),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }))
 
@@ -136,9 +138,9 @@ describe('projects & milestones module', () => {
     expect(mockUpdate).toHaveBeenCalledWith({ status: 'completed' })
 
     await archiveProject(syntheticProject.id)
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ deleted_at: expect.any(String) }),
-    )
+    expect(mockRpc).toHaveBeenCalledWith('archive_project', {
+      p_project_id: syntheticProject.id,
+    })
   })
 
   it('lists milestones, creates milestone, and updates QA signoff', async () => {

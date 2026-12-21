@@ -1,16 +1,56 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye, RefreshCw, Search } from 'lucide-react'
+import { Archive, ArchiveRestore, Eye, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useProjects } from '@/modules/projects/hooks/useProjects'
+import { useAuth } from '@/modules/auth'
+import { formatShortCode } from '@/lib/business-codes'
+import {
+  useArchiveProjectMutation,
+  useArchivedProjects,
+  useProjects,
+  useRestoreProjectMutation,
+} from '@/modules/projects/hooks/useProjects'
 import type { ProjectStatus } from '@/modules/projects/schemas/projects.schemas'
 
 export function ProjectsPage() {
+  const { user } = useAuth()
+  const canManageArchive =
+    user?.role === 'director' ||
+    user?.role === 'system_manager' ||
+    user?.role === 'dept_lead'
+
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<'all' | ProjectStatus>('all')
+  const [archiveFilter, setArchiveFilter] = useState<'active' | 'archived'>('active')
+  const [feedback, setFeedback] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   const projectsQuery = useProjects({ search, status })
-  const projects = projectsQuery.data ?? []
+  const archivedProjectsQuery = useArchivedProjects(
+    canManageArchive && archiveFilter === 'archived',
+  )
+  const archiveMutation = useArchiveProjectMutation()
+  const restoreMutation = useRestoreProjectMutation()
+
+  const activeQuery = archiveFilter === 'archived' ? archivedProjectsQuery : projectsQuery
+
+  const projects = useMemo(() => {
+    const raw =
+      archiveFilter === 'archived'
+        ? (archivedProjectsQuery.data ?? [])
+        : (projectsQuery.data ?? [])
+    if (archiveFilter !== 'archived') return raw
+    const q = search.trim().toLowerCase()
+    return raw.filter((project) => {
+      if (status !== 'all' && project.status !== status) return false
+      if (!q) return true
+      return (
+        project.name.toLowerCase().includes(q) ||
+        project.project_code.toLowerCase().includes(q) ||
+        (project.short_code ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [archiveFilter, archivedProjectsQuery.data, projectsQuery.data, search, status])
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
@@ -25,16 +65,40 @@ export function ProjectsPage() {
           type="button"
           variant="outline"
           size="sm"
-          disabled={projectsQuery.isFetching}
-          onClick={() => void projectsQuery.refetch()}
+          disabled={activeQuery.isFetching}
+          onClick={() => void activeQuery.refetch()}
         >
           <RefreshCw
             aria-hidden="true"
-            className={projectsQuery.isFetching ? 'mr-1.5 h-3.5 w-3.5 animate-spin' : 'mr-1.5 h-3.5 w-3.5'}
+            className={activeQuery.isFetching ? 'mr-1.5 h-3.5 w-3.5 animate-spin' : 'mr-1.5 h-3.5 w-3.5'}
           />
           Refresh
         </Button>
       </div>
+
+      {feedback ? (
+        <div
+          role="status"
+          className="flex items-center justify-between rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+        >
+          <span>{feedback}</span>
+          <button type="button" onClick={() => setFeedback(null)} className="underline">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="underline">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -48,6 +112,18 @@ export function ProjectsPage() {
             className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
+
+        {canManageArchive ? (
+          <select
+            aria-label="Filter projects by archive status"
+            value={archiveFilter}
+            onChange={(e) => setArchiveFilter(e.target.value as 'active' | 'archived')}
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+          >
+            <option value="active">Active Projects</option>
+            <option value="archived">Archived Projects</option>
+          </select>
+        ) : null}
 
         <select
           aria-label="Filter projects by status"
@@ -64,25 +140,25 @@ export function ProjectsPage() {
         </select>
       </div>
 
-      {projectsQuery.isLoading ? (
+      {activeQuery.isLoading ? (
         <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
           Loading projects...
         </div>
-      ) : projectsQuery.isError ? (
+      ) : activeQuery.isError ? (
         <div
           role="alert"
           className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
         >
           <span>
-            {projectsQuery.error instanceof Error
-              ? projectsQuery.error.message
+            {activeQuery.error instanceof Error
+              ? activeQuery.error.message
               : 'Failed to load projects.'}
           </span>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void projectsQuery.refetch()}
+            onClick={() => void activeQuery.refetch()}
           >
             Retry
           </Button>
@@ -107,22 +183,75 @@ export function ProjectsPage() {
             <tbody className="divide-y">
               {projects.map((project) => (
                 <tr key={project.id} className="hover:bg-muted/30">
-                  <td className="px-4 py-3 font-mono text-xs">{project.project_code}</td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    <div>{formatShortCode('PRJ', project.id, project.short_code)}</div>
+                    <div className="text-[11px] text-muted-foreground">{project.project_code}</div>
+                  </td>
                   <td className="px-4 py-3 font-medium">{project.name}</td>
                   <td className="px-4 py-3 capitalize">{project.status.replace('_', ' ')}</td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {project.start_date ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {project.target_end ?? '—'}
+                    {project.deadline ?? project.end_date ?? project.target_end ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Link to={`/projects/${project.id}`}>
-                      <Button type="button" variant="outline" size="sm">
-                        <Eye className="mr-1.5 h-3.5 w-3.5" />
-                        View Details
-                      </Button>
-                    </Link>
+                    <div className="inline-flex items-center justify-end gap-2">
+                      {!project.deleted_at ? (
+                        <Link to={`/projects/${project.id}`}>
+                          <Button type="button" variant="outline" size="sm">
+                            <Eye className="mr-1.5 h-3.5 w-3.5" />
+                            View Details
+                          </Button>
+                        </Link>
+                      ) : null}
+                      {canManageArchive ? (
+                        project.deleted_at ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={restoreMutation.isPending}
+                            onClick={async () => {
+                              setActionError(null)
+                              try {
+                                await restoreMutation.mutateAsync(project.id)
+                                setFeedback(`Restored project "${project.name}".`)
+                              } catch (err) {
+                                setActionError(
+                                  err instanceof Error ? err.message : 'Failed to restore project.',
+                                )
+                              }
+                            }}
+                          >
+                            <ArchiveRestore className="mr-1.5 h-3.5 w-3.5" />
+                            Restore
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={archiveMutation.isPending}
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            onClick={async () => {
+                              setActionError(null)
+                              try {
+                                await archiveMutation.mutateAsync(project.id)
+                                setFeedback(`Archived project "${project.name}".`)
+                              } catch (err) {
+                                setActionError(
+                                  err instanceof Error ? err.message : 'Failed to archive project.',
+                                )
+                              }
+                            }}
+                          >
+                            <Archive className="mr-1.5 h-3.5 w-3.5" />
+                            Archive
+                          </Button>
+                        )
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -13,8 +13,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useAuth } from '@/modules/auth'
+import { uploadLeaveDocument } from '@/modules/leaves/services/leaves.service'
+import { validateLeaveSubmission } from '@/modules/leaves/utils/leave-policy'
 import {
   createLeaveSchema,
   type CreateLeavePayload,
@@ -43,8 +47,11 @@ export function ApplyLeaveDialog({
   isSubmittingExternal = false,
   onSubmitLeave,
 }: ApplyLeaveDialogProps) {
+  const { user } = useAuth()
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false)
 
   const initialValues = useMemo<CreateLeavePayload>(() => {
     const today = getKolkataTodayString()
@@ -52,6 +59,8 @@ export function ApplyLeaveDialog({
       leave_type: 'annual',
       start_date: today,
       end_date: today,
+      reason: '',
+      document_url: null,
     }
   }, [])
 
@@ -67,13 +76,14 @@ export function ApplyLeaveDialog({
     defaultValues: initialValues,
   })
 
-  const [watchedStart, watchedEnd] = useWatch({
+  const [watchedStart, watchedEnd, watchedType] = useWatch({
     control,
-    name: ['start_date', 'end_date'],
+    name: ['start_date', 'end_date', 'leave_type'],
   })
 
   const calculatedDays = calculateLeaveDays(watchedStart ?? '', watchedEnd ?? '')
-  const busy = isSubmitting || isSubmittingExternal
+  const requiresDocument = calculatedDays > 2
+  const busy = isSubmitting || isSubmittingExternal || isUploadingDoc
 
   const handleCloseAttempt = (nextOpen: boolean) => {
     if (!nextOpen && isDirty && !busy) {
@@ -82,6 +92,7 @@ export function ApplyLeaveDialog({
     }
     if (!nextOpen) {
       setSubmitError(null)
+      setSelectedFile(null)
       reset(initialValues)
     }
     onOpenChange(nextOpen)
@@ -89,13 +100,40 @@ export function ApplyLeaveDialog({
 
   const handleReset = () => {
     setSubmitError(null)
+    setSelectedFile(null)
     reset(initialValues)
   }
 
   const onSubmit = async (values: CreateLeavePayload) => {
     setSubmitError(null)
+    const policyCheck = validateLeaveSubmission({
+      leaveType: values.leave_type,
+      startDate: values.start_date,
+      endDate: values.end_date,
+      reason: values.reason ?? '',
+      hasDocument: Boolean(selectedFile || values.document_url),
+    })
+
+    if (!policyCheck.ok) {
+      setSubmitError(policyCheck.message)
+      return
+    }
+
     try {
-      await onSubmitLeave(values)
+      let documentUrl = values.document_url ?? null
+      if (selectedFile) {
+        if (!user?.id) {
+          throw new Error('You must be signed in to upload a supporting document.')
+        }
+        setIsUploadingDoc(true)
+        documentUrl = await uploadLeaveDocument(user.id, selectedFile)
+      }
+      await onSubmitLeave({
+        ...values,
+        reason: (values.reason ?? '').trim(),
+        document_url: documentUrl,
+      })
+      setSelectedFile(null)
       reset(initialValues)
       onOpenChange(false)
     } catch (error) {
@@ -104,6 +142,8 @@ export function ApplyLeaveDialog({
           ? error.message
           : 'Unable to submit leave request.',
       )
+    } finally {
+      setIsUploadingDoc(false)
     }
   }
 
@@ -199,6 +239,50 @@ export function ApplyLeaveDialog({
                 />
               </FormField>
             </div>
+
+            <FormField
+              id="leave-reason"
+              label="Reason"
+              required
+              hint={
+                requiresDocument
+                  ? 'Detailed reason required (minimum 10 characters for >2 days).'
+                  : watchedType !== 'sick'
+                    ? 'Non-sick leave must be submitted at least 24 hours in advance (IST).'
+                    : 'Provide a clear reason for your leave request.'
+              }
+              error={errors.reason?.message}
+            >
+              <Textarea
+                id="leave-reason"
+                rows={3}
+                disabled={busy}
+                placeholder="Enter the reason for your leave request..."
+                {...register('reason')}
+              />
+            </FormField>
+
+            {requiresDocument ? (
+              <FormField
+                id="leave-document"
+                label="Supporting Document"
+                required
+                hint="Required for continuous leave exceeding 2 days (stored privately)."
+              >
+                <Input
+                  id="leave-document"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                  disabled={busy}
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                />
+                {selectedFile ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Selected: {selectedFile.name}
+                  </p>
+                ) : null}
+              </FormField>
+            ) : null}
 
             {submitError ? (
               <div

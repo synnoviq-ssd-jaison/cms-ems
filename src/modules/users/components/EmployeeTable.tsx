@@ -1,5 +1,6 @@
 import { Mail, Pencil, UserCheck, UserX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { formatShortCode } from '@/lib/business-codes'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 interface EmployeeTableProps {
@@ -44,7 +45,12 @@ export function EmployeeTable({
           {employees.map((employee) => (
             <tr key={employee.id} className="hover:bg-muted/30">
               <td className="px-4 py-3">
-                <div className="font-medium">{employee.full_name}</div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {formatShortCode('EMP', employee.id, (employee as EmployeeRecord & { short_code?: string | null }).short_code)}
+                  </span>
+                  <span className="font-medium">{employee.full_name}</span>
+                </div>
                 <div className="text-xs text-muted-foreground">{employee.email}</div>
               </td>
               <td className="px-4 py-3 capitalize">{employee.role.replace('_', ' ')}</td>

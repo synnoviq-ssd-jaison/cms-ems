@@ -9,6 +9,7 @@ import type {
 
 export interface TaskRecord {
   id: string
+  short_code?: string | null
   project_id: string
   milestone_id: string | null
   assignee_id: string
@@ -18,6 +19,8 @@ export interface TaskRecord {
   est_hours: number
   status: TaskStatus
   due_date: string
+  start_at?: string | null
+  end_at?: string | null
   blocked_by_task_id: string | null
   is_blocker: boolean
   blocker_reason: string | null
@@ -58,7 +61,7 @@ export class TasksModuleError extends Error {
 }
 
 const TASK_COLUMNS =
-  'id, project_id, milestone_id, assignee_id, title, dod_criteria, priority, est_hours, status, due_date, blocked_by_task_id, is_blocker, blocker_reason, blocker_impact, blocker_raised_at, blocker_target_at, blocker_resolved_at, blocker_resolution, is_revision, feedback_source, feedback_date, feedback_type, feedback_scope_impact, revision_approval, evidence_url, next_action, deleted_at, created_at, updated_at'
+  'id, short_code, project_id, milestone_id, assignee_id, title, dod_criteria, priority, est_hours, status, due_date, start_at, end_at, blocked_by_task_id, is_blocker, blocker_reason, blocker_impact, blocker_raised_at, blocker_target_at, blocker_resolved_at, blocker_resolution, is_revision, feedback_source, feedback_date, feedback_type, feedback_scope_impact, revision_approval, evidence_url, next_action, deleted_at, created_at, updated_at'
 
 async function assertAssigneeActive(assigneeId: string): Promise<void> {
   const { data, error } = await supabase
@@ -149,6 +152,8 @@ export async function createTask(input: CreateTaskPayload): Promise<TaskRecord> 
       est_hours: input.est_hours,
       status: input.status ?? 'todo',
       due_date: input.due_date,
+      start_at: input.start_at ?? null,
+      end_at: input.end_at ?? null,
       next_action: input.next_action?.trim() || null,
     })
 
@@ -184,6 +189,8 @@ export async function updateTask(id: string, input: UpdateTaskPayload): Promise<
   if (input.est_hours !== undefined) payload.est_hours = input.est_hours
   if (input.status !== undefined) payload.status = input.status
   if (input.due_date !== undefined) payload.due_date = input.due_date
+  if (input.start_at !== undefined) payload.start_at = input.start_at ?? null
+  if (input.end_at !== undefined) payload.end_at = input.end_at ?? null
   if (input.next_action !== undefined) payload.next_action = input.next_action?.trim() || null
 
   const { data, error } = await supabase
@@ -225,4 +232,22 @@ export async function archiveTask(id: string): Promise<void> {
   if (error) {
     throw new TasksModuleError('ARCHIVE_FAILED', error.message)
   }
+}
+
+export async function restoreTask(id: string): Promise<void> {
+  const { error } = await supabase.rpc('restore_task', {
+    p_task_id: id,
+  })
+
+  if (error) {
+    throw new TasksModuleError('RESTORE_FAILED', error.message)
+  }
+}
+
+export async function listArchivedTasks(): Promise<TaskRecord[]> {
+  const { data, error } = await supabase.rpc('list_archived_tasks')
+  if (error) {
+    throw new TasksModuleError('FETCH_FAILED', error.message)
+  }
+  return (data ?? []) as TaskRecord[]
 }

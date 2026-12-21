@@ -8,6 +8,7 @@ import type {
 
 export interface LeadRecord {
   id: string
+  short_code?: string | null
   client_id: string | null
   prospect_name: string
   country: string | null
@@ -59,7 +60,7 @@ function extractLeadRow(
 }
 
 const LEAD_COLUMNS =
-  'id, client_id, prospect_name, country, title, source, stage, owner_id, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
+  'id, short_code, client_id, prospect_name, country, title, source, stage, owner_id, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
 
 export async function listLeads(filters: LeadFilters = {}): Promise<LeadRecord[]> {
   let query = supabase
@@ -202,12 +203,29 @@ export async function updateLeadProposal(
 }
 
 export async function archiveLead(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('leads')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
+  const { error } = await supabase.rpc('archive_lead', {
+    p_lead_id: id,
+  })
 
   if (error) {
     throw new LeadsModuleError('ARCHIVE_FAILED', error.message)
   }
+}
+
+export async function restoreLead(id: string): Promise<void> {
+  const { error } = await supabase.rpc('restore_lead', {
+    p_lead_id: id,
+  })
+
+  if (error) {
+    throw new LeadsModuleError('RESTORE_FAILED', error.message)
+  }
+}
+
+export async function listArchivedLeads(): Promise<LeadRecord[]> {
+  const { data, error } = await supabase.rpc('list_archived_leads')
+  if (error) {
+    throw new LeadsModuleError('FETCH_FAILED', error.message)
+  }
+  return (data ?? []) as LeadRecord[]
 }

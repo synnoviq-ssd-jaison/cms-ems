@@ -2,8 +2,10 @@ export { ProjectsPage } from '@/modules/projects/pages/ProjectsPage'
 export { ProjectDetailsPage } from '@/modules/projects/pages/ProjectDetailsPage'
 export {
   useArchiveProjectMutation,
+  useArchivedProjects,
   useProject,
   useProjects,
+  useRestoreProjectMutation,
   useUpdateProjectMutation,
   useUpdateProjectStatusMutation,
 } from '@/modules/projects/hooks/useProjects'
@@ -18,7 +20,9 @@ export {
   ProjectsModuleError,
   archiveProject,
   getProjectById,
+  listArchivedProjects,
   listProjects,
+  restoreProject,
   updateProject,
   updateProjectStatus,
 } from '@/modules/projects/services/projects.service'

@@ -58,8 +58,13 @@ vi.mock('@/components/shared/ConfirmDialog', () => ({
 
 const mockArchiveMutateAsync = vi.fn()
 
+vi.mock('@/modules/auth', () => ({
+  useAuth: () => ({ user: { role: 'director' } }),
+}))
+
 vi.mock('@/modules/crm/hooks/useClients', () => ({
   useClients: (filters: unknown) => mockUseClients(filters),
+  useArchivedClients: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
   useCreateClientMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateClientMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useArchiveClientMutation: () => ({ mutateAsync: mockArchiveMutateAsync, isPending: false }),

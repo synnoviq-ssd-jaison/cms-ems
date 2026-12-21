@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, FolderGit2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,13 +11,20 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { FormField } from '@/components/shared/FormField'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
 import { useConvertLeadMutation } from '@/modules/crm/hooks/useConvertLead'
-import { convertLeadSchema } from '@/modules/crm/schemas/lead-conversion.schemas'
+import {
+  ALLOCATION_TYPES,
+  convertLeadSchema,
+  type AllocationType,
+} from '@/modules/crm/schemas/lead-conversion.schemas'
+import { listAllocationTeams } from '@/modules/crm/services/lead-conversion.service'
 import { getKolkataDateString } from '@/modules/crm/services/followups.service'
 import type { LeadRecord } from '@/modules/crm/services/leads.service'
+import { useDirectoryEmployees } from '@/modules/users'
 
 export interface ConvertLeadDialogProps {
   open: boolean
@@ -39,9 +47,39 @@ function ConvertLeadFormBody({
   const [targetDate, setTargetDate] = useState(() =>
     getKolkataDateString(new Date()),
   )
+  const [startDate, setStartDate] = useState('')
+  const [allocationType, setAllocationType] = useState<AllocationType | ''>('')
+  const [allocatedDepartment, setAllocatedDepartment] = useState('')
+  const [allocatedTeamId, setAllocatedTeamId] = useState('')
+  const [allocatedUserId, setAllocatedUserId] = useState('')
+  const [leadOwnerId, setLeadOwnerId] = useState('')
+
+  const employeesQuery = useDirectoryEmployees({ status: 'active' })
+  const teamsQuery = useQuery({
+    queryKey: ['allocation-teams'],
+    queryFn: listAllocationTeams,
+  })
+  const activeEmployees = useMemo(
+    () => (employeesQuery.data ?? []).filter((emp) => emp.is_active),
+    [employeesQuery.data],
+  )
+  const departments = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          activeEmployees
+            .map((emp) => emp.department?.trim())
+            .filter((dept): dept is string => Boolean(dept)),
+        ),
+      ).sort(),
+    [activeEmployees],
+  )
+
   const [fieldErrors, setFieldErrors] = useState<{
     projectName?: string
     targetDate?: string
+    endDate?: string
+    allocation?: string
   }>({})
   const [conversionError, setConversionError] = useState<string | null>(null)
 
@@ -53,16 +91,40 @@ function ConvertLeadFormBody({
       lead: lead.id,
       project_name: projectName,
       target_date: targetDate,
+      ...(startDate ? { start_date: startDate } : {}),
+      ...(allocationType ? { allocation_type: allocationType } : {}),
+      ...(allocationType === 'department' && allocatedDepartment
+        ? { allocated_department: allocatedDepartment }
+        : {}),
+      ...(allocationType === 'team' && allocatedTeamId
+        ? { allocated_team_id: allocatedTeamId }
+        : {}),
+      ...(allocationType === 'employee' && allocatedUserId
+        ? { allocated_user_id: allocatedUserId }
+        : {}),
+      ...(leadOwnerId ? { lead_owner_id: leadOwnerId } : {}),
     })
 
     if (!parsed.success) {
-      const nextErrors: { projectName?: string; targetDate?: string } = {}
+      const nextErrors: {
+        projectName?: string
+        targetDate?: string
+        endDate?: string
+        allocation?: string
+      } = {}
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === 'project_name') {
           nextErrors.projectName = issue.message
-        }
-        if (issue.path[0] === 'target_date') {
+        } else if (issue.path[0] === 'target_date') {
           nextErrors.targetDate = issue.message
+        } else if (issue.path[0] === 'end_date') {
+          nextErrors.endDate = issue.message
+        } else if (
+          issue.path[0] === 'allocated_department' ||
+          issue.path[0] === 'allocated_team_id' ||
+          issue.path[0] === 'allocated_user_id'
+        ) {
+          nextErrors.allocation = issue.message
         }
       }
       setFieldErrors(nextErrors)
@@ -125,27 +187,176 @@ function ConvertLeadFormBody({
         />
       </FormField>
 
-      <FormField
-        id={`convert-target-date-${lead.id}`}
-        label="Target Date"
-        required
-        hint="Target completion date (Asia/Kolkata)."
-        error={fieldErrors.targetDate}
-      >
-        <Input
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id={`convert-start-date-${lead.id}`} label="Start Date">
+          <Input
+            id={`convert-start-date-${lead.id}`}
+            type="date"
+            value={startDate}
+            disabled={convertMutation.isPending}
+            onChange={(event) => {
+              const nextStart = event.target.value
+              setStartDate(nextStart)
+              if (nextStart && targetDate && targetDate < nextStart) {
+                setTargetDate(nextStart)
+              }
+              if (fieldErrors.targetDate) {
+                setFieldErrors((prev) => ({ ...prev, targetDate: undefined }))
+              }
+            }}
+          />
+        </FormField>
+
+        <FormField
           id={`convert-target-date-${lead.id}`}
-          type="date"
-          value={targetDate}
-          disabled={convertMutation.isPending}
-          aria-invalid={fieldErrors.targetDate ? 'true' : 'false'}
-          onChange={(event) => {
-            setTargetDate(event.target.value)
-            if (fieldErrors.targetDate) {
-              setFieldErrors((prev) => ({ ...prev, targetDate: undefined }))
-            }
-          }}
-        />
-      </FormField>
+          label="Target Date (Deadline)"
+          required
+          hint="Target completion deadline (Asia/Kolkata)."
+          error={fieldErrors.targetDate}
+        >
+          <Input
+            id={`convert-target-date-${lead.id}`}
+            type="date"
+            value={targetDate}
+            min={startDate || undefined}
+            disabled={convertMutation.isPending}
+            aria-invalid={fieldErrors.targetDate ? 'true' : 'false'}
+            onChange={(event) => {
+              setTargetDate(event.target.value)
+              if (fieldErrors.targetDate) {
+                setFieldErrors((prev) => ({ ...prev, targetDate: undefined }))
+              }
+            }}
+          />
+        </FormField>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id={`convert-allocation-type-${lead.id}`} label="Allocation Type">
+          <Select
+            id={`convert-allocation-type-${lead.id}`}
+            value={allocationType}
+            disabled={convertMutation.isPending}
+            onChange={(event) => {
+              const next = event.target.value as AllocationType | ''
+              setAllocationType(next)
+              setAllocatedDepartment('')
+              setAllocatedTeamId('')
+              setAllocatedUserId('')
+              if (fieldErrors.allocation) {
+                setFieldErrors((prev) => ({ ...prev, allocation: undefined }))
+              }
+            }}
+          >
+            <option value="">Default (Lead Owner)</option>
+            {ALLOCATION_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+
+        <FormField id={`convert-project-owner-${lead.id}`} label="Project Owner">
+          <Select
+            id={`convert-project-owner-${lead.id}`}
+            value={leadOwnerId}
+            disabled={convertMutation.isPending}
+            onChange={(event) => setLeadOwnerId(event.target.value)}
+          >
+            <option value="">Keep lead owner</option>
+            {activeEmployees.map((emp) => (
+              <option key={emp.id} value={emp.id}>
+                {emp.full_name} ({emp.role})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </div>
+
+      {allocationType === 'department' ? (
+        <FormField
+          id={`convert-dept-${lead.id}`}
+          label="Target Department"
+          required
+          error={fieldErrors.allocation}
+        >
+          <Select
+            id={`convert-dept-${lead.id}`}
+            value={allocatedDepartment}
+            disabled={convertMutation.isPending}
+            onChange={(event) => {
+              setAllocatedDepartment(event.target.value)
+              if (fieldErrors.allocation) {
+                setFieldErrors((prev) => ({ ...prev, allocation: undefined }))
+              }
+            }}
+          >
+            <option value="">Select department...</option>
+            {departments.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      ) : null}
+
+      {allocationType === 'team' ? (
+        <FormField
+          id={`convert-team-${lead.id}`}
+          label="Target Team"
+          required
+          error={fieldErrors.allocation}
+        >
+          <Select
+            id={`convert-team-${lead.id}`}
+            value={allocatedTeamId}
+            disabled={convertMutation.isPending}
+            onChange={(event) => {
+              setAllocatedTeamId(event.target.value)
+              if (fieldErrors.allocation) {
+                setFieldErrors((prev) => ({ ...prev, allocation: undefined }))
+              }
+            }}
+          >
+            <option value="">Select team...</option>
+            {(teamsQuery.data ?? []).map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name} ({team.department})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      ) : null}
+
+      {allocationType === 'employee' ? (
+        <FormField
+          id={`convert-employee-${lead.id}`}
+          label="Target Employee"
+          required
+          error={fieldErrors.allocation}
+        >
+          <Select
+            id={`convert-employee-${lead.id}`}
+            value={allocatedUserId}
+            disabled={convertMutation.isPending}
+            onChange={(event) => {
+              setAllocatedUserId(event.target.value)
+              if (fieldErrors.allocation) {
+                setFieldErrors((prev) => ({ ...prev, allocation: undefined }))
+              }
+            }}
+          >
+            <option value="">Select employee...</option>
+            {activeEmployees.map((emp) => (
+              <option key={emp.id} value={emp.id}>
+                {emp.full_name} ({emp.department || emp.role})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      ) : null}
 
       {conversionError ? (
         <div

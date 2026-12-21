@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { optionalPhoneSchema } from '@/lib/phone'
 
 export const clientStatusSchema = z.enum(['Active', 'Archived'])
 
@@ -18,6 +19,7 @@ export const clientFormSchema = z.object({
     .trim()
     .min(1, 'Contact email is required.')
     .email('Enter a valid email address.'),
+  contactPhone: optionalPhoneSchema('IN'),
   city: z
     .string()
     .trim()

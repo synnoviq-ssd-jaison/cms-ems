@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
+import { PhoneInput } from '@/components/shared/PhoneInput'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { clientFormSchema } from '@/modules/crm/schemas/clients.schemas'
 import type { Client, ClientFormInput } from '@/modules/crm/types/crm.types'
@@ -21,6 +22,7 @@ const EMPTY_CLIENT_VALUES: ClientFormInput = {
   companyName: '',
   contactName: '',
   contactEmail: '',
+  contactPhone: '',
   city: '',
 }
 
@@ -30,6 +32,7 @@ function toClientFormValues(client: Client | null): ClientFormInput {
     companyName: client.companyName,
     contactName: client.contactName,
     contactEmail: client.contactEmail,
+    contactPhone: client.contactPhone ?? '',
     city: client.city,
   }
 }
@@ -55,6 +58,7 @@ export function ClientFormDialog({
   const isEditMode = editingClient !== null
 
   const {
+    control,
     register,
     handleSubmit,
     reset,
@@ -165,6 +169,28 @@ export function ClientFormDialog({
                   disabled={isSubmitting}
                   aria-invalid={errors.contactEmail ? 'true' : 'false'}
                   {...register('contactEmail')}
+                />
+              </FormField>
+
+              <FormField
+                id="client-contact-phone"
+                label="Contact Number"
+                error={errors.contactPhone?.message}
+              >
+                <Controller
+                  name="contactPhone"
+                  control={control}
+                  render={({ field }) => (
+                    <PhoneInput
+                      id="client-contact-phone"
+                      name={field.name}
+                      value={field.value ?? ''}
+                      onChange={(nextValue) => field.onChange(nextValue)}
+                      onBlur={field.onBlur}
+                      disabled={isSubmitting}
+                      aria-invalid={errors.contactPhone ? 'true' : 'false'}
+                    />
+                  )}
                 />
               </FormField>
 

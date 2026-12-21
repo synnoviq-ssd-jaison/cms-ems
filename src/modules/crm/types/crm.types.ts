@@ -4,9 +4,11 @@ export type ClientStatus = 'Active' | 'Archived'
 
 export interface Client {
   id: string
+  shortCode?: string | null
   companyName: string
   contactName: string
   contactEmail: string
+  contactPhone?: string
   accountOwner: string
   status: ClientStatus
   isArchived?: boolean
@@ -20,6 +22,7 @@ export interface CreateClientInput {
   companyName: string
   contactName: string
   contactEmail: string
+  contactPhone?: string
   city: string
 }
 

@@ -3,6 +3,7 @@ export { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 export { CrmProvider } from '@/modules/crm/hooks/CrmProvider'
 export {
   useArchiveClientMutation,
+  useArchivedClients,
   useClients,
   useCreateClientMutation,
   useRestoreClientMutation,
@@ -10,9 +11,11 @@ export {
 } from '@/modules/crm/hooks/useClients'
 export {
   useArchiveLeadMutation,
+  useArchivedLeads,
   useCreateLeadMutation,
   useLead,
   useLeads,
+  useRestoreLeadMutation,
   useUpdateLeadFollowUpMutation,
   useUpdateLeadMutation,
   useUpdateLeadStageMutation,

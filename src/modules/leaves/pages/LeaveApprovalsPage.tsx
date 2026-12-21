@@ -23,6 +23,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
 import {
   useLeaves,
@@ -254,9 +255,10 @@ function AuthorizedLeaveApprovalsWorkspace() {
   const handleConfirmDecision = async (
     leaveId: string,
     decision: LeaveDecision,
+    note?: string,
   ) => {
     setErrorMessage(null)
-    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision })
+    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision, note })
     const targetLeave = activeSourceLeaves.find((item) => item.id === leaveId)
     const employeeName = targetLeave
       ? (employeesById.get(targetLeave.user_id)?.full_name ??
@@ -340,9 +342,23 @@ function AuthorizedLeaveApprovalsWorkspace() {
       header: 'Status',
       cell: (leave) => (
         <div className="space-y-0.5">
-          <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
-            {formatLeaveStatusLabel(leave.status)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant={getLeaveStatusBadgeVariant(leave.status)}>
+              {formatLeaveStatusLabel(leave.status)}
+            </Badge>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {formatShortCode('LV', leave.id, leave.short_code)}
+            </span>
+          </div>
+          {leave.status === 'approved' && leave.payment_classification ? (
+            <p className="text-[11px] text-muted-foreground">
+              {leave.payment_classification === 'paid'
+                ? `Paid (${leave.paid_days ?? 0}d)`
+                : leave.payment_classification === 'partially_paid'
+                  ? `Partially Paid (${leave.paid_days ?? 0}d paid / ${leave.unpaid_days ?? 0}d unpaid)`
+                  : `Unpaid (${leave.unpaid_days ?? 0}d)`}
+            </p>
+          ) : null}
           {leave.approved_by ? (
             <p className="text-[11px] text-muted-foreground">
               by {employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by}

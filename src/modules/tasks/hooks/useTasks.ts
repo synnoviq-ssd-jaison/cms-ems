@@ -8,9 +8,11 @@ import {
   archiveTask,
   createTask,
   getTaskById,
+  listArchivedTasks,
   listMyTasks,
   listTasks,
   reassignTask,
+  restoreTask,
   updateMyTask,
   updateTask,
   type TaskFilters,
@@ -27,6 +29,14 @@ export function useTasks(
     queryFn: () => listTasks(filters),
     enabled: options?.enabled ?? true,
     refetchInterval: 30_000,
+  })
+}
+
+export function useArchivedTasks(enabled = true) {
+  return useQuery({
+    queryKey: [...TASKS_QUERY_KEY, 'archived'],
+    queryFn: () => listArchivedTasks(),
+    enabled,
   })
 }
 
@@ -117,6 +127,17 @@ export function useArchiveTaskMutation() {
 
   return useMutation({
     mutationFn: (id: string) => archiveTask(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY })
+    },
+  })
+}
+
+export function useRestoreTaskMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => restoreTask(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY })
     },

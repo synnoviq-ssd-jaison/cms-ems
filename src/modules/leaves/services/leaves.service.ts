@@ -7,10 +7,17 @@ import type {
 
 export interface LeaveRecord {
   id: string
+  short_code?: string | null
   user_id: string
   start_date: string
   end_date: string
   leave_type: string
+  reason?: string | null
+  document_url?: string | null
+  paid_days?: number | null
+  unpaid_days?: number | null
+  payment_classification?: 'paid' | 'partially_paid' | 'unpaid' | null
+  rejection_note?: string | null
   status: ReviewStatus
   approved_by: string | null
   deleted_at: string | null
@@ -36,7 +43,7 @@ export class LeavesModuleError extends Error {
 }
 
 const LEAVE_COLUMNS =
-  'id, user_id, start_date, end_date, leave_type, status, approved_by, deleted_at, created_at, updated_at'
+  'id, short_code, user_id, start_date, end_date, leave_type, reason, document_url, paid_days, unpaid_days, payment_classification, rejection_note, status, approved_by, deleted_at, created_at, updated_at'
 
 export async function listLeaves(filters: LeaveFilters = {}): Promise<LeaveRecord[]> {
   let query = supabase
@@ -137,6 +144,99 @@ export async function reviewLeaveRequest(input: ReviewLeavePayload): Promise<voi
   if (error) {
     const lower = error.message.toLowerCase()
     if (lower.includes('permission') || lower.includes('unauthorized') || lower.includes('not allowed')) {
+      throw new LeavesModuleError('UNAUTHORIZED', 'You are not authorized to review this leave.')
+    }
+    throw new LeavesModuleError('REVIEW_FAILED', error.message)
+  }
+}
+
+export async function uploadLeaveDocument(
+  userId: string,
+  file: File,
+): Promise<string> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+  const storagePath = `${userId}/${Date.now()}-${safeName}`
+  const { error } = await supabase.storage
+    .from('leave-documents')
+    .upload(storagePath, file, { upsert: false })
+
+  if (error) {
+    throw new LeavesModuleError('UPLOAD_FAILED', error.message)
+  }
+
+  return storagePath
+}
+
+export async function getLeaveDocumentSignedUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from('leave-documents')
+    .createSignedUrl(path, 300)
+
+  if (error || !data?.signedUrl) {
+    throw new LeavesModuleError(
+      'DOCUMENT_URL_FAILED',
+      error?.message ?? 'Unable to generate document link.',
+    )
+  }
+
+  return data.signedUrl
+}
+
+export async function submitLeaveWithPolicy(
+  userId: string,
+  input: CreateLeavePayload,
+): Promise<LeaveRecord> {
+  const { data: overlapping, error: overlapError } = await supabase
+    .from('leaves')
+    .select('id')
+    .eq('user_id', userId)
+    .in('status', ['pending', 'approved'])
+    .is('deleted_at', null)
+    .lte('start_date', input.end_date)
+    .gte('end_date', input.start_date)
+    .limit(1)
+
+  if (overlapError) {
+    throw new LeavesModuleError('CHECK_FAILED', overlapError.message)
+  }
+
+  if (overlapping && overlapping.length > 0) {
+    throw new LeavesModuleError(
+      'OVERLAPPING_LEAVE',
+      'You already have a pending or approved leave overlapping these dates.',
+    )
+  }
+
+  const { data, error } = await supabase.rpc('submit_leave_request', {
+    p_start_date: input.start_date,
+    p_end_date: input.end_date,
+    p_leave_type: input.leave_type.trim(),
+    p_reason: (input.reason ?? '').trim(),
+    p_document_url: input.document_url?.trim() || null,
+  })
+
+  if (error || typeof data !== 'string') {
+    throw new LeavesModuleError(
+      'CREATE_FAILED',
+      error?.message ?? 'Failed to submit leave request.',
+    )
+  }
+
+  return getLeaveById(data)
+}
+
+export async function reviewLeaveWithPolicy(
+  input: ReviewLeavePayload,
+): Promise<void> {
+  const { error } = await supabase.rpc('review_leave_with_policy', {
+    p_leave_id: input.leave_id,
+    p_decision: input.decision,
+    p_note: input.note?.trim() || null,
+  })
+
+  if (error) {
+    const lower = error.message.toLowerCase()
+    if (lower.includes('permission') || lower.includes('unauthorized') || lower.includes('not allowed') || lower.includes('not authorized')) {
       throw new LeavesModuleError('UNAUTHORIZED', 'You are not authorized to review this leave.')
     }
     throw new LeavesModuleError('REVIEW_FAILED', error.message)

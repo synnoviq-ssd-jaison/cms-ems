@@ -6,6 +6,7 @@ import type {
 
 export interface ProjectRecord {
   id: string
+  short_code?: string | null
   project_code: string
   client_id: string
   lead_id: string | null
@@ -14,8 +15,14 @@ export interface ProjectRecord {
   deliverables: string | null
   agreement_reference: string | null
   lead_owner_id: string
+  allocation_type?: 'department' | 'team' | 'employee' | null
+  allocated_department?: string | null
+  allocated_team_id?: string | null
+  allocated_user_id?: string | null
   start_date: string | null
   target_end: string | null
+  end_date?: string | null
+  deadline?: string | null
   status: ProjectStatus | string
   drive_folder_url: string | null
   deleted_at: string | null
@@ -55,7 +62,7 @@ function extractProjectRow(
 }
 
 const PROJECT_COLUMNS =
-  'id, project_code, client_id, lead_id, name, scope_summary, deliverables, agreement_reference, lead_owner_id, start_date, target_end, status, drive_folder_url, deleted_at, created_at, updated_at'
+  'id, short_code, project_code, client_id, lead_id, name, scope_summary, deliverables, agreement_reference, lead_owner_id, allocation_type, allocated_department, allocated_team_id, allocated_user_id, start_date, target_end, end_date, deadline, status, drive_folder_url, deleted_at, created_at, updated_at'
 
 function escapeIlikePattern(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&')
@@ -144,12 +151,29 @@ export async function updateProjectStatus(
 }
 
 export async function archiveProject(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('projects')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
+  const { error } = await supabase.rpc('archive_project', {
+    p_project_id: id,
+  })
 
   if (error) {
     throw new ProjectsModuleError('ARCHIVE_FAILED', error.message)
   }
+}
+
+export async function restoreProject(id: string): Promise<void> {
+  const { error } = await supabase.rpc('restore_project', {
+    p_project_id: id,
+  })
+
+  if (error) {
+    throw new ProjectsModuleError('RESTORE_FAILED', error.message)
+  }
+}
+
+export async function listArchivedProjects(): Promise<ProjectRecord[]> {
+  const { data, error } = await supabase.rpc('list_archived_projects')
+  if (error) {
+    throw new ProjectsModuleError('FETCH_FAILED', error.message)
+  }
+  return (data ?? []) as ProjectRecord[]
 }

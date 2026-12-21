@@ -286,7 +286,7 @@ describe('EMS QA - leaves & time-logs edge and error handling', () => {
     expect(Object.keys(rpcArgs).sort()).toEqual(['decision', 'leave_id'])
 
     expect(leaveDecisionDialogSource).not.toContain('Required before submitting rejection via review_leave')
-    expect(leaveDecisionDialogSource).toContain('not stored by review_leave RPC')
+    expect(leaveDecisionDialogSource).toContain('Saved with the rejected leave record.')
     expect(leaveDecisionDialogSource).toContain('key={`${leave.id}-${decision}`}')
   })
 })

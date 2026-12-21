@@ -32,6 +32,7 @@ import { StatusFilter, type FilterOption } from '@/components/shared/StatusFilte
 import { EmptyState } from '@/components/shared/EmptyState'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
+import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
 import { useLeaves, useMyLeaves, type LeaveRecord } from '@/modules/leaves'
 import { calculateLeaveDays } from '@/modules/leaves/utils/leave-helpers'
@@ -462,7 +463,7 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
               <div className="rounded-lg border border-border p-3">
                 <dt className="text-muted-foreground">Employee ID</dt>
                 <dd className="mt-1 truncate font-mono font-medium text-foreground">
-                  {employee.id}
+                  {formatShortCode('EMP', employee.id, (employee as typeof employee & { short_code?: string | null }).short_code)}
                 </dd>
               </div>
               <div className="rounded-lg border border-border p-3 sm:col-span-2">

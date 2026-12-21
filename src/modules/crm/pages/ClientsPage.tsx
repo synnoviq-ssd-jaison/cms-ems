@@ -22,9 +22,12 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { useAuth } from '@/modules/auth'
+import { formatShortCode } from '@/lib/business-codes'
 import { CLIENT_STATUS_OPTIONS } from '@/modules/crm/constants/crm.constants'
 import {
   useArchiveClientMutation,
+  useArchivedClients,
   useClients,
   useCreateClientMutation,
   useRestoreClientMutation,
@@ -47,6 +50,11 @@ const STATUS_FILTER_OPTIONS: readonly FilterOption<ClientStatusFilter>[] = [
 
 export function ClientsPage() {
   const { openDrawer } = useLayoutContext()
+  const { user } = useAuth()
+  const canManageArchive =
+    user?.role === 'director' ||
+    user?.role === 'system_manager' ||
+    user?.role === 'dept_lead'
   const [searchParams, setSearchParams] = useSearchParams()
 
   const searchQuery = searchParams.get('q') ?? ''
@@ -63,12 +71,25 @@ export function ClientsPage() {
   const clientsQuery = useClients({
     includeArchived: statusFilter !== 'Active',
   })
+  const archivedClientsQuery = useArchivedClients(
+    canManageArchive && statusFilter !== 'Active',
+  )
   const createClientMutation = useCreateClientMutation()
   const updateClientMutation = useUpdateClientMutation()
   const archiveClientMutation = useArchiveClientMutation()
   const restoreClientMutation = useRestoreClientMutation()
 
-  const clients = useMemo(() => clientsQuery.data ?? [], [clientsQuery.data])
+  const clients = useMemo(() => {
+    const active = clientsQuery.data ?? []
+    const archived = archivedClientsQuery.data ?? []
+    if (statusFilter === 'Active') return active
+    const seen = new Set(active.map((c) => c.id))
+    const merged = [...active, ...archived.filter((c) => !seen.has(c.id))]
+    if (statusFilter === 'Archived') {
+      return merged.filter((c) => c.isArchived)
+    }
+    return merged
+  }, [clientsQuery.data, archivedClientsQuery.data, statusFilter])
 
   const handleSearchChange = useCallback(
     (value: string) => {
@@ -183,8 +204,10 @@ export function ClientsPage() {
       if (!query) return true
       return (
         client.companyName.toLowerCase().includes(query) ||
+        (client.shortCode ?? '').toLowerCase().includes(query) ||
         client.contactName.toLowerCase().includes(query) ||
         client.contactEmail.toLowerCase().includes(query) ||
+        (client.contactPhone ?? '').toLowerCase().includes(query) ||
         client.city.toLowerCase().includes(query)
       )
     })
@@ -204,7 +227,12 @@ export function ClientsPage() {
       header: 'Company',
       cell: (client) => (
         <div className="min-w-44">
-          <p className="font-medium text-foreground">{client.companyName}</p>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs text-muted-foreground">
+              {formatShortCode('CLT', client.id, client.shortCode)}
+            </span>
+            <p className="font-medium text-foreground">{client.companyName}</p>
+          </div>
           <p className="text-xs text-muted-foreground">
             {client.city || 'No location'}
           </p>
@@ -220,6 +248,9 @@ export function ClientsPage() {
           <p className="text-xs text-muted-foreground">
             {client.contactEmail || '—'}
           </p>
+          {client.contactPhone ? (
+            <p className="text-xs text-muted-foreground">{client.contactPhone}</p>
+          ) : null}
         </div>
       ),
     },

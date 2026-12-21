@@ -18,6 +18,7 @@ const mockSingle = vi.fn()
 const mockInsert = vi.fn()
 const mockUpdate = vi.fn()
 const mockSelect = vi.fn()
+const mockRpc = vi.fn().mockResolvedValue({ error: null })
 
 const mockGetCurrentAuthenticatedUser = vi.fn()
 
@@ -77,6 +78,7 @@ vi.mock('@/lib/supabase', () => ({
         }
       },
     }),
+    rpc: (...args: unknown[]) => mockRpc(...args),
   },
 }))
 
@@ -126,6 +128,29 @@ describe('clients module', () => {
         contactName: 'Jane Synthetic',
         contactEmail: 'invalid-email',
         city: 'Austin',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      clientFormSchema.safeParse({
+        companyName: 'Synthetic Corp',
+        contactName: 'Jane Synthetic',
+        contactEmail: 'jane@synthetic.test',
+        contactPhone: '9876543210',
+        city: 'India',
+      }),
+    ).toMatchObject({
+      success: true,
+      data: { contactPhone: '+919876543210' },
+    })
+
+    expect(
+      clientFormSchema.safeParse({
+        companyName: 'Synthetic Corp',
+        contactName: 'Jane Synthetic',
+        contactEmail: 'jane@synthetic.test',
+        contactPhone: '12345',
+        city: 'India',
       }).success,
     ).toBe(false)
   })
@@ -188,9 +213,9 @@ describe('clients module', () => {
     })
 
     await archiveClient('client-1')
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ deleted_at: expect.any(String) }),
-    )
+    expect(mockRpc).toHaveBeenCalledWith('archive_client', {
+      p_client_id: 'client-1',
+    })
   })
 
   it('unwraps array responses from proxy and rejects empty arrays on create/update', async () => {

@@ -12,10 +12,14 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { INITIAL_MOCK_NOTIFICATIONS } from '@/modules/dashboard/services/dashboard.mock'
-import type { AppNotification } from '@/modules/dashboard/types/dashboard.types'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { useAuth } from '@/modules/auth'
+import {
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+  useMyNotifications,
+} from '@/modules/notifications/hooks/useNotifications'
+import type { NotificationRecord } from '@/modules/notifications/services/notifications.service'
 import { cn } from '@/lib/utils'
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -54,9 +58,10 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const { user, signOut } = useAuth()
   const [profileOpen, setProfileOpen] = useState(false)
-  const [notifications, setNotifications] = useState<AppNotification[]>(() => [
-    ...INITIAL_MOCK_NOTIFICATIONS,
-  ])
+  const notificationsQuery = useMyNotifications()
+  const markReadMutation = useMarkNotificationReadMutation()
+  const markAllReadMutation = useMarkAllNotificationsReadMutation()
+  const notifications = notificationsQuery.data ?? []
 
   const notificationsRef = useRef<HTMLDivElement | null>(null)
   const profileRef = useRef<HTMLDivElement | null>(null)
@@ -72,7 +77,7 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
           : location.pathname.startsWith('/tasks/')
             ? 'Task Details'
             : 'Workspace')
-  const unreadCount = notifications.filter((item) => !item.read).length
+  const unreadCount = notifications.filter((item) => !item.is_read).length
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
@@ -113,7 +118,17 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
   }
 
   const markAllRead = () => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })))
+    void markAllReadMutation.mutateAsync()
+  }
+
+  const handleNotificationClick = (item: NotificationRecord) => {
+    if (!item.is_read) {
+      void markReadMutation.mutateAsync(item.id)
+    }
+    setNotificationsOpen(false)
+    if (item.link_path) {
+      navigate(item.link_path)
+    }
   }
 
   return (
@@ -186,8 +201,10 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
             {unreadCount > 0 ? (
               <span
                 aria-hidden="true"
-                className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive"
-              />
+                className="absolute -top-0.5 -right-0.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
             ) : null}
           </Button>
 
@@ -201,40 +218,54 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
                 <div>
                   <p className="text-xs font-semibold">Notifications</p>
                   <p className="text-[11px] text-muted-foreground">
-                    Synthetic operational alerts
+                    {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
                   </p>
                 </div>
                 {unreadCount > 0 ? (
                   <button
                     type="button"
+                    disabled={markAllReadMutation.isPending}
                     onClick={markAllRead}
-                    className="rounded-sm text-[11px] font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="rounded-sm text-[11px] font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
                   >
                     Mark all read
                   </button>
                 ) : null}
               </div>
-              <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-                {notifications.map((item) => (
-                  <li
-                    key={item.id}
-                    className={cn(
-                      'rounded-lg border border-border/70 p-2.5 text-xs',
-                      item.read ? 'bg-background' : 'bg-muted/50',
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-medium text-foreground">{item.title}</p>
-                      <span className="shrink-0 text-[10px] text-muted-foreground">
-                        {item.timeAgo}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                      {item.detail}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              {notifications.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No notifications yet.
+                </p>
+              ) : (
+                <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+                  {notifications.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleNotificationClick(item)}
+                        className={cn(
+                          'w-full rounded-lg border border-border/70 p-2.5 text-left text-xs transition-colors hover:bg-muted/70',
+                          item.is_read ? 'bg-background' : 'bg-muted/50',
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-medium text-foreground">{item.title}</p>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {new Date(item.created_at).toLocaleDateString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                          {item.description}
+                        </p>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ) : null}
         </div>

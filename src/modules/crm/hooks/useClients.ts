@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveClient,
   createClient,
+  listArchivedClients,
   listClients,
   restoreClient,
   updateClient,
@@ -15,6 +16,14 @@ export function useClients(filters: ClientFilters = {}) {
   return useQuery({
     queryKey: [...CLIENTS_QUERY_KEY, filters],
     queryFn: () => listClients(filters),
+  })
+}
+
+export function useArchivedClients(enabled = true) {
+  return useQuery({
+    queryKey: [...CLIENTS_QUERY_KEY, 'archived'],
+    queryFn: () => listArchivedClients(),
+    enabled,
   })
 }
 

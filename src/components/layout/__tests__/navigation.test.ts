@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getNavItemsForRole } from '@/components/layout/navigation'
+import {
+  getNavEntriesForRole,
+  getNavItemsForRole,
+  isPathInNavGroup,
+} from '@/components/layout/navigation'
 
 describe('role-based sidebar navigation', () => {
   it('allows director access to Dashboard, Clients, Leads, User Management, Finance, and Commercial Review without My Submissions', () => {
@@ -87,5 +91,51 @@ describe('role-based sidebar navigation', () => {
     expect(getNavItemsForRole(null, true)).toEqual([])
     expect(getNavItemsForRole(undefined, true)).toEqual([])
     expect(getNavItemsForRole('invalid_role' as never, true)).toEqual([])
+    expect(getNavEntriesForRole('director', false)).toEqual([])
+  })
+
+  it('groups Tasks and Employee Directory dropdowns with role-based filtering and active path matching', () => {
+    const directorEntries = getNavEntriesForRole('director', true)
+    const tasksGroup = directorEntries.find((e) => e.type === 'group' && e.id === 'tasks')
+    const empGroup = directorEntries.find(
+      (e) => e.type === 'group' && e.id === 'employee-directory',
+    )
+
+    expect(tasksGroup?.type).toBe('group')
+    if (tasksGroup?.type === 'group') {
+      expect(tasksGroup.items.map((i) => i.label)).toEqual([
+        'Task Management',
+        'My Tasks',
+        'Time Log',
+        'My Time Log',
+      ])
+      expect(isPathInNavGroup('/tasks/123', tasksGroup)).toBe(true)
+      expect(isPathInNavGroup('/clients', tasksGroup)).toBe(false)
+    }
+
+    expect(empGroup?.type).toBe('group')
+    if (empGroup?.type === 'group') {
+      expect(empGroup.items.map((i) => i.label)).toEqual([
+        'Employee Directory',
+        'Leave Management',
+        'Leave Approval',
+        'User Management',
+      ])
+    }
+
+    const employeeEntries = getNavEntriesForRole('employee', true)
+    const empTasks = employeeEntries.find((e) => e.type === 'group' && e.id === 'tasks')
+    const empDir = employeeEntries.find(
+      (e) => e.type === 'group' && e.id === 'employee-directory',
+    )
+    if (empTasks?.type === 'group') {
+      expect(empTasks.items.map((i) => i.label)).toEqual(['My Tasks', 'My Time Log'])
+    }
+    if (empDir?.type === 'group') {
+      expect(empDir.items.map((i) => i.label)).toEqual([
+        'Employee Directory',
+        'Leave Management',
+      ])
+    }
   })
 })

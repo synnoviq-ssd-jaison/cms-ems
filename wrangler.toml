@@ -2,6 +2,9 @@ name = "cms-ems"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
 
+[vars]
+SUPABASE_URL = "https://yjypbdxascwmdgvjzyrd.supabase.co"
+
 [[durable_objects.bindings]]
 name = "AUTH_SESSION_STORE"
 class_name = "AuthSessionStore"

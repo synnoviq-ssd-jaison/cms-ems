@@ -84,12 +84,29 @@ vi.mock('@/components/shared/ConfirmDialog', () => ({
   ConfirmDialog: () => null,
 }))
 
+vi.mock('@/modules/auth', () => ({
+  useAuth: () => ({ user: { role: 'director' } }),
+}))
+
+vi.mock('@/modules/users', () => ({
+  useDirectoryEmployees: () => ({ data: [] }),
+}))
+
+vi.mock('@tanstack/react-query', async () => {
+  const actual = await vi.importActual<typeof import('@tanstack/react-query')>('@tanstack/react-query')
+  return {
+    ...actual,
+    useQuery: () => ({ data: [] }),
+  }
+})
+
 vi.mock('@/modules/crm/hooks/useClients', () => ({
   useClients: (filters: unknown) => mockUseClients(filters),
 }))
 
 vi.mock('@/modules/crm/hooks/useLeads', () => ({
   useLeads: (...args: unknown[]) => mockUseLeads(...args),
+  useArchivedLeads: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
   useLead: (id: unknown) => mockUseLead(id),
   useCreateLeadMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateLeadMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -98,6 +115,7 @@ vi.mock('@/modules/crm/hooks/useLeads', () => ({
     isPending: false,
   }),
   useArchiveLeadMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useRestoreLeadMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 vi.mock('@/modules/crm/hooks/useFollowups', () => ({

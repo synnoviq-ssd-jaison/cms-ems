@@ -1,10 +1,15 @@
+import { supabase } from '@/lib/supabase'
 import type { UserProfile } from '@/modules/auth'
 import {
   DEFAULT_EMAIL_AUDIT_FILTERS,
   EmailAuditModuleError,
   type EmailAuditDetailResponse,
+  type EmailAuditDirection,
   type EmailAuditFilters,
   type EmailAuditListResponse,
+  type EmailAuditModule,
+  type EmailAuditRecord,
+  type EmailDeliveryStatus,
   type FailedAuditEmailCountResponse,
 } from '@/modules/email-audit/types/email-audit.types'
 import {
@@ -18,22 +23,6 @@ import {
   filterEmailAuditRecords,
   resolveEmailAuditDateBounds,
 } from '@/modules/email-audit/utils/email-audit.utils'
-
-/**
- * Temporary read-only Email Audit Logs service layer.
- *
- * Confirmed future live-query contract (integration seam):
- * - Table: `public.email_audit_logs` (immutable, Director SELECT-only via RLS).
- * - `listEmailAuditLogs(filters)`: read with server-side filters & pagination
- *   ordered by `created_at_ist DESC`.
- * - `getFailedAuditEmailCount()`: global count of rows from
- *   `public.email_audit_logs` where `delivery_status = 'failed'` (not restricted
- *   to today or last 7 days; excludes `sent`, `skipped`, and `retrying`).
- *
- * Strictly read-only: NO insert, update, delete, resend, or retry functions.
- * Never enables mock data automatically in production and never falls back
- * silently to mock data after an error.
- */
 
 export type EmailAuditViewer =
   | Pick<UserProfile, 'id' | 'role' | 'is_active'>
@@ -53,12 +42,51 @@ export function assertDirectorEmailAuditAccess(viewer: EmailAuditViewer): void {
   }
 }
 
-function assertMockSourceAvailable(): void {
-  if (!isMockEmailAuditEnabled()) {
-    throw new EmailAuditModuleError(
-      'BACKEND_UNAVAILABLE',
-      'Live email audit logs backend is not yet connected. Demo data is disabled outside development.',
-    )
+function shouldUseMockMode(): boolean {
+  return import.meta.env.VITE_USE_MOCK_EMAIL_AUDIT === 'true' && isMockEmailAuditEnabled()
+}
+
+interface DbEmailAuditRow {
+  id: string
+  direction: string
+  module: string
+  event_type: string
+  actor_email: string | null
+  recipients: string[]
+  subject: string
+  payload_json: EmailAuditRecord['payload_json']
+  provider_msg_id: string | null
+  delivery_status: string
+  retry_count: number
+  last_error: string | null
+  created_at_ist: string
+}
+
+function mapDbRowToEmailAuditRecord(row: DbEmailAuditRow): EmailAuditRecord {
+  const direction: EmailAuditDirection =
+    row.direction === 'inbound' || row.direction === 'incoming' ? 'incoming' : 'outgoing'
+  const deliveryStatus: EmailDeliveryStatus =
+    row.delivery_status === 'sent' ||
+    row.delivery_status === 'failed' ||
+    row.delivery_status === 'skipped' ||
+    row.delivery_status === 'retrying'
+      ? row.delivery_status
+      : 'skipped'
+
+  return {
+    id: row.id,
+    direction,
+    module: (row.module as EmailAuditModule) || 'SYSTEM_AUDIT',
+    event_type: row.event_type,
+    actor_email: row.actor_email ?? '',
+    recipients: Array.isArray(row.recipients) ? row.recipients : [],
+    subject: row.subject,
+    payload_json: row.payload_json ?? {},
+    provider_msg_id: row.provider_msg_id,
+    delivery_status: deliveryStatus,
+    retry_count: row.retry_count ?? 0,
+    last_error: row.last_error,
+    created_at_ist: row.created_at_ist,
   }
 }
 
@@ -82,18 +110,36 @@ export async function listEmailAuditLogs(
     throw new EmailAuditModuleError('INVALID_DATE_RANGE', dateValidation.error)
   }
 
-  assertMockSourceAvailable()
+  if (shouldUseMockMode()) {
+    const records = filterEmailAuditRecords(getMockEmailAuditRecords(), mergedFilters)
+    return {
+      records,
+      total_count: records.length,
+      data_source: MOCK_EMAIL_AUDIT_DATA_SOURCE,
+      is_demo_data: true,
+    }
+  }
 
-  const records = filterEmailAuditRecords(
-    getMockEmailAuditRecords(),
-    mergedFilters,
-  )
+  const { data, error } = await supabase
+    .from('email_audit_logs')
+    .select(
+      'id, direction, module, event_type, actor_email, recipients, subject, payload_json, provider_msg_id, delivery_status, retry_count, last_error, created_at_ist',
+    )
+    .order('created_at_ist', { ascending: false })
+    .limit(500)
+
+  if (error) {
+    throw new EmailAuditModuleError('BACKEND_UNAVAILABLE', error.message)
+  }
+
+  const mapped = ((data ?? []) as DbEmailAuditRow[]).map(mapDbRowToEmailAuditRecord)
+  const records = filterEmailAuditRecords(mapped, mergedFilters)
 
   return {
     records,
     total_count: records.length,
-    data_source: MOCK_EMAIL_AUDIT_DATA_SOURCE,
-    is_demo_data: true,
+    data_source: 'supabase_live',
+    is_demo_data: false,
   }
 }
 
@@ -102,12 +148,34 @@ export async function getEmailAuditLogById(
   id: string,
 ): Promise<EmailAuditDetailResponse> {
   assertDirectorEmailAuditAccess(viewer)
-  assertMockSourceAvailable()
+
+  if (shouldUseMockMode()) {
+    return {
+      record: getMockEmailAuditRecordById(id),
+      data_source: MOCK_EMAIL_AUDIT_DATA_SOURCE,
+      is_demo_data: true,
+    }
+  }
+
+  const { data, error } = await supabase
+    .from('email_audit_logs')
+    .select(
+      'id, direction, module, event_type, actor_email, recipients, subject, payload_json, provider_msg_id, delivery_status, retry_count, last_error, created_at_ist',
+    )
+    .eq('id', id)
+    .single()
+
+  if (error || !data) {
+    throw new EmailAuditModuleError(
+      'FETCH_FAILED',
+      error?.message ?? 'Email audit log record not found.',
+    )
+  }
 
   return {
-    record: getMockEmailAuditRecordById(id),
-    data_source: MOCK_EMAIL_AUDIT_DATA_SOURCE,
-    is_demo_data: true,
+    record: mapDbRowToEmailAuditRecord(data as DbEmailAuditRow),
+    data_source: 'supabase_live',
+    is_demo_data: false,
   }
 }
 
@@ -119,13 +187,28 @@ export async function getFailedAuditEmailCount(
   viewer: EmailAuditViewer,
 ): Promise<FailedAuditEmailCountResponse> {
   assertDirectorEmailAuditAccess(viewer)
-  assertMockSourceAvailable()
 
-  const count = countFailedAuditEmails(getMockEmailAuditRecords())
+  if (shouldUseMockMode()) {
+    const count = countFailedAuditEmails(getMockEmailAuditRecords())
+    return {
+      count,
+      data_source: MOCK_EMAIL_AUDIT_DATA_SOURCE,
+      is_demo_data: true,
+    }
+  }
+
+  const { count, error } = await supabase
+    .from('email_audit_logs')
+    .select('id', { count: 'exact', head: true })
+    .eq('delivery_status', 'failed')
+
+  if (error) {
+    throw new EmailAuditModuleError('BACKEND_UNAVAILABLE', error.message)
+  }
 
   return {
-    count,
-    data_source: MOCK_EMAIL_AUDIT_DATA_SOURCE,
-    is_demo_data: true,
+    count: count ?? 0,
+    data_source: 'supabase_live',
+    is_demo_data: false,
   }
 }

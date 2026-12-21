@@ -266,7 +266,7 @@ export interface AttendanceFilters {
   status: AttendanceFilterStatus
 }
 
-export type AttendanceDataSource = 'mock_demo' | 'unavailable'
+export type AttendanceDataSource = 'supabase_live' | 'mock_demo' | 'unavailable'
 
 export interface AttendanceListResponse {
   records: AttendanceRecord[]

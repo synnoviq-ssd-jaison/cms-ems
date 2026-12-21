@@ -1,3 +1,4 @@
+import { supabaseAttendanceAdapter } from '@/modules/attendance/services/supabase-attendance.adapter'
 import {
   AttendanceModuleError,
   type AttendanceActionResponse,
@@ -128,7 +129,10 @@ export const unconfiguredAttendanceAdapter: AttendanceApiAdapter = {
   },
 }
 
-let activeAdapter: AttendanceApiAdapter = unconfiguredAttendanceAdapter
+let activeAdapter: AttendanceApiAdapter =
+  import.meta.env?.MODE === 'test'
+    ? unconfiguredAttendanceAdapter
+    : supabaseAttendanceAdapter
 
 export function getAttendanceAdapter(): AttendanceApiAdapter {
   return activeAdapter

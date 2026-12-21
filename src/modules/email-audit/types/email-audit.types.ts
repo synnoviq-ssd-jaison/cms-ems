@@ -98,7 +98,7 @@ export const DEFAULT_EMAIL_AUDIT_FILTERS: EmailAuditFilters = {
   search: '',
 }
 
-export type EmailAuditDataSource = 'mock_demo' | 'unavailable'
+export type EmailAuditDataSource = 'supabase_live' | 'mock_demo' | 'unavailable'
 
 export interface EmailAuditListResponse {
   records: EmailAuditRecord[]

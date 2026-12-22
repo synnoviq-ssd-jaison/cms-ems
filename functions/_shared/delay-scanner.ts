@@ -439,3 +439,185 @@ export async function runDelayScanner(
     notificationErrors,
   }
 }
+
+export interface DailyEodDigestSummary {
+  skipped: boolean
+  reason?: string
+  istDate: string
+  istTime: string
+  totalActiveEmployees: number
+  checkedInCount: number
+  onLeaveCount: number
+  absentCount: number
+  lateLoginsCount: number
+  overBreaksCount: number
+  deliveryStatus?: string
+}
+
+const DAILY_TARGET_WORK_MINS = 490 // 8h 10m
+
+/**
+ * Generates and dispatches a single consolidated End-of-Day Attendance & Activity
+ * Summary Digest to DIRECTOR_EMAIL and COMPANY_EMAIL (deduplicated once per IST date).
+ */
+export async function runDailyEodDigest(
+  env: DelayScannerEnv,
+  options?: { now?: Date; fetchFn?: typeof fetch },
+): Promise<DailyEodDigestSummary> {
+  const now = options?.now ?? new Date()
+  const fetchFn = bindFetch(options?.fetchFn)
+  const ist = getIstDateTimeParts(now)
+
+  if (ist.weekday === 0) {
+    return {
+      skipped: true,
+      reason: 'sunday_weekly_off',
+      istDate: ist.dateStr,
+      istTime: ist.timeHHMM,
+      totalActiveEmployees: 0,
+      checkedInCount: 0,
+      onLeaveCount: 0,
+      absentCount: 0,
+      lateLoginsCount: 0,
+      overBreaksCount: 0,
+    }
+  }
+
+  const dedupeKey = `digest:${ist.dateStr}:DAILY_EOD_DIGEST`
+  const existingLogs = await serviceGet<{ payload_json?: { dedupe_key?: string } }>(
+    env,
+    `/rest/v1/email_audit_logs?select=payload_json&created_at_ist=gte.${encodeURIComponent(`${ist.dateStr} 00:00:00`)}`,
+    fetchFn,
+  )
+  const alreadySent = existingLogs.some((log) => log.payload_json?.dedupe_key === dedupeKey)
+  if (alreadySent) {
+    return {
+      skipped: true,
+      reason: 'already_sent_today',
+      istDate: ist.dateStr,
+      istTime: ist.timeHHMM,
+      totalActiveEmployees: 0,
+      checkedInCount: 0,
+      onLeaveCount: 0,
+      absentCount: 0,
+      lateLoginsCount: 0,
+      overBreaksCount: 0,
+    }
+  }
+
+  const users = await serviceGet<{
+    id: string
+    email: string
+    full_name: string
+    role?: string | null
+    is_active: boolean
+  }>(
+    env,
+    '/rest/v1/users?select=id,email,full_name,role,is_active&is_active=eq.true',
+    fetchFn,
+  )
+
+  const sessions = await serviceGet<{
+    user_id: string
+    net_worked_mins: number | null
+    late_mins: number | null
+    over_break_mins: number | null
+    daily_status: string | null
+  }>(
+    env,
+    `/rest/v1/attendance_sessions?select=user_id,net_worked_mins,late_mins,over_break_mins,daily_status&work_date=eq.${encodeURIComponent(ist.dateStr)}`,
+    fetchFn,
+  )
+
+  const leaves = await serviceGet<{ user_id: string; leave_type: string; status: string }>(
+    env,
+    `/rest/v1/leaves?select=user_id,leave_type,status&status=eq.approved&deleted_at=is.null&start_date=lte.${encodeURIComponent(ist.dateStr)}&end_date=gte.${encodeURIComponent(ist.dateStr)}`,
+    fetchFn,
+  )
+
+  const sessionByUser = new Map(sessions.map((s) => [s.user_id, s]))
+  const onLeaveSet = new Set(leaves.map((l) => l.user_id))
+
+  let checkedInCount = 0
+  let onLeaveCount = 0
+  let absentCount = 0
+  let lateLoginsCount = 0
+  let overBreaksCount = 0
+
+  const employeeRows = users.map((u) => {
+    const sess = sessionByUser.get(u.id)
+    const onLeave = onLeaveSet.has(u.id)
+    if (sess) checkedInCount += 1
+    else if (onLeave) onLeaveCount += 1
+    else absentCount += 1
+
+    const lateMins = Number(sess?.late_mins ?? 0)
+    const overBreakMins = Number(sess?.over_break_mins ?? 0)
+    const workedMins = Number(sess?.net_worked_mins ?? 0)
+    if (lateMins > 0) lateLoginsCount += 1
+    if (overBreakMins > 0) overBreaksCount += 1
+
+    return {
+      name: u.full_name,
+      email: u.email,
+      status: sess ? (sess.daily_status ?? 'checked_in') : onLeave ? 'on_leave' : 'absent',
+      worked_mins: workedMins,
+      target_mins: DAILY_TARGET_WORK_MINS,
+      late_mins: lateMins,
+      over_break_mins: overBreakMins,
+    }
+  })
+
+  const textLines = [
+    `SYNNOVIQ EOD Attendance & Activity Digest (${ist.dateStr} ${ist.timeHHMM} IST)`,
+    `Active Employees: ${users.length} | Checked In: ${checkedInCount} | On Leave: ${onLeaveCount} | Absent: ${absentCount}`,
+    `Late Logins: ${lateLoginsCount} | Over-Breaks: ${overBreaksCount} | Daily Target: 8h 10m (${DAILY_TARGET_WORK_MINS}m)`,
+    '',
+    ...employeeRows.map(
+      (r) =>
+        `- ${r.name}: ${r.status} | Worked ${Math.floor(r.worked_mins / 60)}h ${r.worked_mins % 60}m / 8h 10m | Late: ${r.late_mins}m | Over-Break: ${r.over_break_mins}m`,
+    ),
+  ]
+
+  const result = await sendAuditEmail(
+    {
+      ...env,
+      SUPABASE_ANON_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
+    },
+    {
+      module: 'ATTENDANCE',
+      eventType: 'DAILY_EOD_DIGEST',
+      subjectContext: `EOD Summary (${ist.dateStr})`,
+      direction: 'system',
+      actorEmail: 'system-cron@synnoviq.com',
+      text: textLines.join('\n'),
+      payload: {
+        dedupe_key: dedupeKey,
+        work_date: ist.dateStr,
+        total_active_employees: users.length,
+        checked_in_count: checkedInCount,
+        on_leave_count: onLeaveCount,
+        absent_count: absentCount,
+        late_logins_count: lateLoginsCount,
+        over_breaks_count: overBreaksCount,
+        daily_target_mins: DAILY_TARGET_WORK_MINS,
+      },
+      accessToken: env.SUPABASE_SERVICE_ROLE_KEY,
+      now,
+    },
+    fetchFn,
+  )
+
+  return {
+    skipped: false,
+    istDate: ist.dateStr,
+    istTime: ist.timeHHMM,
+    totalActiveEmployees: users.length,
+    checkedInCount,
+    onLeaveCount,
+    absentCount,
+    lateLoginsCount,
+    overBreaksCount,
+    deliveryStatus: result.deliveryStatus,
+  }
+}

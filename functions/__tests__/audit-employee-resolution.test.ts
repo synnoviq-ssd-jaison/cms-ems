@@ -224,7 +224,6 @@ describe('secure backend employee email resolution', () => {
     expect(leaveOutcome.body.delivery_status).toBe('sent')
     expect(resendBodies[0]?.to).toEqual([
       'director@synnoviq.test',
-      'company@synnoviq.test',
       'empa@synnoviq.test',
     ])
     expect(auditLogs[0]?.delivery_status).toBe('sent')
@@ -242,9 +241,10 @@ describe('secure backend employee email resolution', () => {
     })
 
     expect(taskOutcome.status).toBe(200)
-    expect(resendBodies[1]?.to).toEqual([
+    expect(taskOutcome.body.delivery_status).toBe('skipped')
+    expect(resendBodies).toHaveLength(1)
+    expect(auditLogs[1]?.recipients).toEqual([
       'director@synnoviq.test',
-      'company@synnoviq.test',
       'empb@synnoviq.test',
     ])
   })
@@ -425,13 +425,13 @@ describe('secure backend employee email resolution', () => {
       return new Response(JSON.stringify([]), { status: 200 })
     })
 
-    // Missing COMPANY_EMAIL must stop Resend delivery
+    // Missing COMPANY_EMAIL must stop Resend delivery for critical_full (FINANCE)
     const missingEnvOutcome = await handleValidatedAuditSend({
       env: { ...baseEnv, COMPANY_EMAIL: undefined },
       auth: makeAuth(director),
       data: {
-        module: 'ATTENDANCE',
-        eventType: 'CHECK_IN',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
         subjectContext: 'no-company',
         payload: { user_id: DIR_ID },
       },
@@ -446,8 +446,8 @@ describe('secure backend employee email resolution', () => {
       env: baseEnv,
       auth: makeAuth(director),
       data: {
-        module: 'ATTENDANCE',
-        eventType: 'CHECK_IN',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
         subjectContext: 'self-dir',
         payload: { user_id: DIR_ID },
       },

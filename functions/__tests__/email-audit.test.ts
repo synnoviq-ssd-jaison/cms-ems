@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   AUDIT_MODULES,
   buildAuditRecipients,
+  classifyAuditEmailPolicy,
   formatAuditEmailSubject,
   recordAndSendAuditEmail,
   validateMandatoryAuditRecipients,
@@ -82,7 +83,7 @@ describe('email-audit shared helper', () => {
       },
       {
         module: 'ATTENDANCE',
-        eventType: 'CHECK_IN',
+        eventType: 'MISSED_LOGIN',
         subjectContext: 'EMP-001',
         actorEmail: 'emp01@synnoviq.com',
         employeeEmail: 'emp01@synnoviq.com',
@@ -92,11 +93,75 @@ describe('email-audit shared helper', () => {
     )
 
     expect(result.deliveryStatus).toBe('sent')
+    expect(result.recipients).toEqual(['director@synnoviq.com', 'emp01@synnoviq.com'])
     expect(result.providerMsgId).toBe('resend-msg-123')
     expect(result.retryCount).toBe(1)
     expect(result.lastError).toBeNull()
     expect(mockFetch).toHaveBeenCalledTimes(3)
     expect(mockFetch.mock.calls[2]?.[0]).toBe('https://test.supabase.co/rest/v1/email_audit_logs')
+  })
+
+  it('skips Resend for routine events (CHECK_IN, BREAK_STARTED, WORK_RESUMED) while still logging to email_audit_logs', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 201 }))
+
+    for (const eventType of ['CHECK_IN', 'CHECK_OUT', 'BREAK_STARTED', 'WORK_RESUMED']) {
+      expect(classifyAuditEmailPolicy('ATTENDANCE', eventType)).toBe('in_app_only')
+      const result = await recordAndSendAuditEmail(
+        {
+          SUPABASE_URL: 'https://test.supabase.co',
+          SUPABASE_ANON_KEY: 'anon-key',
+          DIRECTOR_EMAIL: 'director@synnoviq.com',
+          COMPANY_EMAIL: 'synnoviqtechnologies@gmail.com',
+          RESEND_API_KEY: 're_test_key',
+        },
+        {
+          module: 'ATTENDANCE',
+          eventType,
+          subjectContext: 'EMP-001',
+          actorEmail: 'emp01@synnoviq.com',
+          employeeEmail: 'emp01@synnoviq.com',
+          accessToken: 'jwt-token',
+        },
+        mockFetch as unknown as typeof fetch,
+      )
+
+      expect(result.deliveryStatus).toBe('skipped')
+      expect(result.providerMsgId).toBeNull()
+    }
+
+    // Only DB inserts occurred, zero Resend calls.
+    expect(mockFetch).toHaveBeenCalledTimes(4)
+    expect(
+      mockFetch.mock.calls.every((c) => String(c[0]).endsWith('/rest/v1/email_audit_logs')),
+    ).toBe(true)
+  })
+
+  it('routes critical_full (AUTH/FINANCE/DAILY_EOD_DIGEST) to DIRECTOR_EMAIL + COMPANY_EMAIL, and critical_alert (LEAVE/delays) to Director + employee only', () => {
+    expect(classifyAuditEmailPolicy('AUTH', 'RESEND_INVITE')).toBe('critical_full')
+    expect(classifyAuditEmailPolicy('FINANCE', 'COMMERCIAL_APPROVED')).toBe('critical_full')
+    expect(classifyAuditEmailPolicy('ATTENDANCE', 'DAILY_EOD_DIGEST')).toBe('critical_full')
+    expect(classifyAuditEmailPolicy('LEAVE', 'LEAVE_APPROVED')).toBe('critical_alert')
+    expect(classifyAuditEmailPolicy('TASKS', 'TASK_OVERDUE')).toBe('critical_alert')
+
+    const alertCheck = validateMandatoryAuditRecipients({
+      directorEmail: 'director@synnoviq.com',
+      companyEmail: 'synnoviqtechnologies@gmail.com',
+      employeeEmail: 'emp01@synnoviq.com',
+      policy: 'critical_alert',
+    })
+    expect(alertCheck.ok).toBe(true)
+    expect(alertCheck.recipients).toEqual(['director@synnoviq.com', 'emp01@synnoviq.com'])
+
+    const digestCheck = validateMandatoryAuditRecipients({
+      directorEmail: 'director@synnoviq.com',
+      companyEmail: 'synnoviqtechnologies@gmail.com',
+      policy: 'critical_full',
+    })
+    expect(digestCheck.ok).toBe(true)
+    expect(digestCheck.recipients).toEqual([
+      'director@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
+    ])
   })
 
   it('marks delivery_status as failed after 3 failed Resend attempts and still logs to DB', async () => {
@@ -184,9 +249,9 @@ describe('email-audit shared helper', () => {
         RESEND_API_KEY: 're_test_key',
       },
       {
-        module: 'ATTENDANCE',
-        eventType: 'CHECK_IN',
-        subjectContext: 'EMP-RECV',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
+        subjectContext: 'FIN-RECV',
         employeeEmail: 'emp@synnoviq.com',
         accessToken: 'jwt-token',
       },
@@ -206,42 +271,56 @@ describe('email-audit shared helper', () => {
   it('prevents partial delivery, never throws, and logs failed status to email_audit_logs when any mandatory recipient is missing or invalid', async () => {
     const cases: Array<{
       label: string
+      module: 'FINANCE' | 'LEAVE'
+      eventType: string
       env: { DIRECTOR_EMAIL?: string; COMPANY_EMAIL?: string }
       employeeEmail?: string | null
       expectedError: string
     }> = [
       {
         label: 'missing DIRECTOR_EMAIL',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
         env: { COMPANY_EMAIL: 'company@synnoviq.com' },
         employeeEmail: 'emp@synnoviq.com',
         expectedError: 'DIRECTOR_EMAIL is not configured.',
       },
       {
         label: 'invalid DIRECTOR_EMAIL',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
         env: { DIRECTOR_EMAIL: 'bad-director@nodomain', COMPANY_EMAIL: 'company@synnoviq.com' },
         employeeEmail: 'emp@synnoviq.com',
         expectedError: 'DIRECTOR_EMAIL is invalid.',
       },
       {
         label: 'missing COMPANY_EMAIL',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
         env: { DIRECTOR_EMAIL: 'director@synnoviq.com' },
         employeeEmail: 'emp@synnoviq.com',
         expectedError: 'COMPANY_EMAIL is not configured.',
       },
       {
         label: 'invalid COMPANY_EMAIL',
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
         env: { DIRECTOR_EMAIL: 'director@synnoviq.com', COMPANY_EMAIL: 'not an email' },
         employeeEmail: 'emp@synnoviq.com',
         expectedError: 'COMPANY_EMAIL is invalid.',
       },
       {
         label: 'missing employeeEmail',
+        module: 'LEAVE',
+        eventType: 'LEAVE_APPROVED',
         env: { DIRECTOR_EMAIL: 'director@synnoviq.com', COMPANY_EMAIL: 'company@synnoviq.com' },
         employeeEmail: null,
         expectedError: 'Concerned employee email is missing.',
       },
       {
         label: 'invalid employeeEmail',
+        module: 'LEAVE',
+        eventType: 'LEAVE_APPROVED',
         env: { DIRECTOR_EMAIL: 'director@synnoviq.com', COMPANY_EMAIL: 'company@synnoviq.com' },
         employeeEmail: 'emp@',
         expectedError: 'Concerned employee email is invalid.',
@@ -261,8 +340,8 @@ describe('email-audit shared helper', () => {
           ...tc.env,
         },
         {
-          module: 'ATTENDANCE',
-          eventType: 'CHECK_IN',
+          module: tc.module,
+          eventType: tc.eventType,
           subjectContext: tc.label,
           employeeEmail: tc.employeeEmail,
           accessToken: 'jwt-token',

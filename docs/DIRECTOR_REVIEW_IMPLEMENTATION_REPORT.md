@@ -28,7 +28,7 @@
 ## 2. Backend Phase 3 & 4 Modules (Email Audit & IST Attendance)
 - **Server-Side Email Audit (`functions/_shared/email-audit.ts`, `functions/api/audit/send.ts`):**
   - Standardized IST subject `[SYNNOVIQ-RECORD] [${module}] [${eventType}] [${istTimestamp}] ${subjectContext}` across 9 modules (`AUTH`, `ATTENDANCE`, `LEAVE`, `PROJECTS`, `TASKS`, `CRM`, `TIME_LOGS`, `FINANCE`, `SYSTEM_AUDIT`).
-  - Deduplicated recipients (`DIRECTOR_EMAIL` + `synovictechnologies@gmail.com` + optional employee/extra recipients), Resend HTTP API with 3-attempt retry, and persistent logging to `public.email_audit_logs` (`skipped` when `RESEND_API_KEY` is absent locally).
+  - Deduplicated recipients (`DIRECTOR_EMAIL` + `synnoviqtechnologies@gmail.com` + optional employee/extra recipients), Resend HTTP API with 3-attempt retry, and persistent logging to `public.email_audit_logs` (`skipped` when `RESEND_API_KEY` is absent locally).
 - **Scheduled Delay Scanner (`functions/_shared/delay-scanner.ts`, `wrangler.toml` cron note):**
   - Skips Sundays IST; runs checks for missed `09:30` logins, unreturned/over-breaks (gender-aware lunch `13:00`/`13:30`), missed `18:30` logouts, overdue tasks, and due/overdue client follow-ups; deduplicates alerts per entity/event/date (`*/10 4-13 * * 1-6` UTC documented in `wrangler.toml`).
 - **Attendance RPCs (`supabase/migrations/015_attendance_rpcs.sql`):**

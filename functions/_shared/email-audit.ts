@@ -14,9 +14,70 @@ export type AuditModule = (typeof AUDIT_MODULES)[number]
 
 export type EmailDirection = 'outbound' | 'inbound' | 'system'
 export type EmailDeliveryStatus = 'queued' | 'sent' | 'failed' | 'bounced' | 'skipped'
+export type AuditEmailPolicy = 'critical_full' | 'critical_alert' | 'in_app_only'
 
-export const DEFAULT_EMAIL_FROM = 'audit@synnoviq.com'
+export const DEFAULT_EMAIL_FROM = 'noreply@synnoviq.com'
 export const MAX_EMAIL_RETRIES = 3
+
+const CRITICAL_ATTENDANCE_EVENTS = new Set([
+  'MISSED_LOGIN',
+  'OVER_BREAK',
+  'MISSED_LOGOUT',
+  'UNSCHEDULED_PAUSE',
+  'AUTHORIZED_PAUSE_DELAY',
+])
+
+const CRITICAL_DELAY_EVENTS = new Set([
+  'TASK_OVERDUE',
+  'FOLLOWUP_DUE',
+  'PROJECT_DELAY',
+  'MILESTONE_DELAY',
+  'SUBMISSION_DELAY',
+])
+
+const CRITICAL_LEAVE_EVENTS = new Set([
+  'LEAVE_APPLIED',
+  'LEAVE_APPROVED',
+  'LEAVE_REJECTED',
+])
+
+/**
+ * Free-Tier Email Routing Policy (<= 100 emails/day for 10 employees):
+ * - critical_full: Auth/Security, Finance approvals/rejections, and Daily EOD Digest
+ *   -> Resend ON, routed to DIRECTOR_EMAIL + COMPANY_EMAIL (+ employee if provided).
+ * - critical_alert: Delay/Exception alerts and Leave decisions
+ *   -> Resend ON, routed to DIRECTOR_EMAIL + concerned employee ONLY (no COMPANY_EMAIL fan-out).
+ * - in_app_only: Routine Check-In/Out, Break Start/Resume, minor task/time-log updates
+ *   -> Resend SKIPPED, logged to email_audit_logs with delivery_status='skipped'.
+ */
+export function classifyAuditEmailPolicy(
+  module: AuditModule,
+  eventType: string,
+): AuditEmailPolicy {
+  const normalizedEvent = eventType.trim().toUpperCase().replace(/\s+/g, '_')
+
+  if (module === 'AUTH' || module === 'FINANCE') {
+    return 'critical_full'
+  }
+
+  if (module === 'ATTENDANCE' && normalizedEvent === 'DAILY_EOD_DIGEST') {
+    return 'critical_full'
+  }
+
+  if (module === 'ATTENDANCE' && CRITICAL_ATTENDANCE_EVENTS.has(normalizedEvent)) {
+    return 'critical_alert'
+  }
+
+  if (module === 'LEAVE' && CRITICAL_LEAVE_EVENTS.has(normalizedEvent)) {
+    return 'critical_alert'
+  }
+
+  if (CRITICAL_DELAY_EVENTS.has(normalizedEvent)) {
+    return 'critical_alert'
+  }
+
+  return 'in_app_only'
+}
 
 const EMAIL_ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -134,7 +195,9 @@ export function validateMandatoryAuditRecipients(params: {
   companyEmail?: string | null
   employeeEmail?: string | null
   extraRecipients?: readonly (string | null | undefined)[]
+  policy?: AuditEmailPolicy
 }): MandatoryRecipientsValidationResult {
+  const policy = params.policy ?? 'critical_full'
   const errors: string[] = []
   const mandatorySources: Array<{
     raw: string | null | undefined
@@ -146,17 +209,23 @@ export function validateMandatoryAuditRecipients(params: {
       missingMessage: 'DIRECTOR_EMAIL is not configured.',
       invalidMessage: 'DIRECTOR_EMAIL is invalid.',
     },
-    {
+  ]
+
+  if (policy === 'critical_full') {
+    mandatorySources.push({
       raw: params.companyEmail,
       missingMessage: 'COMPANY_EMAIL is not configured.',
       invalidMessage: 'COMPANY_EMAIL is invalid.',
-    },
-    {
+    })
+  }
+
+  if (policy === 'critical_alert') {
+    mandatorySources.push({
       raw: params.employeeEmail,
       missingMessage: 'Concerned employee email is missing.',
       invalidMessage: 'Concerned employee email is invalid.',
-    },
-  ]
+    })
+  }
 
   const seen = new Set<string>()
   const recipients: string[] = []
@@ -181,6 +250,10 @@ export function validateMandatoryAuditRecipients(params: {
       continue
     }
     pushUnique(trimmed)
+  }
+
+  if (policy !== 'critical_alert') {
+    pushUnique(params.employeeEmail)
   }
 
   for (const extra of params.extraRecipients ?? []) {
@@ -286,15 +359,20 @@ export async function recordAndSendAuditEmail(
     subjectContext: input.subjectContext,
     now,
   })
+  const policy = classifyAuditEmailPolicy(input.module, input.eventType)
   const recipientCheck = validateMandatoryAuditRecipients({
     directorEmail: env.DIRECTOR_EMAIL,
     companyEmail: env.COMPANY_EMAIL,
     employeeEmail: input.employeeEmail,
     extraRecipients: input.extraRecipients,
+    policy,
   })
   const recipients = recipientCheck.recipients
   const createdAtIst = formatIstDbTimestamp(now)
-  const payloadJson = input.payload ?? {}
+  const payloadJson =
+    policy === 'in_app_only'
+      ? { ...(input.payload ?? {}), free_tier_policy: 'in_app_only' }
+      : (input.payload ?? {})
   const textBody =
     input.text ??
     `${subject}\nActor: ${input.actorEmail ?? 'system'}\nPayload: ${JSON.stringify(payloadJson, null, 2)}`
@@ -307,8 +385,10 @@ export async function recordAndSendAuditEmail(
   let retryCount = 0
   let lastError: string | null = null
 
-  // Fail closed: never send partially routed emails or use fallback addresses.
-  if (!recipientCheck.ok) {
+  // Free-tier mode: routine events stay in email_audit_logs + in-app notifications without calling Resend.
+  if (policy === 'in_app_only') {
+    deliveryStatus = 'skipped'
+  } else if (!recipientCheck.ok) {
     deliveryStatus = 'failed'
     lastError = recipientCheck.errors.join(' ')
   } else if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim()) {

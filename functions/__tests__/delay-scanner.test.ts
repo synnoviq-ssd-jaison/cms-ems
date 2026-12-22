@@ -3,6 +3,7 @@ import {
   buildDelayAlertDedupeKey,
   getIstDateTimeParts,
   isSundayIst,
+  runDailyEodDigest,
   runDelayScanner,
   type DelayScannerEnv,
 } from '../_shared/delay-scanner'
@@ -255,5 +256,89 @@ describe('delay-scanner & /api/audit/send', () => {
       expect(valid.data.module).toBe('ATTENDANCE')
       expect(valid.data.eventType).toBe('CHECK_IN')
     }
+  })
+
+  it('generates and dispatches a single consolidated EOD digest and deduplicates repeat runs on the same IST day', async () => {
+    const resendCalls: Array<Record<string, unknown>> = []
+    let sentDigestAlready = false
+
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === 'https://api.resend.com/emails') {
+        resendCalls.push(JSON.parse(String(init?.body ?? '{}')))
+        return new Response(JSON.stringify({ id: 'digest-msg-1' }), { status: 200 })
+      }
+      if (url.includes('/rest/v1/email_audit_logs?')) {
+        return new Response(
+          JSON.stringify(
+            sentDigestAlready
+              ? [{ payload_json: { dedupe_key: 'digest:2026-12-21:DAILY_EOD_DIGEST' } }]
+              : [],
+          ),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/rest/v1/email_audit_logs')) {
+        sentDigestAlready = true
+        return new Response(JSON.stringify([{ id: 'audit-digest-1' }]), { status: 201 })
+      }
+      if (url.includes('/rest/v1/users?')) {
+        return new Response(
+          JSON.stringify([
+            { id: 'u1', email: 'emp1@synnoviq.com', full_name: 'Emp One', role: 'employee', is_active: true },
+            { id: 'u2', email: 'emp2@synnoviq.com', full_name: 'Emp Two', role: 'employee', is_active: true },
+          ]),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/rest/v1/attendance_sessions?')) {
+        return new Response(
+          JSON.stringify([
+            { user_id: 'u1', net_worked_mins: 500, late_mins: 5, over_break_mins: 0, daily_status: 'present' },
+          ]),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/rest/v1/leaves?')) {
+        return new Response(
+          JSON.stringify([{ user_id: 'u2', leave_type: 'sick', status: 'approved' }]),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify([]), { status: 200 })
+    })
+
+    const envWithResend: DelayScannerEnv = {
+      ...mockEnv,
+      COMPANY_EMAIL: 'synnoviqtechnologies@gmail.com',
+      EMAIL_FROM: 'noreply@synnoviq.com',
+      RESEND_API_KEY: 're_test_key',
+    }
+
+    const first = await runDailyEodDigest(envWithResend, {
+      now: new Date('2026-12-21T13:15:00Z'), // 18:45 IST Monday
+      fetchFn: mockFetch as unknown as typeof fetch,
+    })
+
+    expect(first).toMatchObject({
+      skipped: false,
+      istDate: '2026-12-21',
+      totalActiveEmployees: 2,
+      checkedInCount: 1,
+      onLeaveCount: 1,
+      absentCount: 0,
+      lateLoginsCount: 1,
+      overBreaksCount: 0,
+      deliveryStatus: 'sent',
+    })
+    expect(resendCalls).toHaveLength(1)
+    expect(resendCalls[0]?.to).toEqual(['director@synnoviq.com', 'synnoviqtechnologies@gmail.com'])
+
+    const second = await runDailyEodDigest(envWithResend, {
+      now: new Date('2026-12-21T13:25:00Z'), // 18:55 IST Monday
+      fetchFn: mockFetch as unknown as typeof fetch,
+    })
+    expect(second.skipped).toBe(true)
+    expect(second.reason).toBe('already_sent_today')
+    expect(resendCalls).toHaveLength(1)
   })
 })

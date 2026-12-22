@@ -31,3 +31,8 @@ dist-ssr
 .env.*.local
 .dev.vars
 .wrangler
+
+# Local Supabase temp metadata and schema/database backups
+supabase/.temp/
+prod_schema_*.sql
+test_db_backup_*.sql

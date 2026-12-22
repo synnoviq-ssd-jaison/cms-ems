@@ -42,6 +42,20 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
   }
 
   step = 'supabase_auth'
+  const anonKey = env.SUPABASE_ANON_KEY ?? ''
+  const keyDigest = anonKey
+    ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(anonKey))))
+        .slice(0, 4)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+    : 'none'
+  console.log('[auth/login] diag:', JSON.stringify({
+    supabaseUrl: env.SUPABASE_URL ?? null,
+    hasAnonKey: Boolean(anonKey),
+    anonKeyLen: anonKey.length,
+    anonKeyFp: keyDigest,
+  }))
+
   const authRes = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: {
@@ -52,6 +66,8 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
   })
 
   if (!authRes.ok) {
+    const errText = await authRes.text().catch(() => '')
+    console.log('[auth/login] upstream error:', JSON.stringify({ status: authRes.status, body: errText.slice(0, 200) }))
     const lockoutMs = Number(env.AUTH_LOCKOUT_DURATION_MS ?? 900000)
     const failRes = await rateStub.fetch('https://do.internal/fail', {
       method: 'POST',

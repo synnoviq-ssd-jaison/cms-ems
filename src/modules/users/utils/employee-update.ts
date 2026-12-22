@@ -30,34 +30,32 @@ export async function executeEmployeeEdit(params: {
   updateProfile: (input: UpdateEmployeeInput) => Promise<void>
   setRole: (input: SetUserRoleInput) => Promise<void>
 }): Promise<EmployeeUpdateOutcome> {
+  const previousGender = params.employee.gender_category ?? null
+  const requestedGender =
+    params.values.gender_category !== undefined
+      ? params.values.gender_category
+      : previousGender
+  const genderChanged = requestedGender !== previousGender
+
   const normalizedValues: UpdateEmployeeFormValues = {
     full_name: params.values.full_name.trim(),
     department: params.values.department.trim(),
     daily_capacity_hrs: params.values.daily_capacity_hrs,
     is_active: params.values.is_active,
+    gender_category: requestedGender,
   }
 
   const profileChanged =
     normalizedValues.full_name !== params.employee.full_name ||
     normalizedValues.department !== params.employee.department ||
     normalizedValues.daily_capacity_hrs !== params.employee.daily_capacity_hrs ||
-    normalizedValues.is_active !== params.employee.is_active
+    normalizedValues.is_active !== params.employee.is_active ||
+    genderChanged
 
   const roleChanged = params.employee.role !== params.nextRole
 
-  // gender_category persistence requires backend column & RPC support from Jaison.
-  const previousGender = params.employee.gender_category ?? null
-  const requestedGender =
-    params.values.gender_category !== undefined
-      ? params.values.gender_category
-      : previousGender
-  const genderCategoryPendingBackend = requestedGender !== previousGender
-
   if (!profileChanged && !roleChanged) {
-    return {
-      status: 'unchanged',
-      ...(genderCategoryPendingBackend ? { genderCategoryPendingBackend: true } : {}),
-    }
+    return { status: 'unchanged' }
   }
 
   if (profileChanged) {
@@ -67,6 +65,7 @@ export async function executeEmployeeEdit(params: {
       department: normalizedValues.department,
       daily_capacity_hrs: normalizedValues.daily_capacity_hrs,
       is_active: normalizedValues.is_active,
+      ...(genderChanged ? { gender_category: requestedGender } : {}),
     })
   }
 
@@ -90,7 +89,6 @@ export async function executeEmployeeEdit(params: {
           status: 'partial_failure',
           profileUpdated: true,
           roleUpdated: false,
-          ...(genderCategoryPendingBackend ? { genderCategoryPendingBackend: true } : {}),
           updatedEmployee: savedProfileSnapshot,
           errorMessage: message,
         }
@@ -103,7 +101,6 @@ export async function executeEmployeeEdit(params: {
     status: 'updated',
     profileUpdated: profileChanged,
     roleUpdated: roleChanged,
-    ...(genderCategoryPendingBackend ? { genderCategoryPendingBackend: true } : {}),
     updatedEmployee: {
       ...savedProfileSnapshot,
       role: params.nextRole,

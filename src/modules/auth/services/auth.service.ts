@@ -62,7 +62,7 @@ async function parseBffError(response: Response, fallbackMessage: string): Promi
 export async function fetchUserProfile(userId: string): Promise<UserProfile> {
   const { data, error } = await supabase
     .from('users')
-    .select('id, email, full_name, role, is_active, department, daily_capacity_hrs, created_at, updated_at')
+    .select('id, email, full_name, role, is_active, department, daily_capacity_hrs, gender_category, created_at, updated_at')
     .eq('id', userId)
     .maybeSingle()
 

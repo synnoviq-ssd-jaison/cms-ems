@@ -91,7 +91,7 @@ function mapCalendarStatus(dailyStatus: string | null | undefined): AttendanceCa
   return null
 }
 
-function buildSessionDto(
+export function buildSessionDto(
   employeeId: string,
   businessDate: string,
   genderCategory: GenderCategory | null,
@@ -146,7 +146,28 @@ function buildSessionDto(
         null)
       : null
 
-  const netWorkedMinutes = session?.net_worked_mins ?? 0
+  let netWorkedMinutes = session?.net_worked_mins ?? 0
+  if (
+    session?.check_in_at &&
+    shiftState !== 'logged_out' &&
+    !session.check_out_at
+  ) {
+    const checkInMs = Date.parse(session.check_in_at)
+    const boundaryIso =
+      shiftState === 'active'
+        ? activeSegmentStartedAt
+        : (openBreak?.started_at ?? null)
+    const boundaryMs = boundaryIso ? Date.parse(boundaryIso) : NaN
+    const completedBreakMs = breaks.reduce((sum, b) => {
+      if (!b.ended_at) return sum
+      const diff = Date.parse(b.ended_at) - Date.parse(b.started_at)
+      return sum + (Number.isFinite(diff) && diff > 0 ? diff : 0)
+    }, 0)
+
+    if (Number.isFinite(checkInMs) && Number.isFinite(boundaryMs) && boundaryMs >= checkInMs) {
+      netWorkedMinutes = Math.max(0, boundaryMs - checkInMs - completedBreakMs) / 60_000
+    }
+  }
   const targetMinutes = 490
 
   return {

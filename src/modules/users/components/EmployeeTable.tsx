@@ -36,6 +36,7 @@ export function EmployeeTable({
             <th className="px-4 py-3 font-medium">Employee</th>
             <th className="px-4 py-3 font-medium">Role</th>
             <th className="px-4 py-3 font-medium">Department</th>
+            <th className="px-4 py-3 font-medium">Gender</th>
             <th className="px-4 py-3 font-medium">Daily Capacity</th>
             <th className="px-4 py-3 font-medium">Status</th>
             <th className="px-4 py-3 text-right font-medium">Actions</th>
@@ -55,6 +56,11 @@ export function EmployeeTable({
               </td>
               <td className="px-4 py-3 capitalize">{employee.role.replace('_', ' ')}</td>
               <td className="px-4 py-3">{employee.department || 'Unassigned'}</td>
+              <td className="px-4 py-3 capitalize">
+                {employee.gender_category ?? (
+                  <span className="text-xs text-muted-foreground">Not set</span>
+                )}
+              </td>
               <td className="px-4 py-3">{employee.daily_capacity_hrs}h / day</td>
               <td className="px-4 py-3">
                 <span

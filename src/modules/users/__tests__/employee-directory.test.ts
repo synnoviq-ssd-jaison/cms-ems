@@ -80,7 +80,7 @@ describe('employee directory backend integration', () => {
     const all = await listDirectoryEmployees()
     expect(all).toHaveLength(3)
     expect(mockSelect).toHaveBeenCalledWith(
-      'id, email, full_name, role, department, daily_capacity_hrs, is_active, created_at, updated_at',
+      'id, email, full_name, role, department, daily_capacity_hrs, is_active, gender_category, created_at, updated_at',
     )
     expect(employeeCapacityServiceSource).not.toContain('employee_finance_meta')
     expect(employeeCapacityServiceSource).not.toContain('salary')

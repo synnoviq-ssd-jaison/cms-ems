@@ -65,7 +65,6 @@ export function EditEmployeeModal({
   const normalizedGender: UserGenderCategory | null =
     selectedGender === 'male' || selectedGender === 'female' ? selectedGender : null
   const lunchSlot = getLunchBreakSlotForGender(normalizedGender)
-  const genderChanged = normalizedGender !== (employee.gender_category ?? null)
 
   const handleFormSubmit = async (values: UpdateEmployeeFormValues) => {
     await onSubmit(
@@ -182,15 +181,6 @@ export function EditEmployeeModal({
                 ? `Assigned lunch break slot: ${lunchSlot.label}.`
                 : 'No gender category selected — lunch break slot will remain unassigned.'}
             </p>
-            {genderChanged ? (
-              <p
-                role="status"
-                className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
-              >
-                Backend persistence for gender_category is pending deployment. Changes to this
-                field will not be saved to the database yet.
-              </p>
-            ) : null}
           </div>
 
           <label className="flex items-center gap-2 text-sm">

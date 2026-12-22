@@ -10,6 +10,7 @@ export const inviteEmployeeSchema = z.object({
   role: userRoleSchema,
   department: z.string().trim().min(1, 'Department is required'),
   daily_capacity_hrs: z.number().min(1, 'Minimum 1 hour').max(24, 'Maximum 24 hours'),
+  gender_category: z.enum(['male', 'female'], { message: 'Gender category is required' }),
 })
 
 export const updateEmployeeSchema = z.object({

@@ -77,8 +77,19 @@ describe('users module', () => {
         role: 'employee',
         department: 'Engineering',
         daily_capacity_hrs: 8,
+        gender_category: 'female',
       }).success,
     ).toBe(true)
+
+    expect(
+      inviteEmployeeSchema.safeParse({
+        email: 'new@example.test',
+        full_name: 'New Employee',
+        role: 'employee',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+      }).success,
+    ).toBe(false)
 
     expect(
       inviteEmployeeSchema.safeParse({
@@ -149,6 +160,7 @@ describe('users module', () => {
       role: 'employee',
       department: 'Engineering',
       daily_capacity_hrs: 8,
+      gender_category: 'female',
     })
 
     expect(res.userId).toBe('invited-123')
@@ -162,15 +174,20 @@ describe('users module', () => {
         is_active: true,
       }),
     })
+    expect(mockRpc).toHaveBeenCalledWith('set_user_gender_category', {
+      p_target_user_id: 'invited-123',
+      p_gender_category: 'female',
+    })
   })
 
-  it('updates employee profile, assigns role, and toggles active status via RPC', async () => {
+  it('updates employee profile, gender_category, assigns role, and toggles active status via RPC', async () => {
     await updateEmployeeProfile('director', {
       id: 'emp-1',
       full_name: 'Alice Updated',
       department: 'Design',
       daily_capacity_hrs: 6,
       is_active: true,
+      gender_category: 'male',
     })
 
     expect(mockRpc).toHaveBeenCalledWith('update_user_profile', {
@@ -179,6 +196,10 @@ describe('users module', () => {
       profile_department: 'Design',
       capacity: 6,
       active: true,
+    })
+    expect(mockRpc).toHaveBeenCalledWith('set_user_gender_category', {
+      p_target_user_id: 'emp-1',
+      p_gender_category: 'male',
     })
 
     await setUserRole('director', { userId: 'emp-1', role: 'dept_lead' })

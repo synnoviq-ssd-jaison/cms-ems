@@ -24,7 +24,7 @@ export async function listEmployees(
 
   let query = supabase
     .from('users')
-    .select('id, email, full_name, role, department, daily_capacity_hrs, is_active, created_at, updated_at')
+    .select('id, email, full_name, role, department, daily_capacity_hrs, is_active, gender_category, created_at, updated_at')
     .order('full_name')
 
   if (filters.department && filters.department !== 'all') {
@@ -98,6 +98,16 @@ export async function inviteEmployee(
     )
   }
 
+  if (input.gender_category) {
+    const { error: genderError } = await supabase.rpc('set_user_gender_category', {
+      p_target_user_id: data.user.id,
+      p_gender_category: input.gender_category,
+    })
+    if (genderError) {
+      throw new UsersModuleError('RPC_ERROR', genderError.message)
+    }
+  }
+
   return { userId: data.user.id }
 }
 
@@ -117,6 +127,16 @@ export async function updateEmployeeProfile(
 
   if (error) {
     throw new UsersModuleError('RPC_ERROR', error.message)
+  }
+
+  if (input.gender_category !== undefined) {
+    const { error: genderError } = await supabase.rpc('set_user_gender_category', {
+      p_target_user_id: input.id,
+      p_gender_category: input.gender_category ?? null,
+    })
+    if (genderError) {
+      throw new UsersModuleError('RPC_ERROR', genderError.message)
+    }
   }
 }
 

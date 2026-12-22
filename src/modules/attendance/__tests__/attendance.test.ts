@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildSessionDto } from '@/modules/attendance/services/supabase-attendance.adapter'
 import {
   CALENDAR_STATUS_LABELS,
   CALENDAR_STATUS_OPTIONS,
@@ -205,11 +206,17 @@ describe('gender-based lunch slots and missing gender handling', () => {
       setRole,
     })
 
-    expect(genderOnlyOutcome).toEqual({
-      status: 'unchanged',
-      genderCategoryPendingBackend: true,
+    expect(genderOnlyOutcome).toMatchObject({
+      status: 'updated',
+      profileUpdated: true,
+      roleUpdated: false,
     })
-    expect(updateProfile).not.toHaveBeenCalled()
+    expect(updateProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: targetEmployee.id,
+        gender_category: 'female',
+      }),
+    )
     expect(setRole).not.toHaveBeenCalled()
   })
 })
@@ -669,5 +676,55 @@ describe('role-based access and adapter service boundary', () => {
     expect((await performCheckOut(selfUser, { confirmEarly: true })).session.shiftState).toBe(
       'logged_out',
     )
+  })
+
+  it('preserves accumulated worked time across break and resume (survives page refresh)', () => {
+    const checkInIso = '2026-12-21T09:30:00+05:30'
+    const breakStartIso = '2026-12-21T10:00:00+05:30'
+    const breakEndIso = '2026-12-21T10:10:00+05:30'
+
+    const sessionRow = {
+      id: 'sess-resume-1',
+      user_id: 'emp-1',
+      work_date: '2026-12-21',
+      check_in_at: checkInIso,
+      check_out_at: null,
+      current_state: 'active',
+      net_worked_mins: 0,
+      late_mins: 0,
+      over_break_mins: 0,
+      daily_status: 'pending',
+    }
+
+    const completedBreak = {
+      id: 'brk-1',
+      session_id: 'sess-resume-1',
+      user_id: 'emp-1',
+      break_type: 'morning' as const,
+      reason: null,
+      started_at: breakStartIso,
+      ended_at: breakEndIso,
+      duration_mins: 10,
+      is_over_break: false,
+    }
+
+    const dtoAfterResume = buildSessionDto('emp-1', '2026-12-21', 'male', sessionRow, [
+      completedBreak,
+    ])
+
+    expect(dtoAfterResume.shiftState).toBe('active')
+    expect(dtoAfterResume.netWorkedMinutes).toBe(30)
+    expect(dtoAfterResume.activeSegmentStartedAt).toBe(breakEndIso)
+
+    // Immediately upon resume (10:10:00 IST): timer starts at 30:00 (1800s), not 00:00
+    expect(computeLiveWorkedSeconds(dtoAfterResume, Date.parse(breakEndIso))).toBe(1800)
+
+    // After simulated browser refresh 5 minutes later (10:15:00 IST): timer shows 35:00 (2100s)
+    const refreshedDto = buildSessionDto('emp-1', '2026-12-21', 'male', sessionRow, [
+      completedBreak,
+    ])
+    expect(
+      computeLiveWorkedSeconds(refreshedDto, Date.parse('2026-12-21T10:15:00+05:30')),
+    ).toBe(2100)
   })
 })

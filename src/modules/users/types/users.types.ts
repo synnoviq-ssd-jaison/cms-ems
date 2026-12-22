@@ -26,6 +26,7 @@ export interface InviteEmployeeInput {
   role: UserRole
   department: string
   daily_capacity_hrs: number
+  gender_category?: UserGenderCategory | null
 }
 
 export interface UpdateEmployeeInput {

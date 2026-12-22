@@ -27,7 +27,7 @@ export interface EmployeeCapacitySummary {
 }
 
 const USER_DIRECTORY_COLUMNS =
-  'id, email, full_name, role, department, daily_capacity_hrs, is_active, created_at, updated_at'
+  'id, email, full_name, role, department, daily_capacity_hrs, is_active, gender_category, created_at, updated_at'
 
 export async function listDirectoryEmployees(
   filters: DirectoryFilters = {},

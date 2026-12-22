@@ -13,6 +13,7 @@ const mockEnv: DelayScannerEnv = {
   SUPABASE_ANON_KEY: 'anon-key',
   SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',
   DIRECTOR_EMAIL: 'director@synnoviq.com',
+  COMPANY_EMAIL: 'company@synnoviq.com',
 }
 
 describe('delay-scanner & /api/audit/send', () => {
@@ -50,8 +51,153 @@ describe('delay-scanner & /api/audit/send', () => {
       istTime: '10:30',
       alertsCreated: 0,
       dedupedCount: 0,
+      notificationErrors: 0,
     })
     expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('inserts notifications matching public.notifications schema to employee and active directors only, excluding inactive directors', async () => {
+    const notificationRequests: Array<{
+      url: string
+      headers: Record<string, string>
+      body: Record<string, unknown>
+    }> = []
+
+    const empId = '11111111-1111-4111-8111-111111111111'
+    const activeDirectorId = '22222222-2222-4222-8222-222222222222'
+    const inactiveDirectorId = '33333333-3333-4333-8333-333333333333'
+
+    const strictFetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      if (this !== globalThis) {
+        return Promise.reject(new TypeError('Illegal invocation'))
+      }
+      const url = String(input)
+      if (url.includes('/rest/v1/users?')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                id: empId,
+                email: 'emp1@synnoviq.com',
+                full_name: 'Emp One',
+                role: 'employee',
+                is_active: true,
+                gender_category: 'male',
+              },
+              {
+                id: activeDirectorId,
+                email: 'director@synnoviq.com',
+                full_name: 'Active Director',
+                role: 'director',
+                is_active: true,
+                gender_category: 'female',
+              },
+              {
+                id: inactiveDirectorId,
+                email: 'old-director@synnoviq.com',
+                full_name: 'Inactive Director',
+                role: 'director',
+                is_active: false,
+                gender_category: 'male',
+              },
+            ]),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/rest/v1/attendance_sessions?')) {
+        // Active director already checked in; employee did not.
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                id: '44444444-4444-4444-8444-444444444444',
+                user_id: activeDirectorId,
+                current_state: 'working',
+                check_in_at: '2026-12-21T04:00:00Z',
+              },
+            ]),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/rest/v1/notifications')) {
+        notificationRequests.push({
+          url,
+          headers: (init?.headers ?? {}) as Record<string, string>,
+          body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+        })
+        return Promise.resolve(new Response(null, { status: 201 }))
+      }
+      if (url.includes('/rest/v1/email_audit_logs') && init?.method === 'POST') {
+        return Promise.resolve(new Response(null, { status: 201 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }))
+    } as unknown as typeof fetch
+
+    const summary = await runDelayScanner(mockEnv, {
+      now: new Date('2026-12-21T04:15:00Z'), // 09:45 IST Monday
+      fetchFn: strictFetch,
+    })
+
+    expect(summary.skipped).toBe(false)
+    expect(summary.alertsCreated).toBe(1)
+    expect(summary.notificationErrors).toBe(0)
+    expect(notificationRequests).toHaveLength(2)
+
+    const recipientIds = notificationRequests.map((r) => r.body.recipient_id)
+    expect(recipientIds).toEqual([empId, activeDirectorId])
+    expect(recipientIds).not.toContain(inactiveDirectorId)
+
+    for (const req of notificationRequests) {
+      expect(req.url).toContain('?on_conflict=dedup_key')
+      expect(req.headers.Prefer).toContain('resolution=ignore-duplicates')
+      expect(req.body).toHaveProperty('entity_type', 'attendance')
+      expect(req.body).toHaveProperty('entity_id', empId)
+      expect(req.body).toHaveProperty('description')
+      expect(req.body).toHaveProperty('link_path', `/employees/${empId}?tab=attendance`)
+      expect(req.body).toHaveProperty('dedup_key')
+      expect(req.body).not.toHaveProperty('module')
+      expect(req.body).not.toHaveProperty('body')
+      expect(req.body).not.toHaveProperty('link')
+      expect(req.body).not.toHaveProperty('metadata')
+    }
+  })
+
+  it('tracks notification insert failures instead of silently discarding errors', async () => {
+    const empId = '55555555-5555-4555-8555-555555555555'
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/rest/v1/users?')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: empId,
+              email: 'emp@synnoviq.com',
+              full_name: 'Emp Fail',
+              role: 'employee',
+              is_active: true,
+              gender_category: 'male',
+            },
+          ]),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/rest/v1/notifications')) {
+        return new Response('Bad Request', { status: 400 })
+      }
+      if (url.includes('/rest/v1/email_audit_logs') && init?.method === 'POST') {
+        return new Response(null, { status: 201 })
+      }
+      return new Response(JSON.stringify([]), { status: 200 })
+    })
+
+    const summary = await runDelayScanner(mockEnv, {
+      now: new Date('2026-12-21T04:15:00Z'),
+      fetchFn: mockFetch as unknown as typeof fetch,
+    })
+
+    expect(summary.alertsCreated).toBe(1)
+    expect(summary.notificationErrors).toBe(1)
   })
 
   it('generates deterministic dedupe keys and suppresses duplicate alerts on repeat scans', async () => {

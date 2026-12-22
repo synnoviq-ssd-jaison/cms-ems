@@ -15,14 +15,30 @@ export type AuditModule = (typeof AUDIT_MODULES)[number]
 export type EmailDirection = 'outbound' | 'inbound' | 'system'
 export type EmailDeliveryStatus = 'queued' | 'sent' | 'failed' | 'bounced' | 'skipped'
 
-export const COMPANY_AUDIT_EMAIL = 'synovictechnologies@gmail.com'
 export const DEFAULT_EMAIL_FROM = 'audit@synnoviq.com'
 export const MAX_EMAIL_RETRIES = 3
+
+const EMAIL_ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function isValidEmailAddress(value: string): boolean {
+  return EMAIL_ADDRESS_PATTERN.test(value)
+}
+
+/**
+ * Ensures fetch is always called with globalThis as receiver so Cloudflare Workers
+ * never throw `TypeError: Illegal invocation` when passed through options/params objects.
+ */
+export function bindFetch(fetchFn?: typeof fetch): typeof fetch {
+  const target = fetchFn ?? globalThis.fetch
+  return (input, init) => target.call(globalThis, input, init)
+}
 
 export interface EmailAuditEnv {
   SUPABASE_URL?: string
   SUPABASE_ANON_KEY?: string
+  SUPABASE_SERVICE_ROLE_KEY?: string
   DIRECTOR_EMAIL?: string
+  COMPANY_EMAIL?: string
   RESEND_API_KEY?: string
   EMAIL_FROM?: string
 }
@@ -102,34 +118,93 @@ export function formatAuditEmailSubject(params: {
   return `[SYNNOVIQ-RECORD] [${params.module}] [${cleanEvent}] [${istTimestamp}] ${cleanContext}`
 }
 
+export interface MandatoryRecipientsValidationResult {
+  ok: boolean
+  recipients: string[]
+  errors: string[]
+}
+
 /**
- * Builds deduplicated recipient list always including DIRECTOR_EMAIL (from env)
- * and synovictechnologies@gmail.com, plus optional employeeEmail and extraRecipients.
+ * Normalizes, validates, and deduplicates mandatory audit recipients:
+ * DIRECTOR_EMAIL, COMPANY_EMAIL, and concerned employee email (no hardcoded fallbacks).
+ * Fails closed with explicit errors if any mandatory recipient is missing or invalid.
+ */
+export function validateMandatoryAuditRecipients(params: {
+  directorEmail?: string | null
+  companyEmail?: string | null
+  employeeEmail?: string | null
+  extraRecipients?: readonly (string | null | undefined)[]
+}): MandatoryRecipientsValidationResult {
+  const errors: string[] = []
+  const mandatorySources: Array<{
+    raw: string | null | undefined
+    missingMessage: string
+    invalidMessage: string
+  }> = [
+    {
+      raw: params.directorEmail,
+      missingMessage: 'DIRECTOR_EMAIL is not configured.',
+      invalidMessage: 'DIRECTOR_EMAIL is invalid.',
+    },
+    {
+      raw: params.companyEmail,
+      missingMessage: 'COMPANY_EMAIL is not configured.',
+      invalidMessage: 'COMPANY_EMAIL is invalid.',
+    },
+    {
+      raw: params.employeeEmail,
+      missingMessage: 'Concerned employee email is missing.',
+      invalidMessage: 'Concerned employee email is invalid.',
+    },
+  ]
+
+  const seen = new Set<string>()
+  const recipients: string[] = []
+
+  const pushUnique = (raw: string | null | undefined) => {
+    if (typeof raw !== 'string') return
+    const normalized = raw.trim().toLowerCase()
+    if (!normalized || !isValidEmailAddress(normalized)) return
+    if (seen.has(normalized)) return
+    seen.add(normalized)
+    recipients.push(normalized)
+  }
+
+  for (const source of mandatorySources) {
+    const trimmed = typeof source.raw === 'string' ? source.raw.trim() : ''
+    if (!trimmed) {
+      errors.push(source.missingMessage)
+      continue
+    }
+    if (!isValidEmailAddress(trimmed)) {
+      errors.push(source.invalidMessage)
+      continue
+    }
+    pushUnique(trimmed)
+  }
+
+  for (const extra of params.extraRecipients ?? []) {
+    pushUnique(extra)
+  }
+
+  return {
+    ok: errors.length === 0,
+    recipients,
+    errors,
+  }
+}
+
+/**
+ * Builds deduplicated recipient list from DIRECTOR_EMAIL, COMPANY_EMAIL,
+ * employeeEmail, and optional extraRecipients with zero hardcoded fallbacks.
  */
 export function buildAuditRecipients(params: {
   directorEmail?: string | null
+  companyEmail?: string | null
   employeeEmail?: string | null
   extraRecipients?: readonly (string | null | undefined)[]
 }): string[] {
-  const candidates = [
-    params.directorEmail,
-    COMPANY_AUDIT_EMAIL,
-    params.employeeEmail,
-    ...(params.extraRecipients ?? []),
-  ]
-  const seen = new Set<string>()
-  const result: string[] = []
-
-  for (const raw of candidates) {
-    if (typeof raw !== 'string') continue
-    const normalized = raw.trim().toLowerCase()
-    if (!normalized || !normalized.includes('@')) continue
-    if (seen.has(normalized)) continue
-    seen.add(normalized)
-    result.push(normalized)
-  }
-
-  return result
+  return validateMandatoryAuditRecipients(params).recipients
 }
 
 async function sendViaResendWithRetries(params: {
@@ -147,13 +222,14 @@ async function sendViaResendWithRetries(params: {
   retryCount: number
   lastError: string | null
 }> {
+  const { fetchFn } = params
   const maxRetries = params.maxRetries ?? MAX_EMAIL_RETRIES
   let retryCount = 0
   let lastError: string | null = null
 
   for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
     try {
-      const response = await params.fetchFn('https://api.resend.com/emails', {
+      const response = await fetchFn('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${params.apiKey}`,
@@ -200,8 +276,9 @@ async function sendViaResendWithRetries(params: {
 export async function recordAndSendAuditEmail(
   env: EmailAuditEnv,
   input: SendEmailAuditInput,
-  fetchFn: typeof fetch = fetch,
+  fetchFn?: typeof fetch,
 ): Promise<EmailAuditRecordResult> {
+  const safeFetch = bindFetch(fetchFn)
   const now = input.now ?? new Date()
   const subject = formatAuditEmailSubject({
     module: input.module,
@@ -209,11 +286,13 @@ export async function recordAndSendAuditEmail(
     subjectContext: input.subjectContext,
     now,
   })
-  const recipients = buildAuditRecipients({
+  const recipientCheck = validateMandatoryAuditRecipients({
     directorEmail: env.DIRECTOR_EMAIL,
+    companyEmail: env.COMPANY_EMAIL,
     employeeEmail: input.employeeEmail,
     extraRecipients: input.extraRecipients,
   })
+  const recipients = recipientCheck.recipients
   const createdAtIst = formatIstDbTimestamp(now)
   const payloadJson = input.payload ?? {}
   const textBody =
@@ -228,7 +307,11 @@ export async function recordAndSendAuditEmail(
   let retryCount = 0
   let lastError: string | null = null
 
-  if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim()) {
+  // Fail closed: never send partially routed emails or use fallback addresses.
+  if (!recipientCheck.ok) {
+    deliveryStatus = 'failed'
+    lastError = recipientCheck.errors.join(' ')
+  } else if (env.RESEND_API_KEY && env.RESEND_API_KEY.trim()) {
     const sendResult = await sendViaResendWithRetries({
       apiKey: env.RESEND_API_KEY.trim(),
       from: env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM,
@@ -236,7 +319,7 @@ export async function recordAndSendAuditEmail(
       subject,
       html: htmlBody,
       text: textBody,
-      fetchFn,
+      fetchFn: safeFetch,
     })
     deliveryStatus = sendResult.deliveryStatus
     providerMsgId = sendResult.providerMsgId
@@ -246,7 +329,7 @@ export async function recordAndSendAuditEmail(
 
   let auditLogId: string | null = null
   if (env.SUPABASE_URL && env.SUPABASE_ANON_KEY && input.accessToken) {
-    const dbRes = await fetchFn(`${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/email_audit_logs`, {
+    const dbRes = await safeFetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/email_audit_logs`, {
       method: 'POST',
       headers: {
         apikey: env.SUPABASE_ANON_KEY,

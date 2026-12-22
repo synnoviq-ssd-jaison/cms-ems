@@ -1,13 +1,22 @@
+import { resolveAuthorizedEmployeeEmail } from '../../_shared/audit-employee-resolver'
 import { parseSessionCookie } from '../../_shared/cookies'
 import { validateOrigin } from '../../_shared/csrf'
 import {
   AUDIT_MODULES,
+  bindFetch,
+  formatAuditEmailSubject,
+  formatIstDbTimestamp,
   sendAuditEmail,
   type AuditModule,
   type EmailAuditEnv,
 } from '../../_shared/email-audit'
 import { errorResponse, jsonNoStore } from '../../_shared/responses'
-import { getValidSession, type BffEnv } from '../../_shared/session'
+import {
+  fetchActiveProfile,
+  getValidSession,
+  type ActiveUserProfile,
+  type BffEnv,
+} from '../../_shared/session'
 
 export type AuditSendEnv = BffEnv & EmailAuditEnv
 
@@ -72,10 +81,19 @@ export function validateAuditSendPayload(
   }
 }
 
+export interface AuthenticatedAuditActor {
+  accessToken: string
+  actorEmail: string
+  profile: ActiveUserProfile
+}
+
 async function resolveAuthFromRequest(
   request: Request,
   env: AuditSendEnv,
-): Promise<{ ok: true; accessToken: string; actorEmail: string } | { ok: false; status: number; code: string; message: string }> {
+): Promise<
+  | { ok: true; auth: AuthenticatedAuditActor }
+  | { ok: false; status: number; code: string; message: string }
+> {
   const sessionId = parseSessionCookie(request.headers.get('Cookie'))
   if (sessionId) {
     const sessionResult = await getValidSession(env, sessionId)
@@ -84,8 +102,11 @@ async function resolveAuthFromRequest(
     }
     return {
       ok: true,
-      accessToken: sessionResult.session.accessToken,
-      actorEmail: sessionResult.session.email,
+      auth: {
+        accessToken: sessionResult.session.accessToken,
+        actorEmail: sessionResult.profile.email,
+        profile: sessionResult.profile,
+      },
     }
   }
 
@@ -95,7 +116,8 @@ async function resolveAuthFromRequest(
     return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'Authentication required.' }
   }
 
-  const userRes = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/user`, {
+  const safeFetch = bindFetch()
+  const userRes = await safeFetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/user`, {
     headers: {
       apikey: env.SUPABASE_ANON_KEY,
       Authorization: `Bearer ${bearerToken}`,
@@ -104,12 +126,177 @@ async function resolveAuthFromRequest(
   if (!userRes.ok) {
     return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'Invalid or expired token.' }
   }
-  const userJson = (await userRes.json().catch(() => ({}))) as { email?: string }
-  if (!userJson.email) {
-    return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'User email not found.' }
+  const userJson = (await userRes.json().catch(() => ({}))) as { id?: string; email?: string }
+  if (!userJson.id || !userJson.email) {
+    return { ok: false, status: 401, code: 'UNAUTHORIZED', message: 'User profile not found.' }
   }
 
-  return { ok: true, accessToken: bearerToken, actorEmail: userJson.email }
+  const profileCheck = await fetchActiveProfile(env, userJson.id, bearerToken)
+  if (!profileCheck.ok) {
+    return profileCheck
+  }
+
+  return {
+    ok: true,
+    auth: {
+      accessToken: bearerToken,
+      actorEmail: profileCheck.profile.email,
+      profile: profileCheck.profile,
+    },
+  }
+}
+
+async function logResolutionFailure(params: {
+  env: AuditSendEnv
+  auth: AuthenticatedAuditActor
+  data: ValidatedAuditSendInput
+  reason: string
+  isAuthorizationDenial?: boolean
+  fetchFn?: typeof fetch
+}): Promise<string | null> {
+  const { env, auth, data, reason, isAuthorizationDenial = false } = params
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    return null
+  }
+  const safeFetch = bindFetch(params.fetchFn)
+  const now = new Date()
+  // Never mirror spoofed event types, subject contexts, or arbitrary payloads on 403 denials.
+  const logModule: AuditModule = isAuthorizationDenial ? 'SYSTEM_AUDIT' : data.module
+  const logEventType = isAuthorizationDenial
+    ? 'AUDIT_AUTHORIZATION_DENIED'
+    : data.eventType.trim().toUpperCase()
+  const logSubjectContext = isAuthorizationDenial
+    ? 'Unauthorized audit request rejected'
+    : data.subjectContext
+  const logPayload: Record<string, unknown> = isAuthorizationDenial
+    ? {
+        requested_module: data.module,
+        requested_event_type: data.eventType.trim().toUpperCase(),
+      }
+    : data.payload
+  const subject = formatAuditEmailSubject({
+    module: logModule,
+    eventType: logEventType,
+    subjectContext: logSubjectContext,
+    now,
+  })
+  const createdAtIst = formatIstDbTimestamp(now)
+
+  try {
+    const dbRes = await safeFetch(
+      `${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/email_audit_logs`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${auth.accessToken}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation',
+        },
+        body: JSON.stringify({
+          direction: 'outbound',
+          module: logModule,
+          event_type: logEventType,
+          actor_email: auth.actorEmail,
+          recipients: [],
+          subject,
+          payload_json: logPayload,
+          provider_msg_id: null,
+          delivery_status: 'failed',
+          retry_count: 0,
+          last_error: reason,
+          created_at_ist: createdAtIst,
+        }),
+      },
+    )
+    if (!dbRes.ok) {
+      return null
+    }
+    const inserted = (await dbRes.json().catch(() => [])) as Array<{ id?: string }>
+    return typeof inserted[0]?.id === 'string' ? inserted[0].id : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Testable core handler logic for POST /api/audit/send after request authentication
+ * and payload validation. Never throws or leaks sensitive database credentials.
+ */
+export async function handleValidatedAuditSend(params: {
+  env: AuditSendEnv
+  auth: AuthenticatedAuditActor
+  data: ValidatedAuditSendInput
+  fetchFn?: typeof fetch
+}): Promise<{ status: 200 | 403; body: Record<string, unknown> }> {
+  const { env, auth, data, fetchFn } = params
+  const resolution = await resolveAuthorizedEmployeeEmail({
+    env,
+    actor: auth.profile,
+    module: data.module,
+    eventType: data.eventType,
+    payload: data.payload,
+    suppliedEmployeeEmail: data.employeeEmail,
+    fetchFn,
+  })
+
+  if (!resolution.ok) {
+    const auditLogId = await logResolutionFailure({
+      env,
+      auth,
+      data,
+      reason: resolution.reason,
+      isAuthorizationDenial: resolution.httpStatus === 403,
+      fetchFn,
+    })
+
+    if (resolution.httpStatus === 403) {
+      return {
+        status: 403,
+        body: {
+          error: {
+            code: 'FORBIDDEN',
+            message: resolution.reason,
+          },
+          id: auditLogId,
+          delivery_status: 'failed',
+        },
+      }
+    }
+
+    return {
+      status: 200,
+      body: {
+        id: auditLogId,
+        delivery_status: 'failed',
+        retry_count: 0,
+      },
+    }
+  }
+
+  const result = await sendAuditEmail(
+    env,
+    {
+      module: data.module,
+      eventType: data.eventType,
+      subjectContext: data.subjectContext,
+      actorEmail: auth.actorEmail,
+      employeeEmail: resolution.employeeEmail,
+      extraRecipients: data.extraRecipients,
+      payload: data.payload,
+      accessToken: auth.accessToken,
+    },
+    fetchFn,
+  )
+
+  return {
+    status: 200,
+    body: {
+      id: result.id,
+      delivery_status: result.deliveryStatus,
+      retry_count: result.retryCount,
+    },
+  }
 }
 
 export const onRequestPost: PagesFunction<AuditSendEnv> = async ({ request, env }) => {
@@ -117,9 +304,9 @@ export const onRequestPost: PagesFunction<AuditSendEnv> = async ({ request, env 
     return errorResponse('CSRF_FORBIDDEN', 'Invalid request origin.', 403)
   }
 
-  const auth = await resolveAuthFromRequest(request, env)
-  if (!auth.ok) {
-    return errorResponse(auth.code, auth.message, auth.status)
+  const authResult = await resolveAuthFromRequest(request, env)
+  if (!authResult.ok) {
+    return errorResponse(authResult.code, authResult.message, authResult.status)
   }
 
   let rawBody: unknown
@@ -134,23 +321,11 @@ export const onRequestPost: PagesFunction<AuditSendEnv> = async ({ request, env 
     return errorResponse('VALIDATION_ERROR', validated.message, 400)
   }
 
-  const result = await sendAuditEmail(env, {
-    module: validated.data.module,
-    eventType: validated.data.eventType,
-    subjectContext: validated.data.subjectContext,
-    actorEmail: auth.actorEmail,
-    employeeEmail: validated.data.employeeEmail,
-    extraRecipients: validated.data.extraRecipients,
-    payload: validated.data.payload,
-    accessToken: auth.accessToken,
+  const outcome = await handleValidatedAuditSend({
+    env,
+    auth: authResult.auth,
+    data: validated.data,
   })
 
-  return jsonNoStore(
-    {
-      id: result.id,
-      delivery_status: result.deliveryStatus,
-      retry_count: result.retryCount,
-    },
-    200,
-  )
+  return jsonNoStore(outcome.body, outcome.status)
 }

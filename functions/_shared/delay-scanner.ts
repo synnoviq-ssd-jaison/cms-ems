@@ -19,6 +19,22 @@ export interface DelayScannerSummary {
   istTime: string
   alertsCreated: number
   dedupedCount: number
+  notificationErrors: number
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function normalizeUuid(value: string | null | undefined): string | null {
+  if (!value || !UUID_PATTERN.test(value)) {
+    return null
+  }
+  return value
+}
+
+function bindFetch(fetchFn?: typeof fetch): typeof fetch {
+  const target = fetchFn ?? globalThis.fetch
+  return (input, init) => target.call(globalThis, input, init)
 }
 
 const WEEKDAY_MAP: Record<string, number> = {
@@ -90,33 +106,44 @@ async function serviceInsertNotification(
   env: DelayScannerEnv,
   payload: {
     recipientId: string
-    module: string
     eventType: string
+    entityType: string
+    entityId?: string | null
     title: string
-    body: string
-    link: string
-    dedupeKey: string
+    description: string
+    linkPath: string | null
+    dedupKey: string
   },
   fetchFn: typeof fetch,
-): Promise<void> {
-  await fetchFn(`${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/notifications`, {
-    method: 'POST',
-    headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    },
-    body: JSON.stringify({
-      recipient_id: payload.recipientId,
-      module: payload.module,
-      event_type: payload.eventType,
-      title: payload.title,
-      body: payload.body,
-      link: payload.link,
-      metadata: { dedupe_key: payload.dedupeKey },
-    }),
-  }).catch(() => undefined)
+): Promise<boolean> {
+  try {
+    const res = await fetchFn(
+      `${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/notifications?on_conflict=dedup_key`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal,resolution=ignore-duplicates',
+        },
+        body: JSON.stringify({
+          recipient_id: payload.recipientId,
+          actor_id: null,
+          event_type: payload.eventType,
+          entity_type: payload.entityType,
+          entity_id: normalizeUuid(payload.entityId),
+          title: payload.title,
+          description: payload.description,
+          link_path: payload.linkPath,
+          dedup_key: payload.dedupKey,
+        }),
+      },
+    )
+    return res.ok
+  } catch {
+    return false
+  }
 }
 
 export async function runDelayScanner(
@@ -124,7 +151,7 @@ export async function runDelayScanner(
   options?: { now?: Date; fetchFn?: typeof fetch },
 ): Promise<DelayScannerSummary> {
   const now = options?.now ?? new Date()
-  const fetchFn = options?.fetchFn ?? fetch
+  const fetchFn = bindFetch(options?.fetchFn)
   const ist = getIstDateTimeParts(now)
 
   if (ist.weekday === 0) {
@@ -135,6 +162,7 @@ export async function runDelayScanner(
       istTime: ist.timeHHMM,
       alertsCreated: 0,
       dedupedCount: 0,
+      notificationErrors: 0,
     }
   }
 
@@ -150,14 +178,35 @@ export async function runDelayScanner(
     }
   }
 
+  const users = await serviceGet<{
+    id: string
+    email: string
+    full_name: string
+    role?: string
+    is_active: boolean
+    gender_category: string | null
+  }>(
+    env,
+    '/rest/v1/users?select=id,email,full_name,role,is_active,gender_category&is_active=eq.true',
+    fetchFn,
+  )
+  const activeUsers = users.filter((u) => u.is_active === true)
+  const usersById = new Map(activeUsers.map((u) => [u.id, u]))
+  const activeDirectorIds = activeUsers
+    .filter((u) => u.role === 'director')
+    .map((u) => u.id)
+
   let alertsCreated = 0
   let dedupedCount = 0
+  let notificationErrors = 0
 
   const dispatchAlert = async (params: {
     dedupeKey: string
     recipientId: string
     employeeEmail?: string | null
     module: AuditModule
+    entityType: string
+    entityId?: string | null
     eventType: string
     subjectContext: string
     title: string
@@ -172,19 +221,34 @@ export async function runDelayScanner(
     seenKeys.add(params.dedupeKey)
     alertsCreated += 1
 
-    await serviceInsertNotification(
-      env,
-      {
-        recipientId: params.recipientId,
-        module: params.module,
-        eventType: params.eventType,
-        title: params.title,
-        body: params.body,
-        link: params.link,
-        dedupeKey: params.dedupeKey,
-      },
-      fetchFn,
-    )
+    const targetRecipientIds = new Set<string>()
+    const employeeUser = usersById.get(params.recipientId)
+    if (employeeUser?.is_active) {
+      targetRecipientIds.add(params.recipientId)
+    }
+    for (const directorId of activeDirectorIds) {
+      targetRecipientIds.add(directorId)
+    }
+
+    for (const recipientId of targetRecipientIds) {
+      const ok = await serviceInsertNotification(
+        env,
+        {
+          recipientId,
+          eventType: params.eventType,
+          entityType: params.entityType,
+          entityId: params.entityId ?? null,
+          title: params.title,
+          description: params.body,
+          linkPath: params.link,
+          dedupKey: `${params.dedupeKey}:${recipientId}`,
+        },
+        fetchFn,
+      )
+      if (!ok) {
+        notificationErrors += 1
+      }
+    }
 
     await sendAuditEmail(
       {
@@ -205,15 +269,6 @@ export async function runDelayScanner(
       fetchFn,
     )
   }
-
-  const users = await serviceGet<{
-    id: string
-    email: string
-    full_name: string
-    is_active: boolean
-    gender_category: string | null
-  }>(env, '/rest/v1/users?select=id,email,full_name,is_active,gender_category&is_active=eq.true', fetchFn)
-  const usersById = new Map(users.map((u) => [u.id, u]))
 
   const sessions = await serviceGet<{
     id: string
@@ -236,18 +291,20 @@ export async function runDelayScanner(
     )
     const onLeaveIds = new Set(approvedLeaves.map((l) => l.user_id))
 
-    for (const user of users) {
+    for (const user of activeUsers) {
       if (!sessionUserIds.has(user.id) && !onLeaveIds.has(user.id)) {
         await dispatchAlert({
           dedupeKey: buildDelayAlertDedupeKey('user', user.id, 'MISSED_LOGIN', ist.dateStr),
           recipientId: user.id,
           employeeEmail: user.email,
           module: 'ATTENDANCE',
+          entityType: 'attendance',
+          entityId: user.id,
           eventType: 'MISSED_LOGIN',
           subjectContext: `${user.full_name} (${ist.dateStr})`,
           title: 'Missed 09:30 AM Login',
           body: `${user.full_name} has not checked in for ${ist.dateStr}.`,
-          link: '/attendance',
+          link: `/employees/${user.id}?tab=attendance`,
           payload: { user_id: user.id, work_date: ist.dateStr, ist_time: ist.timeHHMM },
         })
       }
@@ -279,11 +336,13 @@ export async function runDelayScanner(
         recipientId: user.id,
         employeeEmail: user.email,
         module: 'ATTENDANCE',
+        entityType: 'attendance_break',
+        entityId: brk.id,
         eventType: 'OVER_BREAK',
         subjectContext: `${user.full_name} - ${brk.break_type}`,
         title: 'Break Overrun Alert',
         body: `${user.full_name} exceeded the ${brk.break_type} break window.`,
-        link: '/attendance',
+        link: `/employees/${user.id}?tab=attendance`,
         payload: { break_id: brk.id, break_type: brk.break_type, elapsed_mins: elapsedMins },
       })
     }
@@ -299,11 +358,13 @@ export async function runDelayScanner(
           recipientId: session.user_id,
           employeeEmail: user?.email,
           module: 'ATTENDANCE',
+          entityType: 'attendance_session',
+          entityId: session.id,
           eventType: 'MISSED_LOGOUT',
           subjectContext: `${user?.full_name ?? session.user_id} (${ist.dateStr})`,
           title: 'Missed 18:30 PM Logout',
           body: `Attendance session for ${ist.dateStr} is still ${session.current_state}.`,
-          link: '/attendance',
+          link: `/employees/${session.user_id}?tab=attendance`,
           payload: { session_id: session.id, work_date: ist.dateStr },
         })
       }
@@ -329,6 +390,8 @@ export async function runDelayScanner(
       recipientId: task.assignee_id,
       employeeEmail: assignee?.email,
       module: 'TASKS',
+      entityType: 'task',
+      entityId: task.id,
       eventType: 'TASK_OVERDUE',
       subjectContext: task.title,
       title: 'Overdue Task Alert',
@@ -356,6 +419,8 @@ export async function runDelayScanner(
       recipientId: lead.owner_id,
       employeeEmail: owner?.email,
       module: 'CRM',
+      entityType: 'lead',
+      entityId: lead.id,
       eventType: 'FOLLOWUP_DUE',
       subjectContext: lead.title,
       title: 'Client Follow-up Due',
@@ -371,5 +436,6 @@ export async function runDelayScanner(
     istTime: ist.timeHHMM,
     alertsCreated,
     dedupedCount,
+    notificationErrors,
   }
 }

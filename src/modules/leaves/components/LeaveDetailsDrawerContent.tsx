@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useLeave } from '@/modules/leaves/hooks/useLeaves'
@@ -82,8 +83,8 @@ export function LeaveDetailsDrawerContent({
             {formatLeaveTypeLabel(leave.leave_type)} Leave
           </Badge>
         </div>
-        <span className="truncate font-mono text-xs text-muted-foreground">
-          {leave.id}
+        <span className="truncate font-mono text-xs text-muted-foreground" title={leave.id}>
+          {formatId(leave.id, ID_PREFIXES.LEAVE, leave.short_code)}
         </span>
       </div>
 
@@ -158,8 +159,8 @@ export function LeaveDetailsDrawerContent({
               {employee?.full_name ?? leave.user_id}
             </span>
           </div>
-          <span className="truncate font-mono text-muted-foreground">
-            {leave.user_id}
+          <span className="truncate font-mono text-muted-foreground" title={leave.user_id}>
+            {formatId(leave.user_id, ID_PREFIXES.EMPLOYEE)}
           </span>
         </div>
 

@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useAuth } from '@/modules/auth'
 import { canAccessEmailAuditLogs } from '@/modules/email-audit/services/email-audit.service'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import type { EmailAuditRecord } from '@/modules/email-audit/types/email-audit.types'
 import {
   formatEmailAuditTimestampIst,
@@ -111,8 +112,11 @@ export function EmailPayloadDrawerContent({
         <dl className="grid grid-cols-1 gap-2 rounded-lg border border-border p-3">
           <div className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">Audit Record ID</dt>
-            <dd className="font-mono font-medium break-all text-foreground">
-              {record.id || '—'}
+            <dd
+              className="font-mono font-medium break-all text-foreground"
+              title={record.id || undefined}
+            >
+              {record.id ? formatId(record.id, ID_PREFIXES.AUDIT) : '—'}
             </dd>
           </div>
           <div className="flex flex-col gap-0.5 border-t border-border/60 pt-2">

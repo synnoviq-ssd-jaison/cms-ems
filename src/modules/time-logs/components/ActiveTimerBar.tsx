@@ -7,6 +7,7 @@ import { useAuth } from '@/modules/auth'
 import { useMyTasks } from '@/modules/tasks/hooks/useTasks'
 import { useActiveTimer, useStopTimerMutation } from '@/modules/time-logs/hooks/useTimeLogs'
 import { formatElapsedTime } from '@/modules/time-logs/services/time-logs.service'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 
 interface ActiveTimerBarProps {
   taskTitle?: string
@@ -71,8 +72,12 @@ export function ActiveTimerBar({ taskTitle }: ActiveTimerBarProps) {
           </div>
           <p className="text-xs text-foreground">
             Task:{' '}
-            <Link to={`/tasks/${activeTimer.task_id}`} className="font-medium underline">
-              {resolvedTaskTitle ?? activeTimer.task_id}
+            <Link
+              to={`/tasks/${activeTimer.task_id}`}
+              className="font-medium underline"
+              title={activeTimer.task_id}
+            >
+              {resolvedTaskTitle ?? formatId(activeTimer.task_id, ID_PREFIXES.TASK)}
             </Link>
           </p>
           {activeTimer.work_note ? (

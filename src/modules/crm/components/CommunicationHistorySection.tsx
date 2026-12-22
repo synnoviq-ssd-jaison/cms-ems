@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { FormField } from '@/components/shared/FormField'
 import { LoadingState } from '@/components/shared/LoadingState'
@@ -274,8 +275,11 @@ export function CommunicationHistorySection({
                 <p className="mt-2 leading-relaxed text-foreground">
                   {entry.summary}
                 </p>
-                <p className="mt-1.5 font-mono text-[10px] text-muted-foreground">
-                  Actor: {entry.actor_id}
+                <p
+                  className="mt-1.5 font-mono text-[10px] text-muted-foreground"
+                  title={entry.actor_id}
+                >
+                  Actor: {formatId(entry.actor_id, ID_PREFIXES.EMPLOYEE)}
                 </p>
               </li>
             )

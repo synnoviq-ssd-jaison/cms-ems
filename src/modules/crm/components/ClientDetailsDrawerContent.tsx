@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { useClients } from '@/modules/crm/hooks/useClients'
 import { useLeads } from '@/modules/crm/hooks/useLeads'
 import type { Client } from '@/modules/crm/types/crm.types'
@@ -148,8 +149,11 @@ export function ClientDetailsDrawerContent({
       <div className="grid grid-cols-2 gap-3 text-xs">
         <div className="rounded-lg border border-border p-3">
           <p className="text-muted-foreground">Owner ID</p>
-          <p className="mt-1 truncate font-mono text-[11px] font-medium text-foreground">
-            {client.accountOwner}
+          <p
+            className="mt-1 truncate font-mono text-[11px] font-medium text-foreground"
+            title={client.accountOwner}
+          >
+            {formatId(client.accountOwner, ID_PREFIXES.EMPLOYEE)}
           </p>
         </div>
         <div className="rounded-lg border border-border p-3">

@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import type { LeaveDecision } from '@/modules/leaves/schemas/leaves.schemas'
@@ -149,8 +150,8 @@ function LeaveDecisionDialogBody({
                   : `${leave.start_date} to ${leave.end_date}`}
               </span>
             </div>
-            <p className="font-mono text-[11px] text-muted-foreground">
-              {leave.id}
+            <p className="font-mono text-[11px] text-muted-foreground" title={leave.id}>
+              {formatId(leave.id, ID_PREFIXES.LEAVE, leave.short_code)}
             </p>
             {leave.reason ? (
               <p className="text-foreground">

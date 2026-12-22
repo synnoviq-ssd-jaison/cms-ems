@@ -252,10 +252,12 @@ export function MyTimeLogsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <Link to={`/tasks/${log.task_id}`} className="font-medium hover:underline">
-                        {taskTitle}
+                        {taskTitle !== log.task_id ? taskTitle : formatShortCode('TSK', log.task_id)}
                       </Link>
                       {taskTitle !== log.task_id ? null : (
-                        <p className="font-mono text-[11px] text-muted-foreground">{log.task_id}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground" title={log.task_id}>
+                          {formatShortCode('TSK', log.task_id)}
+                        </p>
                       )}
                     </td>
                     <td className="px-4 py-3">

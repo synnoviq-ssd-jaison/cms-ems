@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -269,8 +270,8 @@ function EmployeeLeaveHistoryContent({
           <p className="font-medium text-foreground">
             {formatLeaveTypeLabel(leave.leave_type)}
           </p>
-          <p className="font-mono text-[11px] text-muted-foreground">
-            {leave.id}
+          <p className="font-mono text-[11px] text-muted-foreground" title={leave.id}>
+            {formatId(leave.id, ID_PREFIXES.LEAVE, leave.short_code)}
           </p>
         </div>
       ),

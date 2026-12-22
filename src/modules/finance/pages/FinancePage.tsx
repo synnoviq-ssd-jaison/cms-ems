@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/modules/auth';
+import { formatId, ID_PREFIXES } from '@/utils/formatId';
 import { useEmployees } from '@/modules/users/hooks/useUsers';
 import {
   useArchiveContractMutation,
@@ -376,8 +377,12 @@ export function FinancePage() {
               <tbody>
                 {(contractsQuery.data ?? []).map((row) => (
                   <tr key={row.id} className="border-b last:border-0">
-                    <td className="px-4 py-3 font-mono text-xs">{row.id}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{row.project_id}</td>
+                    <td className="px-4 py-3 font-mono text-xs" title={row.id}>
+                      {formatId(row.id, ID_PREFIXES.FINANCE)}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs" title={row.project_id}>
+                      {formatId(row.project_id, ID_PREFIXES.PROJECT)}
+                    </td>
                     <td className="px-4 py-3">{formatInr(Number(row.contract_val ?? 0))}</td>
                     <td className="px-4 py-3">{row.currency}</td>
                     <td className="px-4 py-3 text-right space-x-2">

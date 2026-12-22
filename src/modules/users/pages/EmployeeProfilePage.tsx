@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import {
   AlertCircle,
   ArrowLeft,
@@ -307,8 +308,8 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
       cell: (task) => (
         <div className="min-w-48">
           <p className="font-medium text-foreground">{task.title}</p>
-          <p className="font-mono text-[11px] text-muted-foreground">
-            {task.id}
+          <p className="font-mono text-xs text-muted-foreground" title={task.id}>
+            {formatId(task.id, ID_PREFIXES.TASK)}
           </p>
         </div>
       ),

@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
 import { useClients } from '@/modules/crm/hooks/useClients'
 import { useLead } from '@/modules/crm/hooks/useLeads'
@@ -177,8 +178,11 @@ export function LeadDetailsDrawerContent({
         </div>
         <div className="rounded-lg border border-border p-2.5">
           <p className="text-muted-foreground">Owner ID</p>
-          <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-foreground">
-            {lead.owner_id}
+          <p
+            className="mt-0.5 truncate font-mono text-[11px] font-medium text-foreground"
+            title={lead.owner_id}
+          >
+            {formatId(lead.owner_id, ID_PREFIXES.EMPLOYEE)}
           </p>
         </div>
       </div>

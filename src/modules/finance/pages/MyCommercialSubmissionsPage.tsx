@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { FileText, Plus, Search, ExternalLink } from 'lucide-react';
 import { useAuth } from '@/modules/auth';
 import { useProjects } from '@/modules/projects';
+import { formatId, ID_PREFIXES } from '@/utils/formatId';
 import {
   useCreateCommercialSubmissionMutation,
   useDirectorSubmissions,
@@ -305,7 +306,9 @@ export function MyCommercialSubmissionsPage() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900">{selected.title}</h3>
-              <p className="mt-1 text-xs text-slate-500">Submission ID: {selected.id}</p>
+              <p className="mt-1 text-xs text-slate-500" title={selected.id}>
+                Submission ID: {formatId(selected.id, ID_PREFIXES.FINANCE)}
+              </p>
             </div>
             <button
               type="button"
@@ -326,9 +329,9 @@ export function MyCommercialSubmissionsPage() {
             </div>
             <div>
               <dt className="text-xs text-slate-500">Project</dt>
-              <dd className="text-slate-900">
+              <dd className="text-slate-900" title={selected.project_id ?? undefined}>
                 {selected.project_id
-                  ? (projectsById.get(selected.project_id) ?? selected.project_id)
+                  ? (projectsById.get(selected.project_id) ?? formatId(selected.project_id, ID_PREFIXES.PROJECT))
                   : '—'}
               </dd>
             </div>

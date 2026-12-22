@@ -7,7 +7,13 @@ export type BusinessEntityPrefix =
   | 'TSK'
   | 'MLS'
   | 'LV'
+  | 'LVE'
   | 'TML'
+  | 'AUD'
+  | 'ATT'
+  | 'INV'
+  | 'FIN'
+  | 'REF'
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 

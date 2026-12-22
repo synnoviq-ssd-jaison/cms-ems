@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, Search, XCircle } from 'lucide-react';
 import { useProjects } from '@/modules/projects';
+import { formatId, ID_PREFIXES } from '@/utils/formatId';
 import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory';
 import {
   useDirectorSubmissions,
@@ -233,12 +234,12 @@ export function DirectorCommercialSubmissionsPage() {
                     ) : null}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">
-                      {employeesById.get(item.submitter_id) ?? item.submitter_id}
+                    <div className="font-medium text-slate-900" title={item.submitter_id}>
+                      {employeesById.get(item.submitter_id) ?? formatId(item.submitter_id, ID_PREFIXES.EMPLOYEE)}
                     </div>
                     {item.project_id ? (
-                      <div className="text-xs text-slate-500">
-                        Project: {projectsById.get(item.project_id) ?? item.project_id}
+                      <div className="text-xs text-slate-500" title={item.project_id}>
+                        Project: {projectsById.get(item.project_id) ?? formatId(item.project_id, ID_PREFIXES.PROJECT)}
                       </div>
                     ) : null}
                   </td>

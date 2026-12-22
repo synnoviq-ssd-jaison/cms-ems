@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { FormField } from '@/components/shared/FormField'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
 import { useConvertLeadMutation } from '@/modules/crm/hooks/useConvertLead'
@@ -155,8 +156,11 @@ function ConvertLeadFormBody({
       <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-2">
         <div>
           <p className="text-muted-foreground">Lead ID</p>
-          <p className="mt-0.5 truncate font-mono font-medium text-foreground">
-            {lead.id}
+          <p
+            className="mt-0.5 truncate font-mono font-medium text-foreground"
+            title={lead.id}
+          >
+            {formatId(lead.id, ID_PREFIXES.LEAD, lead.short_code)}
           </p>
         </div>
         <div>

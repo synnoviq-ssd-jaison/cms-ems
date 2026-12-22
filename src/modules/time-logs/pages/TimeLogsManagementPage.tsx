@@ -198,17 +198,25 @@ export function TimeLogsManagementPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-foreground">{employeeName}</span>
+                        <span className="font-medium text-foreground">
+                          {employeeName !== log.user_id ? employeeName : formatShortCode('EMP', log.user_id)}
+                        </span>
                         {isOwnLog ? <Badge variant="info">You</Badge> : null}
                       </div>
                       {employeeName === log.user_id ? (
-                        <p className="font-mono text-[11px] text-muted-foreground">{log.user_id}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground" title={log.user_id}>
+                          {formatShortCode('EMP', log.user_id)}
+                        </p>
                       ) : null}
                     </td>
                     <td className="px-4 py-3">
-                      <span className="font-medium text-foreground">{taskTitle}</span>
+                      <span className="font-medium text-foreground">
+                        {taskTitle !== log.task_id ? taskTitle : formatShortCode('TSK', log.task_id)}
+                      </span>
                       {taskTitle === log.task_id ? (
-                        <p className="font-mono text-[11px] text-muted-foreground">{log.task_id}</p>
+                        <p className="font-mono text-[11px] text-muted-foreground" title={log.task_id}>
+                          {formatShortCode('TSK', log.task_id)}
+                        </p>
                       ) : null}
                     </td>
                     <td className="px-4 py-3">

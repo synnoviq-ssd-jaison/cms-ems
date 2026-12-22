@@ -1,0 +1,7 @@
+name = "cms-ems-delay-scanner-cron"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Mon-Sat 09:30-18:45 IST (04:00-13:59 UTC) every 10 minutes
+[triggers]
+crons = ["*/10 4-13 * * 1-6"]

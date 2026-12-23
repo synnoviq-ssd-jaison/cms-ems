@@ -35,7 +35,7 @@ CREATE POLICY cms_attachments_auth_insert
   ON storage.objects FOR INSERT TO authenticated
   WITH CHECK (
     bucket_id = 'cms-attachments'
-    AND private.is_active_user()
+    AND EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.is_active = true)
     AND (storage.foldername(name))[1] = auth.uid()::text
   );
 
@@ -44,7 +44,7 @@ CREATE POLICY cms_attachments_auth_read
   ON storage.objects FOR SELECT TO authenticated
   USING (
     bucket_id = 'cms-attachments'
-    AND private.is_active_user()
+    AND EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.is_active = true)
   );
 
 DROP POLICY IF EXISTS cms_attachments_owner_delete ON storage.objects;
@@ -52,7 +52,7 @@ CREATE POLICY cms_attachments_owner_delete
   ON storage.objects FOR DELETE TO authenticated
   USING (
     bucket_id = 'cms-attachments'
-    AND private.is_active_user()
+    AND EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.is_active = true)
     AND (
       (storage.foldername(name))[1] = auth.uid()::text
       OR private.role_of_me() IN ('director', 'system_manager')
@@ -104,13 +104,13 @@ GRANT SELECT, INSERT, DELETE ON public.entity_attachments TO authenticated;
 DROP POLICY IF EXISTS entity_attachments_select ON public.entity_attachments;
 CREATE POLICY entity_attachments_select
   ON public.entity_attachments FOR SELECT TO authenticated
-  USING (private.is_active_user());
+  USING (EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.is_active = true));
 
 DROP POLICY IF EXISTS entity_attachments_insert ON public.entity_attachments;
 CREATE POLICY entity_attachments_insert
   ON public.entity_attachments FOR INSERT TO authenticated
   WITH CHECK (
-    private.is_active_user()
+    EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.is_active = true)
     AND uploaded_by = auth.uid()
   );
 
@@ -118,7 +118,7 @@ DROP POLICY IF EXISTS entity_attachments_delete ON public.entity_attachments;
 CREATE POLICY entity_attachments_delete
   ON public.entity_attachments FOR DELETE TO authenticated
   USING (
-    private.is_active_user()
+    EXISTS (SELECT 1 FROM public.users u WHERE u.id = auth.uid() AND u.is_active = true)
     AND (
       uploaded_by = auth.uid()
       OR private.role_of_me() IN ('director', 'system_manager')

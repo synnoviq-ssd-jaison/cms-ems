@@ -377,6 +377,8 @@ describe('delay-scanner & /api/audit/send', () => {
         )
       }
       if (url.includes('/rest/v1/tasks?')) {
+        expect(url).toContain('status=neq.done')
+        expect(url).not.toContain('completed')
         return new Response(
           JSON.stringify([
             {

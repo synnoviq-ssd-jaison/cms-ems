@@ -467,7 +467,7 @@ export async function runDelayScanner(
     due_date: string
   }>(
     env,
-    `/rest/v1/tasks?select=id,title,assignee_id,due_date&deleted_at=is.null&due_date=lt.${encodeURIComponent(ist.dateStr)}&status=not.in.(done,completed)`,
+    `/rest/v1/tasks?select=id,title,assignee_id,due_date&deleted_at=is.null&due_date=lt.${encodeURIComponent(ist.dateStr)}&status=neq.done`,
     fetchFn,
   )
 

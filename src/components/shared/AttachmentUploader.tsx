@@ -35,6 +35,7 @@ export interface AttachmentUploaderProps {
   readOnly?: boolean
   title?: string
   compact?: boolean
+  hideWhenEmpty?: boolean
 }
 
 function getHostnameLabel(url: string | null | undefined): string {
@@ -54,6 +55,7 @@ export function AttachmentUploader({
   readOnly = false,
   title = 'Attachments & Links',
   compact = false,
+  hideWhenEmpty = false,
 }: AttachmentUploaderProps) {
   const { user } = useAuth()
   const inputId = useId()
@@ -241,6 +243,10 @@ export function AttachmentUploader({
   }
 
   const itemsCount = isDraftMode ? (drafts?.length ?? 0) : liveItems.length
+
+  if (readOnly && hideWhenEmpty && !loading && !error && itemsCount === 0) {
+    return null
+  }
 
   return (
     <div className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3">

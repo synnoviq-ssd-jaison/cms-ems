@@ -7,6 +7,19 @@ import { useAuth } from '@/modules/auth'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
 import type { UpdateMyTaskPayload } from '@/modules/tasks/schemas/tasks.schemas'
 type EmployeeTaskStatus = UpdateMyTaskPayload['next_status']
+
+function formatTaskTimestamp(iso?: string | null): string | null {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
 import {
   requiresTransitionDetails,
@@ -157,7 +170,23 @@ export function MyTasksPage() {
                 <p className="text-xs text-muted-foreground">
                   Due: {task.due_date} · Priority: {task.priority} · Est: {task.est_hours}h
                 </p>
+                {task.start_at || task.end_at ? (
+                  <p className="text-xs text-muted-foreground">
+                    Start: {formatTaskTimestamp(task.start_at) ?? '—'} · End:{' '}
+                    {formatTaskTimestamp(task.end_at) ?? '—'}
+                  </p>
+                ) : null}
                 <p className="text-xs text-muted-foreground">DoD: {task.dod_criteria}</p>
+                <div className="pt-1">
+                  <AttachmentUploader
+                    entityType="task"
+                    entityId={task.id}
+                    title="Task Attachments"
+                    readOnly
+                    compact
+                    hideWhenEmpty
+                  />
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
@@ -165,6 +194,13 @@ export function MyTasksPage() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  title={
+                    hasActiveTimer
+                      ? 'Stop your active timer before starting another.'
+                      : task.status === 'done'
+                        ? 'Completed tasks cannot start a timer.'
+                        : 'Start work timer'
+                  }
                   disabled={!canStartTimerForTask(task, hasActiveTimer) || startTimerMutation.isPending}
                   onClick={() =>
                     void startTimerMutation

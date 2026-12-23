@@ -12,6 +12,20 @@ import {
   useStartTimerMutation,
 } from '@/modules/time-logs'
 
+function formatTaskTimestamp(iso?: string | null): string | null {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export function TaskDetailsPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -136,6 +150,22 @@ export function TaskDetailsPage() {
           <p className="text-xs text-muted-foreground">Estimated Hours</p>
           <p className="text-sm font-medium">{task.est_hours}h</p>
         </div>
+        {task.start_at || task.end_at ? (
+          <>
+            <div>
+              <p className="text-xs text-muted-foreground">Start Date & Time</p>
+              <p className="text-sm font-medium">
+                {formatTaskTimestamp(task.start_at) ?? '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">End Date & Time</p>
+              <p className="text-sm font-medium">
+                {formatTaskTimestamp(task.end_at) ?? '—'}
+              </p>
+            </div>
+          </>
+        ) : null}
         <div className="sm:col-span-2">
           <p className="text-xs text-muted-foreground">Definition of Done</p>
           <p className="mt-1 text-sm">{task.dod_criteria}</p>

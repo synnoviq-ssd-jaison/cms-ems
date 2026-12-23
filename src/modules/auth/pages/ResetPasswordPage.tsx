@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { supabase } from '@/lib/supabase'
+import { resetPassword } from '@/modules/auth/services/auth.service'
 import {
   resetPasswordSchema,
   type ResetPasswordFormValues,
@@ -41,14 +41,32 @@ export function ResetPasswordPage() {
   const onSubmit = async (values: ResetPasswordFormValues) => {
     setSubmitError(null)
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: values.password,
-      })
-      if (error) {
-        setSubmitError(error.message)
-        return
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+      const searchParams = new URLSearchParams(window.location.search)
+      const accessToken = hashParams.get('access_token') ?? searchParams.get('access_token')
+
+      if (accessToken) {
+        const res = await fetch('/api/auth/accept-invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            password: values.password,
+            access_token: accessToken,
+          }),
+        })
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string }
+        }
+        if (!res.ok) {
+          setSubmitError(body.error?.message ?? 'Unable to reset password. Please try again.')
+          return
+        }
+      } else {
+        await resetPassword({
+          password: values.password,
+          confirmPassword: values.confirmPassword,
+        })
       }
-      await supabase.auth.signOut()
       setCompleted(true)
       setTimeout(() => {
         navigate('/login', { replace: true })

@@ -171,8 +171,23 @@ async function serviceGet<T>(
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
     },
   })
-  if (!res.ok) return []
-  return (await res.json().catch(() => [])) as T[]
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    const message = `Supabase read failed (HTTP ${res.status}) for ${path}${errText ? `: ${errText.slice(0, 200)}` : ''}`
+    console.error('[delay-scanner]', message)
+    throw new Error(message)
+  }
+  const parsed = await res.json().catch((err) => {
+    const message = `Invalid JSON from Supabase for ${path}: ${err instanceof Error ? err.message : String(err)}`
+    console.error('[delay-scanner]', message)
+    throw new Error(message)
+  })
+  if (!Array.isArray(parsed)) {
+    const message = `Unexpected non-array response from Supabase for ${path}`
+    console.error('[delay-scanner]', message)
+    throw new Error(message)
+  }
+  return parsed as T[]
 }
 
 async function serviceInsertNotification(
@@ -459,13 +474,13 @@ export async function runDelayScanner(
   for (const task of overdueTasks) {
     const assignee = usersById.get(task.assignee_id)
     await dispatchAlert({
-      dedupeKey: buildDelayAlertDedupeKey('task', task.id, 'TASK_OVERDUE', ist.dateStr),
+      dedupeKey: buildDelayAlertDedupeKey('task', task.id, 'OVERDUE_TASK', ist.dateStr),
       recipientId: task.assignee_id,
       employeeEmail: assignee?.email,
       module: 'TASKS',
       entityType: 'task',
       entityId: task.id,
-      eventType: 'TASK_OVERDUE',
+      eventType: 'OVERDUE_TASK',
       subjectContext: task.title,
       title: 'Overdue Task Alert',
       body: `Task "${task.title}" was due on ${task.due_date}.`,
@@ -488,13 +503,13 @@ export async function runDelayScanner(
   for (const lead of missedLeads) {
     const owner = usersById.get(lead.owner_id)
     await dispatchAlert({
-      dedupeKey: buildDelayAlertDedupeKey('lead', lead.id, 'FOLLOWUP_DUE', ist.dateStr),
+      dedupeKey: buildDelayAlertDedupeKey('lead', lead.id, 'MISSED_CLIENT_FOLLOWUP', ist.dateStr),
       recipientId: lead.owner_id,
       employeeEmail: owner?.email,
       module: 'CRM',
       entityType: 'lead',
       entityId: lead.id,
-      eventType: 'FOLLOWUP_DUE',
+      eventType: 'MISSED_CLIENT_FOLLOWUP',
       subjectContext: lead.title,
       title: 'Client Follow-up Due',
       body: `Follow-up for lead "${lead.title}" is due/overdue.`,

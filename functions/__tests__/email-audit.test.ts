@@ -158,7 +158,8 @@ describe('email-audit shared helper', () => {
     expect(classifyAuditEmailPolicy('FINANCE', 'COMMERCIAL_APPROVED')).toBe('critical_full')
     expect(classifyAuditEmailPolicy('ATTENDANCE', 'DAILY_EOD_DIGEST')).toBe('critical_full')
     expect(classifyAuditEmailPolicy('LEAVE', 'LEAVE_APPROVED')).toBe('critical_alert')
-    expect(classifyAuditEmailPolicy('TASKS', 'TASK_OVERDUE')).toBe('critical_alert')
+    expect(classifyAuditEmailPolicy('TASKS', 'OVERDUE_TASK')).toBe('critical_alert')
+    expect(classifyAuditEmailPolicy('CRM', 'MISSED_CLIENT_FOLLOWUP')).toBe('critical_alert')
 
     const alertCheck = validateMandatoryAuditRecipients({
       directorEmail: 'director@synnoviq.com',

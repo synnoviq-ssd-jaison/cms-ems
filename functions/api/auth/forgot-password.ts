@@ -19,7 +19,11 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
     return errorResponse('VALIDATION_ERROR', 'Email is required.', 400)
   }
 
-  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/recover`, {
+  const recoverUrl = body.redirectTo?.trim()
+    ? `${env.SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(body.redirectTo.trim())}`
+    : `${env.SUPABASE_URL}/auth/v1/recover`
+
+  const res = await fetch(recoverUrl, {
     method: 'POST',
     headers: {
       apikey: env.SUPABASE_ANON_KEY,
@@ -32,7 +36,22 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
   })
 
   if (!res.ok) {
-    return errorResponse('RECOVER_FAILED', 'Unable to send password reset email.', res.status)
+    const errBody = (await res.json().catch(() => null)) as {
+      msg?: string
+      error_description?: string
+      message?: string
+      error?: string
+    } | null
+    const upstreamMsg =
+      errBody?.msg ||
+      errBody?.error_description ||
+      errBody?.message ||
+      errBody?.error ||
+      ''
+    const detail = upstreamMsg
+      ? `Unable to send password reset email: ${upstreamMsg} (HTTP ${res.status})`
+      : `Unable to send password reset email (HTTP ${res.status}).`
+    return errorResponse('RECOVER_FAILED', detail, res.status)
   }
 
   return jsonNoStore({ ok: true })

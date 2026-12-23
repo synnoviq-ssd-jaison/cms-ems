@@ -341,4 +341,76 @@ describe('delay-scanner & /api/audit/send', () => {
     expect(second.reason).toBe('already_sent_today')
     expect(resendCalls).toHaveLength(1)
   })
+
+  it('throws an explicit error on Supabase read failures in serviceGet instead of silently returning empty data', async () => {
+    const mockFetch = vi.fn(async () => new Response('Forbidden', { status: 403 }))
+
+    await expect(
+      runDelayScanner(mockEnv, {
+        now: new Date('2026-12-21T04:15:00Z'),
+        fetchFn: mockFetch as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/Supabase read failed \(HTTP 403\)/)
+  })
+
+  it('emits canonical OVERDUE_TASK and MISSED_CLIENT_FOLLOWUP event types aligned with frontend notifications', async () => {
+    const notificationEvents: string[] = []
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/rest/v1/notifications')) {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { event_type?: string }
+        if (body.event_type) notificationEvents.push(body.event_type)
+        return new Response(null, { status: 201 })
+      }
+      if (url.includes('/rest/v1/users?')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: '11111111-1111-4111-8111-111111111111',
+              email: 'emp1@synnoviq.com',
+              full_name: 'Emp One',
+              role: 'employee',
+              is_active: true,
+              gender_category: 'male',
+            },
+          ]),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/rest/v1/tasks?')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: '44444444-4444-4444-8444-444444444444',
+              title: 'Overdue Task',
+              assignee_id: '11111111-1111-4111-8111-111111111111',
+              due_date: '2026-12-20',
+            },
+          ]),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/rest/v1/leads?')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: '55555555-5555-4555-8555-555555555555',
+              title: 'Missed Lead',
+              owner_id: '11111111-1111-4111-8111-111111111111',
+              next_followup_at: '2026-12-20T10:00:00+05:30',
+            },
+          ]),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify([]), { status: 200 })
+    })
+
+    const summary = await runDelayScanner(mockEnv, {
+      now: new Date('2026-12-21T03:45:00Z'), // 09:15 IST Monday (before 09:30 login check)
+      fetchFn: mockFetch as unknown as typeof fetch,
+    })
+
+    expect(summary.alertsCreated).toBe(2)
+    expect(notificationEvents).toEqual(['OVERDUE_TASK', 'MISSED_CLIENT_FOLLOWUP'])
+  })
 })

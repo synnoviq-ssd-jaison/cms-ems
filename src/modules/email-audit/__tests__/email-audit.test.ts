@@ -15,6 +15,7 @@ import {
   getEmailAuditModuleLabel,
   getEmailDeliveryStatusMeta,
   getEmailFailureDismissKey,
+  isEmailDispatchRecord,
   resolveEmailAuditDateBounds,
 } from '@/modules/email-audit/utils/email-audit.utils'
 
@@ -124,6 +125,39 @@ describe('email audit filtering, failed counts, IST bounds, JSON, and dismissal 
     expect(formatted).toContain('\n  "a": 1')
     expect(formatted).toContain('null')
     expect(formatPayloadJson(undefined)).toBe('null')
+  })
+
+  it('excludes skipped, in_app_only, and 0-recipient records from the Email Audit Logs UI list', () => {
+    const visible = makeAuditRecord({ id: 'sent-1', delivery_status: 'sent' })
+    const failedReal = makeAuditRecord({ id: 'fail-1', delivery_status: 'failed' })
+    const skippedRoutine = makeAuditRecord({
+      id: 'skip-1',
+      event_type: 'CHECK_IN',
+      delivery_status: 'skipped',
+    })
+    const inAppOnly = makeAuditRecord({
+      id: 'inapp-1',
+      event_type: 'BREAK_STARTED',
+      delivery_status: 'sent',
+      payload_json: { free_tier_policy: 'in_app_only' },
+    })
+    const zeroRecipientsCheckIn = makeAuditRecord({
+      id: 'zero-1',
+      module: 'ATTENDANCE',
+      event_type: 'CHECK_IN',
+      delivery_status: 'failed',
+      recipients: [],
+    })
+
+    const filtered = [
+      visible,
+      failedReal,
+      skippedRoutine,
+      inAppOnly,
+      zeroRecipientsCheckIn,
+    ].filter(isEmailDispatchRecord)
+
+    expect(filtered.map((r) => r.id)).toEqual(['sent-1', 'fail-1'])
   })
 
   it('scopes banner dismissal keys by viewer ID and session expiration', () => {

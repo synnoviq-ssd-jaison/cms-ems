@@ -18,6 +18,7 @@ import {
   logout,
   requestPasswordReset,
 } from '@/modules/auth/services/auth.service'
+import { detectAuthRedirectTarget } from '@/modules/auth/utils/auth-redirect'
 
 const mockFetch = vi.fn()
 
@@ -160,7 +161,39 @@ describe('auth module (BFF integration)', () => {
     expect(loginPageSource).not.toContain('mockLoginSubmit')
     expect(routerSource).toContain('element: <AcceptInvitePage />')
     expect(routerSource).toContain('element: <ResetPasswordPage />')
-    expect(acceptInvitePageSource).toContain('supabase.auth.updateUser')
-    expect(resetPasswordPageSource).toContain('supabase.auth.updateUser')
+    expect(acceptInvitePageSource).toContain('/api/auth/accept-invite')
+    expect(resetPasswordPageSource).toContain('/api/auth/accept-invite')
+  })
+
+  it('detects invite and recovery tokens in URL hash/query so ProtectedRoute does not bounce to /login', () => {
+    expect(
+      detectAuthRedirectTarget('', '#access_token=abc&refresh_token=def&type=invite'),
+    ).toEqual({
+      targetPath: '/accept-invite',
+      destination: '/accept-invite#access_token=abc&refresh_token=def&type=invite',
+    })
+
+    expect(
+      detectAuthRedirectTarget('?token_hash=th_123&type=invite', ''),
+    ).toEqual({
+      targetPath: '/accept-invite',
+      destination: '/accept-invite?token_hash=th_123&type=invite',
+    })
+
+    expect(
+      detectAuthRedirectTarget('?code=pkce_123', ''),
+    ).toEqual({
+      targetPath: '/accept-invite',
+      destination: '/accept-invite?code=pkce_123',
+    })
+
+    expect(
+      detectAuthRedirectTarget('', '#access_token=abc&refresh_token=def&type=recovery'),
+    ).toEqual({
+      targetPath: '/reset-password',
+      destination: '/reset-password#access_token=abc&refresh_token=def&type=recovery',
+    })
+
+    expect(detectAuthRedirectTarget('', '')).toBeNull()
   })
 })

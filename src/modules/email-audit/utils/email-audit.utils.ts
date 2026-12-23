@@ -287,6 +287,24 @@ export function sortEmailAuditRecordsNewestFirst(
   })
 }
 
+export function isEmailDispatchRecord(record: EmailAuditRecord): boolean {
+  if (record.delivery_status === 'skipped') {
+    return false
+  }
+  if (
+    record.payload_json &&
+    typeof record.payload_json === 'object' &&
+    !Array.isArray(record.payload_json) &&
+    (record.payload_json as Record<string, unknown>).free_tier_policy === 'in_app_only'
+  ) {
+    return false
+  }
+  if (record.recipients.length === 0) {
+    return false
+  }
+  return true
+}
+
 export function filterEmailAuditRecords(
   records: readonly EmailAuditRecord[],
   filters: Partial<EmailAuditFilters>,
@@ -375,7 +393,7 @@ export function countFailedAuditEmails(
 ): number {
   let count = 0
   for (const record of records) {
-    if (record.delivery_status === 'failed') {
+    if (record.delivery_status === 'failed' && isEmailDispatchRecord(record)) {
       count += 1
     }
   }

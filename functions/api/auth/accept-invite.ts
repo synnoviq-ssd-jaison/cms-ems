@@ -2,6 +2,48 @@ import { validateOrigin } from '../../_shared/csrf'
 import { errorResponse, jsonNoStore } from '../../_shared/responses'
 import type { BffEnv } from '../../_shared/session'
 
+export const onRequestGet: PagesFunction<BffEnv> = async ({ request, env }) => {
+  const authHeader = request.headers.get('Authorization')
+  const accessToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+  if (!accessToken) {
+    return errorResponse('UNAUTHORIZED', 'Valid invitation token is required.', 401)
+  }
+
+  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    method: 'GET',
+    headers: {
+      apikey: env.SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  })
+
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => null)) as {
+      msg?: string
+      error_description?: string
+      message?: string
+    } | null
+    const msg = errBody?.msg || errBody?.error_description || errBody?.message || 'Invalid or expired token.'
+    return errorResponse('INVITE_TOKEN_INVALID', msg, res.status)
+  }
+
+  const user = (await res.json().catch(() => ({}))) as {
+    id?: string
+    email?: string
+  }
+  if (!user.email) {
+    return errorResponse('INVITE_TOKEN_INVALID', 'Invited user email not found.', 401)
+  }
+
+  return jsonNoStore({
+    ok: true,
+    user: {
+      id: user.id ?? null,
+      email: user.email,
+    },
+  })
+}
+
 export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => {
   if (!validateOrigin(request, env.APP_ORIGIN)) {
     return errorResponse('CSRF_FORBIDDEN', 'Invalid request origin.', 403)
@@ -33,7 +75,14 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
   })
 
   if (!res.ok) {
-    return errorResponse('INVITE_ACCEPT_FAILED', 'Unable to activate account.', res.status)
+    const errBody = (await res.json().catch(() => null)) as {
+      msg?: string
+      error_description?: string
+      message?: string
+    } | null
+    const msg =
+      errBody?.msg || errBody?.error_description || errBody?.message || 'Unable to activate account.'
+    return errorResponse('INVITE_ACCEPT_FAILED', msg, res.status)
   }
 
   return jsonNoStore({ ok: true })

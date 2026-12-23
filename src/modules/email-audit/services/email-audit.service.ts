@@ -21,6 +21,7 @@ import {
 import {
   countFailedAuditEmails,
   filterEmailAuditRecords,
+  isEmailDispatchRecord,
   resolveEmailAuditDateBounds,
 } from '@/modules/email-audit/utils/email-audit.utils'
 
@@ -111,7 +112,10 @@ export async function listEmailAuditLogs(
   }
 
   if (shouldUseMockMode()) {
-    const records = filterEmailAuditRecords(getMockEmailAuditRecords(), mergedFilters)
+    const records = filterEmailAuditRecords(
+      getMockEmailAuditRecords().filter(isEmailDispatchRecord),
+      mergedFilters,
+    )
     return {
       records,
       total_count: records.length,
@@ -125,6 +129,7 @@ export async function listEmailAuditLogs(
     .select(
       'id, direction, module, event_type, actor_email, recipients, subject, payload_json, provider_msg_id, delivery_status, retry_count, last_error, created_at_ist',
     )
+    .neq('delivery_status', 'skipped')
     .order('created_at_ist', { ascending: false })
     .limit(500)
 
@@ -132,7 +137,9 @@ export async function listEmailAuditLogs(
     throw new EmailAuditModuleError('BACKEND_UNAVAILABLE', error.message)
   }
 
-  const mapped = ((data ?? []) as DbEmailAuditRow[]).map(mapDbRowToEmailAuditRecord)
+  const mapped = ((data ?? []) as DbEmailAuditRow[])
+    .map(mapDbRowToEmailAuditRecord)
+    .filter(isEmailDispatchRecord)
   const records = filterEmailAuditRecords(mapped, mergedFilters)
 
   return {
@@ -201,6 +208,7 @@ export async function getFailedAuditEmailCount(
     .from('email_audit_logs')
     .select('id', { count: 'exact', head: true })
     .eq('delivery_status', 'failed')
+    .not('recipients', 'eq', '{}')
 
   if (error) {
     throw new EmailAuditModuleError('BACKEND_UNAVAILABLE', error.message)

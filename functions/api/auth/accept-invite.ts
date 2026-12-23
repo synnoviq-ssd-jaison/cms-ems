@@ -3,8 +3,41 @@ import { errorResponse, jsonNoStore } from '../../_shared/responses'
 import type { BffEnv } from '../../_shared/session'
 
 export const onRequestGet: PagesFunction<BffEnv> = async ({ request, env }) => {
+  const url = new URL(request.url)
+  const tokenHash = url.searchParams.get('token_hash')?.trim() ?? ''
+  const otpType = url.searchParams.get('type')?.trim().toLowerCase() ?? ''
+
   const authHeader = request.headers.get('Authorization')
-  const accessToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+  let accessToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+
+  if (!accessToken && tokenHash && otpType) {
+    const verifyRes = await fetch(`${env.SUPABASE_URL}/auth/v1/verify`, {
+      method: 'POST',
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        token_hash: tokenHash,
+        type: otpType,
+      }),
+    })
+    if (!verifyRes.ok) {
+      const errBody = (await verifyRes.json().catch(() => null)) as {
+        msg?: string
+        error_description?: string
+        message?: string
+      } | null
+      const msg =
+        errBody?.msg || errBody?.error_description || errBody?.message || 'Invalid or expired token.'
+      return errorResponse('INVITE_TOKEN_INVALID', msg, verifyRes.status)
+    }
+    const verifyJson = (await verifyRes.json().catch(() => ({}))) as {
+      access_token?: string
+    }
+    accessToken = verifyJson.access_token ?? ''
+  }
+
   if (!accessToken) {
     return errorResponse('UNAUTHORIZED', 'Valid invitation token is required.', 401)
   }
@@ -31,14 +64,35 @@ export const onRequestGet: PagesFunction<BffEnv> = async ({ request, env }) => {
     id?: string
     email?: string
   }
-  if (!user.email) {
-    return errorResponse('INVITE_TOKEN_INVALID', 'Invited user email not found.', 401)
+  if (!user.id || !user.email) {
+    return errorResponse('INVITE_TOKEN_INVALID', 'Invited user profile not found.', 401)
+  }
+
+  const profileRes = await fetch(
+    `${env.SUPABASE_URL}/rest/v1/users?select=is_active&id=eq.${encodeURIComponent(user.id)}&limit=1`,
+    {
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+  if (profileRes.ok) {
+    const rows = (await profileRes.json().catch(() => [])) as Array<{ is_active?: boolean }>
+    if (rows.length > 0 && rows[0]?.is_active === false) {
+      return errorResponse(
+        'PROFILE_INACTIVE',
+        'Your account has been deactivated by an administrator. Contact your Director for access.',
+        403,
+      )
+    }
   }
 
   return jsonNoStore({
     ok: true,
+    access_token: tokenHash ? accessToken : undefined,
     user: {
-      id: user.id ?? null,
+      id: user.id,
       email: user.email,
     },
   })

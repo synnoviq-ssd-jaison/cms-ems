@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
 import { resetPassword } from '@/modules/auth/services/auth.service'
+import { establishAuthSessionFromUrl } from '@/modules/auth/utils/auth-redirect'
 import {
   resetPasswordSchema,
   type ResetPasswordFormValues,
@@ -18,6 +19,44 @@ export function ResetPasswordPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [completed, setCompleted] = useState(false)
+  const [verifiedAccessToken, setVerifiedAccessToken] = useState<string | null>(null)
+
+  useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    const searchParams = new URLSearchParams(window.location.search)
+    const tokenHash = searchParams.get('token_hash')
+    const otpType = searchParams.get('type') ?? 'recovery'
+    const pkceCode = searchParams.get('code')
+
+    if (tokenHash) {
+      void fetch(
+        `/api/auth/accept-invite?token_hash=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(otpType)}`,
+      )
+        .then(async (res) => {
+          const body = (await res.json().catch(() => ({}))) as {
+            access_token?: string
+            error?: { message?: string }
+          }
+          if (res.ok && body.access_token) {
+            setVerifiedAccessToken(body.access_token)
+          } else if (!res.ok && body.error?.message) {
+            setSubmitError(body.error.message)
+          }
+        })
+        .catch(() => undefined)
+      return
+    }
+
+    if (pkceCode || hashParams.get('access_token')) {
+      void establishAuthSessionFromUrl(window.location.search, window.location.hash).then(
+        (res) => {
+          if (!res.ok && res.errorMessage) {
+            setSubmitError(res.errorMessage)
+          }
+        },
+      )
+    }
+  }, [])
 
   const {
     register,
@@ -43,7 +82,8 @@ export function ResetPasswordPage() {
     try {
       const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
       const searchParams = new URLSearchParams(window.location.search)
-      const accessToken = hashParams.get('access_token') ?? searchParams.get('access_token')
+      const accessToken =
+        verifiedAccessToken ?? hashParams.get('access_token') ?? searchParams.get('access_token')
 
       if (accessToken) {
         const res = await fetch('/api/auth/accept-invite', {

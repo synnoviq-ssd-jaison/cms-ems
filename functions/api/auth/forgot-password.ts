@@ -19,8 +19,37 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
     return errorResponse('VALIDATION_ERROR', 'Email is required.', 400)
   }
 
-  const recoverUrl = body.redirectTo?.trim()
-    ? `${env.SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(body.redirectTo.trim())}`
+  let safeRedirectTo: string | undefined
+  if (body.redirectTo?.trim()) {
+    let parsedRedirect: URL
+    try {
+      parsedRedirect = new URL(body.redirectTo.trim())
+    } catch {
+      return errorResponse('VALIDATION_ERROR', 'Invalid redirectTo URL.', 400)
+    }
+
+    const requestOrigin = new URL(request.url).origin
+    const allowedOrigins = new Set<string>([requestOrigin])
+    if (env.APP_ORIGIN?.trim()) {
+      try {
+        allowedOrigins.add(new URL(env.APP_ORIGIN.trim()).origin)
+      } catch {
+      }
+    }
+
+    if (
+      !allowedOrigins.has(parsedRedirect.origin) ||
+      (parsedRedirect.pathname !== '/accept-invite' &&
+        parsedRedirect.pathname !== '/reset-password')
+    ) {
+      return errorResponse('VALIDATION_ERROR', 'redirectTo URL is not allowed.', 400)
+    }
+
+    safeRedirectTo = parsedRedirect.toString()
+  }
+
+  const recoverUrl = safeRedirectTo
+    ? `${env.SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(safeRedirectTo)}`
     : `${env.SUPABASE_URL}/auth/v1/recover`
 
   const res = await fetch(recoverUrl, {
@@ -31,7 +60,7 @@ export const onRequestPost: PagesFunction<BffEnv> = async ({ request, env }) => 
     },
     body: JSON.stringify({
       email,
-      redirect_to: body.redirectTo,
+      redirect_to: safeRedirectTo,
     }),
   })
 

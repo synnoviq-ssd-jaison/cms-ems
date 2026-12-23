@@ -298,7 +298,7 @@ describe('POST /api/audit/scan-delays (CRON-01 & CRON-03)', () => {
     expect(runScanner).not.toHaveBeenCalled()
   })
 
-  it('returns sanitized 500 SCANNER_ERROR when runDelayScanner throws', async () => {
+  it('returns sanitized 502 SCAN_FAILED when runDelayScanner throws', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const runScanner = vi
       .fn()
@@ -312,9 +312,9 @@ describe('POST /api/audit/scan-delays (CRON-01 & CRON-03)', () => {
       { runScanner },
     )
 
-    expect(res.status).toBe(500)
+    expect(res.status).toBe(502)
     const text = await res.text()
-    expect(text).toContain('SCANNER_ERROR')
+    expect(text).toContain('SCAN_FAILED')
     expect(text).toContain('Delay scanner execution failed.')
     expect(text).not.toContain('test-service-role-secret-value')
     expect(text).not.toContain('emp@synnoviq.test')

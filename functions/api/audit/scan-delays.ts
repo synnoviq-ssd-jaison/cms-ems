@@ -86,7 +86,7 @@ export async function handleScanDelaysPost(
   } catch (err) {
     const errorType = err instanceof Error ? err.name : 'UnknownError'
     console.error('[api/audit/scan-delays] scanner failed', JSON.stringify({ errorType }))
-    return errorResponse('SCANNER_ERROR', 'Delay scanner execution failed.', 500)
+    return errorResponse('SCAN_FAILED', 'Delay scanner execution failed.', 502)
   }
 }
 

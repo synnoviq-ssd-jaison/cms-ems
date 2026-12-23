@@ -27,6 +27,7 @@ import {
   acceptInviteSchema,
   type AcceptInviteFormValues,
 } from '@/modules/auth/schemas/auth.schemas'
+import { establishAuthSessionFromUrl } from '@/modules/auth/utils/auth-redirect'
 
 export function AcceptInvitePage() {
   const navigate = useNavigate()
@@ -78,7 +79,11 @@ export function AcceptInvitePage() {
     }
 
     const accessToken = hashParams.get('access_token') ?? searchParams.get('access_token')
-    if (!accessToken) {
+    const tokenHash = searchParams.get('token_hash')
+    const otpType = searchParams.get('type') ?? 'invite'
+    const pkceCode = searchParams.get('code')
+
+    if (!accessToken && !tokenHash && !pkceCode) {
       setSessionError(
         'No active invitation session found. The link may have expired or already been used.',
       )
@@ -86,27 +91,50 @@ export function AcceptInvitePage() {
       return
     }
 
-    void fetch('/api/auth/accept-invite', {
+    if (pkceCode && !accessToken && !tokenHash) {
+      void establishAuthSessionFromUrl(window.location.search, window.location.hash).then(
+        (res) => {
+          if (!active) return
+          if (!res.ok) {
+            setSessionError(
+              `This invitation link is invalid or has expired${res.errorMessage ? ` (${res.errorMessage})` : ''}. Please ask your administrator to send a new invitation.`,
+            )
+            setCheckingSession(false)
+          }
+        },
+      )
+      return
+    }
+
+    const verifyUrl = tokenHash
+      ? `/api/auth/accept-invite?token_hash=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(otpType)}`
+      : '/api/auth/accept-invite'
+
+    void fetch(verifyUrl, {
       method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers: accessToken
+        ? {
+            Authorization: `Bearer ${accessToken}`,
+          }
+        : undefined,
     })
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as {
           ok?: boolean
+          access_token?: string
           user?: { email?: string }
           error?: { message?: string }
         }
         if (!active) return
-        if (!res.ok || !body.user?.email) {
+        const resolvedToken = body.access_token ?? accessToken
+        if (!res.ok || !body.user?.email || !resolvedToken) {
           setSessionError(
             `This invitation link is invalid or has expired${body.error?.message ? ` (${body.error.message})` : ''}. Please ask your administrator to send a new invitation.`,
           )
           setCheckingSession(false)
           return
         }
-        setInviteAccessToken(accessToken)
+        setInviteAccessToken(resolvedToken)
         setInvitedEmail(body.user.email)
         setSessionError(null)
         setCheckingSession(false)

@@ -208,7 +208,10 @@ export async function getFailedAuditEmailCount(
     .from('email_audit_logs')
     .select('id', { count: 'exact', head: true })
     .eq('delivery_status', 'failed')
+    .neq('delivery_status', 'skipped')
+    .not('recipients', 'is', null)
     .not('recipients', 'eq', '{}')
+    .or('payload_json->>free_tier_policy.is.null,payload_json->>free_tier_policy.neq.in_app_only')
 
   if (error) {
     throw new EmailAuditModuleError('BACKEND_UNAVAILABLE', error.message)

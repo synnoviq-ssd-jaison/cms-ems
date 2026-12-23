@@ -171,19 +171,19 @@ async function serviceGet<T>(
       Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
     },
   })
+  const safePath = path.split('?')[0]
   if (!res.ok) {
-    const errText = await res.text().catch(() => '')
-    const message = `Supabase read failed (HTTP ${res.status}) for ${path}${errText ? `: ${errText.slice(0, 200)}` : ''}`
+    const message = `Supabase read failed (HTTP ${res.status}) for ${safePath}`
     console.error('[delay-scanner]', message)
     throw new Error(message)
   }
-  const parsed = await res.json().catch((err) => {
-    const message = `Invalid JSON from Supabase for ${path}: ${err instanceof Error ? err.message : String(err)}`
+  const parsed = await res.json().catch(() => {
+    const message = `Invalid JSON from Supabase for ${safePath}`
     console.error('[delay-scanner]', message)
     throw new Error(message)
   })
   if (!Array.isArray(parsed)) {
-    const message = `Unexpected non-array response from Supabase for ${path}`
+    const message = `Unexpected non-array response from Supabase for ${safePath}`
     console.error('[delay-scanner]', message)
     throw new Error(message)
   }

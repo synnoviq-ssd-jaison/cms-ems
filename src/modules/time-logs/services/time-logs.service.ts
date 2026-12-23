@@ -111,6 +111,25 @@ export async function startTimer(
     )
   }
 
+  const { data: rpcData, error: rpcError } = await supabase.rpc('start_my_timer', {
+    p_task_id: input.task_id,
+    p_is_billable: input.is_billable ?? true,
+    p_work_note: input.work_note?.trim() || null,
+  })
+
+  if (!rpcError && rpcData) {
+    return rpcData as TimeLogRecord
+  }
+
+  const rpcMissing =
+    rpcError?.code === 'PGRST202' ||
+    Boolean(rpcError?.message?.toLowerCase().includes('could not find the function')) ||
+    (!rpcError && !rpcData)
+
+  if (rpcError && !rpcMissing) {
+    throw new TimeLogsModuleError('START_FAILED', rpcError.message)
+  }
+
   const { data, error } = await supabase
     .from('time_logs')
     .insert({

@@ -353,7 +353,13 @@ describe('secure backend employee email resolution', () => {
     })
     expect(missingOutcome).toEqual({
       status: 200,
-      body: { id: 'log-miss', delivery_status: 'failed', retry_count: 0 },
+      body: {
+        id: 'log-miss',
+        delivery_status: 'failed',
+        retry_count: 0,
+        audit_logged: true,
+        audit_log_error: null,
+      },
     })
 
     // Invalid DB email
@@ -380,7 +386,13 @@ describe('secure backend employee email resolution', () => {
     })
     expect(badEmailOutcome).toEqual({
       status: 200,
-      body: { id: 'log-bad-email', delivery_status: 'failed', retry_count: 0 },
+      body: {
+        id: 'log-bad-email',
+        delivery_status: 'failed',
+        retry_count: 0,
+        audit_logged: true,
+        audit_log_error: null,
+      },
     })
 
     // DB lookup failure + audit log creation failure (must never throw or leak secrets)
@@ -400,7 +412,13 @@ describe('secure backend employee email resolution', () => {
     })
     expect(totalFailureOutcome).toEqual({
       status: 200,
-      body: { id: null, delivery_status: 'failed', retry_count: 0 },
+      body: {
+        id: null,
+        delivery_status: 'failed',
+        retry_count: 0,
+        audit_logged: false,
+        audit_log_error: 'Network error while persisting audit log.',
+      },
     })
     expect(JSON.stringify(totalFailureOutcome)).not.toContain('super-secret-service-role-key')
   })
@@ -566,5 +584,41 @@ describe('secure backend employee email resolution', () => {
     expect(auditLogs[0]?.delivery_status).toBe('failed')
     expect(String(auditLogs[0]?.subject)).not.toContain('FORGED APPROVAL SUBJECT')
     expect(JSON.stringify(auditLogs[0]?.payload_json)).not.toContain('fake-approved-by-director')
+
+    // Confirm audit log insert used server-side service role key, not the user JWT.
+    const auditInsertCall = mockFetch.mock.calls.find((call) =>
+      String(call[0]).includes('/rest/v1/email_audit_logs'),
+    )
+    expect(auditInsertCall?.[1]?.headers).toMatchObject({
+      apikey: baseEnv.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: `Bearer ${baseEnv.SUPABASE_SERVICE_ROLE_KEY}`,
+    })
+  })
+
+  it('skips DB audit log write gracefully when SUPABASE_SERVICE_ROLE_KEY is missing without leaking credentials or throwing', async () => {
+    const fetchSpy = vi.fn()
+    const outcome = await handleValidatedAuditSend({
+      env: { ...baseEnv, SUPABASE_SERVICE_ROLE_KEY: undefined },
+      auth: makeAuth(director),
+      data: {
+        module: 'ATTENDANCE',
+        eventType: 'CHECK_IN',
+        subjectContext: 'missing-service-role',
+        payload: { user_id: EMP_A_ID },
+      },
+      fetchFn: fetchSpy as unknown as typeof fetch,
+    })
+
+    expect(outcome).toEqual({
+      status: 200,
+      body: {
+        id: null,
+        delivery_status: 'failed',
+        retry_count: 0,
+        audit_logged: false,
+        audit_log_error: 'SUPABASE_SERVICE_ROLE_KEY is not configured for audit logging.',
+      },
+    })
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

@@ -2,6 +2,8 @@ name = "cms-ems-delay-scanner-cron"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 
-# Mon-Sat 09:30-18:45 IST (04:00-13:59 UTC) every 10 minutes
+# Mon-Sat 04:00-13:50 UTC (09:30-19:20 IST), every 10 minutes.
+# Intentionally extends past the 18:30 IST scheduled employee logout window
+# to catch missed logouts and dispatch the daily EOD digest after 18:40 IST.
 [triggers]
 crons = ["*/10 4-13 * * 1-6"]

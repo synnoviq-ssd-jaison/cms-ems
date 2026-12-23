@@ -1,9 +1,82 @@
-import { sendAuditEmail, type AuditModule, type EmailAuditEnv } from './email-audit'
+import {
+  isValidEmailAddress,
+  sendAuditEmail,
+  type AuditModule,
+  type EmailAuditEnv,
+} from './email-audit'
 
 export interface DelayScannerEnv extends EmailAuditEnv {
   SUPABASE_URL: string
   SUPABASE_ANON_KEY: string
   SUPABASE_SERVICE_ROLE_KEY: string
+}
+
+export interface DelayScannerEnvValidationResult {
+  ok: boolean
+  issues: string[]
+}
+
+/**
+ * Validates required runtime configuration for the delay scanner and EOD digest
+ * without ever including secret values in the returned diagnostics.
+ */
+export function validateDelayScannerEnv(
+  env: Partial<DelayScannerEnv> | null | undefined,
+  options?: { requireAnonKey?: boolean },
+): DelayScannerEnvValidationResult {
+  const issues: string[] = []
+  const source = env ?? {}
+
+  const supabaseUrl = typeof source.SUPABASE_URL === 'string' ? source.SUPABASE_URL.trim() : ''
+  if (!supabaseUrl) {
+    issues.push('SUPABASE_URL is missing.')
+  } else {
+    try {
+      const parsed = new URL(supabaseUrl)
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        issues.push('SUPABASE_URL must use http or https.')
+      }
+    } catch {
+      issues.push('SUPABASE_URL is invalid.')
+    }
+  }
+
+  if (options?.requireAnonKey) {
+    const anonKey =
+      typeof source.SUPABASE_ANON_KEY === 'string' ? source.SUPABASE_ANON_KEY.trim() : ''
+    if (!anonKey) {
+      issues.push('SUPABASE_ANON_KEY is missing.')
+    }
+  }
+
+  const serviceRoleKey =
+    typeof source.SUPABASE_SERVICE_ROLE_KEY === 'string'
+      ? source.SUPABASE_SERVICE_ROLE_KEY.trim()
+      : ''
+  if (!serviceRoleKey) {
+    issues.push('SUPABASE_SERVICE_ROLE_KEY is missing.')
+  }
+
+  const directorEmail =
+    typeof source.DIRECTOR_EMAIL === 'string' ? source.DIRECTOR_EMAIL.trim() : ''
+  if (!directorEmail) {
+    issues.push('DIRECTOR_EMAIL is missing.')
+  } else if (!isValidEmailAddress(directorEmail)) {
+    issues.push('DIRECTOR_EMAIL is invalid.')
+  }
+
+  const companyEmail =
+    typeof source.COMPANY_EMAIL === 'string' ? source.COMPANY_EMAIL.trim() : ''
+  if (!companyEmail) {
+    issues.push('COMPANY_EMAIL is missing.')
+  } else if (!isValidEmailAddress(companyEmail)) {
+    issues.push('COMPANY_EMAIL is invalid.')
+  }
+
+  return {
+    ok: issues.length === 0,
+    issues,
+  }
 }
 
 export interface IstDateTimeParts {

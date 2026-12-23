@@ -6,9 +6,11 @@ import {
   bindFetch,
   formatAuditEmailSubject,
   formatIstDbTimestamp,
+  persistAuditLogRow,
   sendAuditEmail,
   type AuditModule,
   type EmailAuditEnv,
+  type PersistAuditLogResult,
 } from '../../_shared/email-audit'
 import { errorResponse, jsonNoStore } from '../../_shared/responses'
 import {
@@ -153,12 +155,8 @@ async function logResolutionFailure(params: {
   reason: string
   isAuthorizationDenial?: boolean
   fetchFn?: typeof fetch
-}): Promise<string | null> {
+}): Promise<PersistAuditLogResult> {
   const { env, auth, data, reason, isAuthorizationDenial = false } = params
-  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
-    return null
-  }
-  const safeFetch = bindFetch(params.fetchFn)
   const now = new Date()
   // Never mirror spoofed event types, subject contexts, or arbitrary payloads on 403 denials.
   const logModule: AuditModule = isAuthorizationDenial ? 'SYSTEM_AUDIT' : data.module
@@ -182,41 +180,24 @@ async function logResolutionFailure(params: {
   })
   const createdAtIst = formatIstDbTimestamp(now)
 
-  try {
-    const dbRes = await safeFetch(
-      `${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/email_audit_logs`,
-      {
-        method: 'POST',
-        headers: {
-          apikey: env.SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${auth.accessToken}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation',
-        },
-        body: JSON.stringify({
-          direction: 'outbound',
-          module: logModule,
-          event_type: logEventType,
-          actor_email: auth.actorEmail,
-          recipients: [],
-          subject,
-          payload_json: logPayload,
-          provider_msg_id: null,
-          delivery_status: 'failed',
-          retry_count: 0,
-          last_error: reason,
-          created_at_ist: createdAtIst,
-        }),
-      },
-    )
-    if (!dbRes.ok) {
-      return null
-    }
-    const inserted = (await dbRes.json().catch(() => [])) as Array<{ id?: string }>
-    return typeof inserted[0]?.id === 'string' ? inserted[0].id : null
-  } catch {
-    return null
-  }
+  return persistAuditLogRow({
+    env,
+    row: {
+      direction: 'outbound',
+      module: logModule,
+      event_type: logEventType,
+      actor_email: auth.actorEmail,
+      recipients: [],
+      subject,
+      payload_json: logPayload,
+      provider_msg_id: null,
+      delivery_status: 'failed',
+      retry_count: 0,
+      last_error: reason,
+      created_at_ist: createdAtIst,
+    },
+    fetchFn: params.fetchFn,
+  })
 }
 
 /**
@@ -241,7 +222,7 @@ export async function handleValidatedAuditSend(params: {
   })
 
   if (!resolution.ok) {
-    const auditLogId = await logResolutionFailure({
+    const persistence = await logResolutionFailure({
       env,
       auth,
       data,
@@ -258,8 +239,10 @@ export async function handleValidatedAuditSend(params: {
             code: 'FORBIDDEN',
             message: resolution.reason,
           },
-          id: auditLogId,
+          id: persistence.id,
           delivery_status: 'failed',
+          audit_logged: persistence.auditLogged,
+          audit_log_error: persistence.auditLogError,
         },
       }
     }
@@ -267,9 +250,11 @@ export async function handleValidatedAuditSend(params: {
     return {
       status: 200,
       body: {
-        id: auditLogId,
+        id: persistence.id,
         delivery_status: 'failed',
         retry_count: 0,
+        audit_logged: persistence.auditLogged,
+        audit_log_error: persistence.auditLogError,
       },
     }
   }
@@ -295,6 +280,8 @@ export async function handleValidatedAuditSend(params: {
       id: result.id,
       delivery_status: result.deliveryStatus,
       retry_count: result.retryCount,
+      audit_logged: result.auditLogged,
+      audit_log_error: result.auditLogError,
     },
   }
 }

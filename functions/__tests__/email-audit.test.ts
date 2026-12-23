@@ -71,12 +71,18 @@ describe('email-audit shared helper', () => {
           headers: { 'Content-Type': 'application/json' },
         }),
       )
-      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ id: 'audit-row-1' }]), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
 
     const result = await recordAndSendAuditEmail(
       {
         SUPABASE_URL: 'https://test.supabase.co',
         SUPABASE_ANON_KEY: 'anon-key',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
         DIRECTOR_EMAIL: 'director@synnoviq.com',
         COMPANY_EMAIL: 'company@synnoviq.com',
         RESEND_API_KEY: 're_test_key',
@@ -94,15 +100,24 @@ describe('email-audit shared helper', () => {
 
     expect(result.deliveryStatus).toBe('sent')
     expect(result.recipients).toEqual(['director@synnoviq.com', 'emp01@synnoviq.com'])
+    expect(result.auditLogged).toBe(true)
+    expect(result.auditLogError).toBeNull()
+    expect(result.id).toBe('audit-row-1')
     expect(result.providerMsgId).toBe('resend-msg-123')
     expect(result.retryCount).toBe(1)
     expect(result.lastError).toBeNull()
     expect(mockFetch).toHaveBeenCalledTimes(3)
     expect(mockFetch.mock.calls[2]?.[0]).toBe('https://test.supabase.co/rest/v1/email_audit_logs')
+    expect(mockFetch.mock.calls[2]?.[1]?.headers).toMatchObject({
+      apikey: 'service-role-test-key',
+      Authorization: 'Bearer service-role-test-key',
+    })
   })
 
   it('skips Resend for routine events (CHECK_IN, BREAK_STARTED, WORK_RESUMED) while still logging to email_audit_logs', async () => {
-    const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 201 }))
+    const mockFetch = vi.fn().mockImplementation(
+      async () => new Response(JSON.stringify([{ id: 'skip-audit-row' }]), { status: 201 }),
+    )
 
     for (const eventType of ['CHECK_IN', 'CHECK_OUT', 'BREAK_STARTED', 'WORK_RESUMED']) {
       expect(classifyAuditEmailPolicy('ATTENDANCE', eventType)).toBe('in_app_only')
@@ -110,6 +125,7 @@ describe('email-audit shared helper', () => {
         {
           SUPABASE_URL: 'https://test.supabase.co',
           SUPABASE_ANON_KEY: 'anon-key',
+          SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
           DIRECTOR_EMAIL: 'director@synnoviq.com',
           COMPANY_EMAIL: 'synnoviqtechnologies@gmail.com',
           RESEND_API_KEY: 're_test_key',
@@ -126,6 +142,7 @@ describe('email-audit shared helper', () => {
       )
 
       expect(result.deliveryStatus).toBe('skipped')
+      expect(result.auditLogged).toBe(true)
       expect(result.providerMsgId).toBeNull()
     }
 
@@ -170,12 +187,18 @@ describe('email-audit shared helper', () => {
       .mockResolvedValueOnce(new Response('Server error', { status: 500 }))
       .mockResolvedValueOnce(new Response('Server error', { status: 502 }))
       .mockRejectedValueOnce(new Error('Connection timeout'))
-      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ id: 'audit-row-fail' }]), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
 
     const result = await recordAndSendAuditEmail(
       {
         SUPABASE_URL: 'https://test.supabase.co',
         SUPABASE_ANON_KEY: 'anon-key',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
         DIRECTOR_EMAIL: 'director@synnoviq.com',
         COMPANY_EMAIL: 'company@synnoviq.com',
         RESEND_API_KEY: 're_test_key',
@@ -191,6 +214,9 @@ describe('email-audit shared helper', () => {
     )
 
     expect(result.deliveryStatus).toBe('failed')
+    expect(result.auditLogged).toBe(true)
+    expect(result.auditLogError).toBeNull()
+    expect(result.id).toBe('audit-row-fail')
     expect(result.retryCount).toBe(2)
     expect(result.lastError).toContain('Connection timeout')
     expect(mockFetch).toHaveBeenCalledTimes(4)
@@ -199,12 +225,18 @@ describe('email-audit shared helper', () => {
   it('writes audit record cleanly with skipped status when RESEND_API_KEY is missing and all mandatory recipients are valid', async () => {
     const mockFetch = vi
       .fn()
-      .mockResolvedValueOnce(new Response(null, { status: 201 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ id: 'audit-row-skip' }]), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
 
     const result = await recordAndSendAuditEmail(
       {
         SUPABASE_URL: 'https://test.supabase.co',
         SUPABASE_ANON_KEY: 'anon-key',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
         DIRECTOR_EMAIL: 'director@synnoviq.com',
         COMPANY_EMAIL: 'company@synnoviq.com',
       },
@@ -219,18 +251,161 @@ describe('email-audit shared helper', () => {
     )
 
     expect(result.deliveryStatus).toBe('skipped')
+    expect(result.auditLogged).toBe(true)
+    expect(result.auditLogError).toBeNull()
+    expect(result.id).toBe('audit-row-skip')
     expect(result.retryCount).toBe(0)
     expect(result.lastError).toBeNull()
     expect(mockFetch).toHaveBeenCalledTimes(1)
     expect(mockFetch.mock.calls[0]?.[0]).toBe('https://test.supabase.co/rest/v1/email_audit_logs')
   })
 
+  it('reports auditLogged=false cleanly without altering deliveryStatus when service-role key is missing or DB persistence fails', async () => {
+    // 1. Missing SUPABASE_SERVICE_ROLE_KEY while Resend succeeds
+    const missingKeyFetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: 'resend-ok' }), { status: 200 }),
+    )
+    const missingKeyResult = await recordAndSendAuditEmail(
+      {
+        SUPABASE_URL: 'https://test.supabase.co',
+        SUPABASE_ANON_KEY: 'anon-key',
+        DIRECTOR_EMAIL: 'director@synnoviq.com',
+        COMPANY_EMAIL: 'company@synnoviq.com',
+        RESEND_API_KEY: 're_test_key',
+      },
+      {
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
+        subjectContext: 'NO-SERVICE-ROLE',
+        employeeEmail: 'emp01@synnoviq.com',
+        accessToken: 'user-jwt-must-not-be-used',
+      },
+      missingKeyFetch as unknown as typeof fetch,
+    )
+    expect(missingKeyResult.id).toBeNull()
+    expect(missingKeyResult.deliveryStatus).toBe('sent')
+    expect(missingKeyResult.auditLogged).toBe(false)
+    expect(missingKeyResult.auditLogError).toContain('SUPABASE_SERVICE_ROLE_KEY')
+    expect(missingKeyFetch).toHaveBeenCalledTimes(1)
+
+    // 2. Service-role authentication rejected (401)
+    const authRejectFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'resend-ok-2' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response('secret-body-leak', { status: 401 }))
+    const authRejectResult = await recordAndSendAuditEmail(
+      {
+        SUPABASE_URL: 'https://test.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'bad-secret-key',
+        DIRECTOR_EMAIL: 'director@synnoviq.com',
+        COMPANY_EMAIL: 'company@synnoviq.com',
+        RESEND_API_KEY: 're_test_key',
+      },
+      {
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
+        subjectContext: 'AUTH-REJECT',
+        employeeEmail: 'emp01@synnoviq.com',
+      },
+      authRejectFetch as unknown as typeof fetch,
+    )
+    expect(authRejectResult.deliveryStatus).toBe('sent')
+    expect(authRejectResult.auditLogged).toBe(false)
+    expect(authRejectResult.auditLogError).toBe('Audit log persistence rejected by database authorization.')
+    expect(authRejectResult.auditLogError).not.toContain('bad-secret-key')
+    expect(authRejectResult.auditLogError).not.toContain('secret-body-leak')
+
+    // 3. DB HTTP 500 failure (skipped email)
+    const httpErrFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('internal sql error detail', { status: 500 }))
+    const httpErrResult = await recordAndSendAuditEmail(
+      {
+        SUPABASE_URL: 'https://test.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
+        DIRECTOR_EMAIL: 'director@synnoviq.com',
+        COMPANY_EMAIL: 'company@synnoviq.com',
+      },
+      {
+        module: 'SYSTEM_AUDIT',
+        eventType: 'CHECK',
+        subjectContext: 'DB-500',
+        employeeEmail: 'emp01@synnoviq.com',
+      },
+      httpErrFetch as unknown as typeof fetch,
+    )
+    expect(httpErrResult.deliveryStatus).toBe('skipped')
+    expect(httpErrResult.auditLogged).toBe(false)
+    expect(httpErrResult.auditLogError).toBe('Audit log persistence failed with HTTP 500.')
+    expect(httpErrResult.auditLogError).not.toContain('internal sql')
+
+    // 4. DB network error (failed email)
+    const netErrFetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Resend down'))
+      .mockRejectedValueOnce(new Error('Resend down'))
+      .mockRejectedValueOnce(new Error('Resend down'))
+      .mockRejectedValueOnce(new Error('ECONNREFUSED service-role-test-key'))
+    const netErrResult = await recordAndSendAuditEmail(
+      {
+        SUPABASE_URL: 'https://test.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
+        DIRECTOR_EMAIL: 'director@synnoviq.com',
+        COMPANY_EMAIL: 'company@synnoviq.com',
+        RESEND_API_KEY: 're_test_key',
+      },
+      {
+        module: 'FINANCE',
+        eventType: 'COMMERCIAL_APPROVED',
+        subjectContext: 'DB-NET',
+        employeeEmail: 'emp01@synnoviq.com',
+      },
+      netErrFetch as unknown as typeof fetch,
+    )
+    expect(netErrResult.deliveryStatus).toBe('failed')
+    expect(netErrResult.auditLogged).toBe(false)
+    expect(netErrResult.auditLogError).toBe('Network error while persisting audit log.')
+    expect(netErrResult.auditLogError).not.toContain('service-role-test-key')
+
+    // 5. HTTP 201 with missing/malformed confirmation id
+    const badConfirmFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify([{}]), { status: 201 }))
+    const badConfirmResult = await recordAndSendAuditEmail(
+      {
+        SUPABASE_URL: 'https://test.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
+        DIRECTOR_EMAIL: 'director@synnoviq.com',
+        COMPANY_EMAIL: 'company@synnoviq.com',
+      },
+      {
+        module: 'SYSTEM_AUDIT',
+        eventType: 'CHECK',
+        subjectContext: 'NO-ID',
+        employeeEmail: 'emp01@synnoviq.com',
+      },
+      badConfirmFetch as unknown as typeof fetch,
+    )
+    expect(badConfirmResult.deliveryStatus).toBe('skipped')
+    expect(badConfirmResult.id).toBeNull()
+    expect(badConfirmResult.auditLogged).toBe(false)
+    expect(badConfirmResult.auditLogError).toContain('did not confirm a record id')
+  })
+
   it('invokes fetch with globalThis receiver to prevent Cloudflare Workers Illegal invocation', async () => {
     const observedReceivers: unknown[] = []
-    const strictFetch = function (this: unknown) {
+    const strictFetch = function (this: unknown, input: RequestInfo | URL) {
       observedReceivers.push(this)
       if (this !== globalThis) {
         return Promise.reject(new TypeError('Illegal invocation'))
+      }
+      if (String(input).includes('/rest/v1/email_audit_logs')) {
+        return Promise.resolve(
+          new Response(JSON.stringify([{ id: 'audit-recv-1' }]), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
       }
       return Promise.resolve(
         new Response(JSON.stringify({ id: 'msg-receiver-ok' }), {
@@ -244,6 +419,7 @@ describe('email-audit shared helper', () => {
       {
         SUPABASE_URL: 'https://test.supabase.co',
         SUPABASE_ANON_KEY: 'anon-key',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
         DIRECTOR_EMAIL: 'director@synnoviq.com',
         COMPANY_EMAIL: 'company@synnoviq.com',
         RESEND_API_KEY: 're_test_key',
@@ -259,6 +435,9 @@ describe('email-audit shared helper', () => {
     )
 
     expect(result.deliveryStatus).toBe('sent')
+    expect(result.auditLogged).toBe(true)
+    expect(result.auditLogError).toBeNull()
+    expect(result.id).toBe('audit-recv-1')
     expect(result.recipients).toEqual([
       'director@synnoviq.com',
       'company@synnoviq.com',
@@ -336,6 +515,7 @@ describe('email-audit shared helper', () => {
         {
           SUPABASE_URL: 'https://test.supabase.co',
           SUPABASE_ANON_KEY: 'anon-key',
+          SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
           RESEND_API_KEY: 're_test_key',
           ...tc.env,
         },

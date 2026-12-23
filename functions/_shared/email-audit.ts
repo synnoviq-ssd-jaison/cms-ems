@@ -124,10 +124,120 @@ export interface EmailAuditRecordResult {
   subject: string
   recipients: string[]
   deliveryStatus: EmailDeliveryStatus
+  auditLogged: boolean
+  auditLogError: string | null
   providerMsgId: string | null
   retryCount: number
   lastError: string | null
   createdAtIst: string
+}
+
+export interface PersistAuditLogResult {
+  id: string | null
+  auditLogged: boolean
+  auditLogError: string | null
+}
+
+/**
+ * Persists a row to public.email_audit_logs strictly via server-side service_role.
+ * Never falls back to anon or authenticated user tokens and never exposes credentials
+ * or sensitive response bodies in returned diagnostics.
+ */
+export async function persistAuditLogRow(params: {
+  env: EmailAuditEnv
+  row: {
+    direction: EmailDirection
+    module: AuditModule
+    event_type: string
+    actor_email: string | null
+    recipients: string[]
+    subject: string
+    payload_json: Record<string, unknown>
+    provider_msg_id: string | null
+    delivery_status: EmailDeliveryStatus
+    retry_count: number
+    last_error: string | null
+    created_at_ist: string
+  }
+  fetchFn?: typeof fetch
+}): Promise<PersistAuditLogResult> {
+  const supabaseUrl = params.env.SUPABASE_URL?.trim() ?? ''
+  const serviceRoleKey = params.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? ''
+
+  if (!supabaseUrl) {
+    return {
+      id: null,
+      auditLogged: false,
+      auditLogError: 'SUPABASE_URL is not configured for audit logging.',
+    }
+  }
+
+  if (!serviceRoleKey) {
+    return {
+      id: null,
+      auditLogged: false,
+      auditLogError: 'SUPABASE_SERVICE_ROLE_KEY is not configured for audit logging.',
+    }
+  }
+
+  const safeFetch = bindFetch(params.fetchFn)
+  let dbRes: Response
+  try {
+    dbRes = await safeFetch(`${supabaseUrl.replace(/\/+$/, '')}/rest/v1/email_audit_logs`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify(params.row),
+    })
+  } catch {
+    return {
+      id: null,
+      auditLogged: false,
+      auditLogError: 'Network error while persisting audit log.',
+    }
+  }
+
+  if (dbRes.status === 401 || dbRes.status === 403) {
+    return {
+      id: null,
+      auditLogged: false,
+      auditLogError: 'Audit log persistence rejected by database authorization.',
+    }
+  }
+
+  if (!dbRes.ok) {
+    return {
+      id: null,
+      auditLogged: false,
+      auditLogError: `Audit log persistence failed with HTTP ${dbRes.status}.`,
+    }
+  }
+
+  const inserted = (await dbRes.json().catch(() => null)) as Array<{ id?: unknown }> | null
+  const confirmedId =
+    Array.isArray(inserted) &&
+    typeof inserted[0]?.id === 'string' &&
+    inserted[0].id.trim().length > 0
+      ? inserted[0].id.trim()
+      : null
+
+  if (!confirmedId) {
+    return {
+      id: null,
+      auditLogged: false,
+      auditLogError: 'Audit log persistence response did not confirm a record id.',
+    }
+  }
+
+  return {
+    id: confirmedId,
+    auditLogged: true,
+    auditLogError: null,
+  }
 }
 
 /**
@@ -407,43 +517,32 @@ export async function recordAndSendAuditEmail(
     lastError = sendResult.lastError
   }
 
-  let auditLogId: string | null = null
-  if (env.SUPABASE_URL && env.SUPABASE_ANON_KEY && input.accessToken) {
-    const dbRes = await safeFetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/email_audit_logs`, {
-      method: 'POST',
-      headers: {
-        apikey: env.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${input.accessToken}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=representation',
-      },
-      body: JSON.stringify({
-        direction: input.direction ?? 'outbound',
-        module: input.module,
-        event_type: input.eventType.trim().toUpperCase(),
-        actor_email: input.actorEmail ?? null,
-        recipients,
-        subject,
-        payload_json: payloadJson,
-        provider_msg_id: providerMsgId,
-        delivery_status: deliveryStatus,
-        retry_count: retryCount,
-        last_error: lastError,
-        created_at_ist: createdAtIst,
-      }),
-    }).catch(() => null)
-
-    if (dbRes?.ok) {
-      const inserted = (await dbRes.json().catch(() => [])) as Array<{ id?: string }>
-      auditLogId = typeof inserted[0]?.id === 'string' ? inserted[0].id : null
-    }
-  }
+  const persistence = await persistAuditLogRow({
+    env,
+    row: {
+      direction: input.direction ?? 'outbound',
+      module: input.module,
+      event_type: input.eventType.trim().toUpperCase(),
+      actor_email: input.actorEmail ?? null,
+      recipients,
+      subject,
+      payload_json: payloadJson,
+      provider_msg_id: providerMsgId,
+      delivery_status: deliveryStatus,
+      retry_count: retryCount,
+      last_error: lastError,
+      created_at_ist: createdAtIst,
+    },
+    fetchFn: safeFetch,
+  })
 
   return {
-    id: auditLogId,
+    id: persistence.id,
     subject,
     recipients,
     deliveryStatus,
+    auditLogged: persistence.auditLogged,
+    auditLogError: persistence.auditLogError,
     providerMsgId,
     retryCount,
     lastError,

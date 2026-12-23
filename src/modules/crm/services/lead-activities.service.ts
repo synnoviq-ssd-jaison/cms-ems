@@ -1,8 +1,9 @@
 import { supabase } from '@/lib/supabase'
 import { getCurrentAuthenticatedUser } from '@/modules/auth/services/auth.service'
-import type {
-  ActivityChannel,
-  CreateLeadActivityPayload,
+import {
+  normalizeActivityChannelForDb,
+  type ActivityChannel,
+  type CreateLeadActivityPayload,
 } from '@/modules/crm/schemas/lead-activities.schemas'
 
 export interface LeadActivityRecord {
@@ -72,7 +73,7 @@ export async function createLeadActivity(
     .insert({
       lead_id: input.lead_id,
       actor_id: authResult.user.id,
-      channel: input.channel,
+      channel: normalizeActivityChannelForDb(input.channel),
       summary: input.summary.trim(),
     })
     .select(ACTIVITY_COLUMNS)

@@ -24,6 +24,7 @@ import {
 } from '@/modules/crm/hooks/useLeadActivities'
 import {
   createLeadActivitySchema,
+  formatActivityChannelLabel,
   type ActivityChannel,
 } from '@/modules/crm/schemas/lead-activities.schemas'
 
@@ -257,7 +258,8 @@ export function CommunicationHistorySection({
       ) : (
         <ol className="space-y-2.5">
           {sortedActivities.map((entry) => {
-            const Icon = CHANNEL_ICONS[entry.channel] ?? StickyNote
+            const displayChannel = formatActivityChannelLabel(entry.channel)
+            const Icon = CHANNEL_ICONS[displayChannel] ?? StickyNote
             return (
               <li
                 key={entry.id}
@@ -266,7 +268,7 @@ export function CommunicationHistorySection({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge variant="secondary" className="gap-1">
                     <Icon aria-hidden="true" className="size-3" />
-                    <span>{entry.channel}</span>
+                    <span>{displayChannel}</span>
                   </Badge>
                   <span className="text-[11px] text-muted-foreground tabular-nums">
                     {formatActivityTimestamp(entry.created_at)}

@@ -14,6 +14,7 @@ import type { LeadRecord } from '@/modules/crm/services/leads.service'
 
 const mockOrder = vi.fn()
 const mockSingle = vi.fn()
+const mockInsert = vi.fn()
 
 const mockGetCurrentAuthenticatedUser = vi.fn()
 
@@ -29,11 +30,14 @@ vi.mock('@/lib/supabase', () => ({
           order: (...args: unknown[]) => mockOrder(...args),
         }),
       }),
-      insert: () => ({
-        select: () => ({
-          single: (...args: unknown[]) => mockSingle(...args),
-        }),
-      }),
+      insert: (payload: unknown) => {
+        mockInsert(payload)
+        return {
+          select: () => ({
+            single: (...args: unknown[]) => mockSingle(...args),
+          }),
+        }
+      },
     }),
   },
 }))
@@ -99,14 +103,28 @@ describe('lead activities & follow-up management', () => {
   it('lists and creates lead activities', async () => {
     const list = await listLeadActivities('550e8400-e29b-41d4-a716-446655440000')
     expect(list).toHaveLength(1)
-    expect(list[0].channel).toBe('Call')
 
-    const created = await createLeadActivity({
-      lead_id: '550e8400-e29b-41d4-a716-446655440000',
-      channel: 'Call',
-      summary: 'Discussed project timeline',
-    })
-    expect(created.id).toBe('act-1')
+    const cases: Array<[ 'Call' | 'Email' | 'Meeting' | 'Internal Note', string ]> = [
+      ['Call', 'call'],
+      ['Email', 'email'],
+      ['Meeting', 'meeting'],
+      ['Internal Note', 'note'],
+    ]
+
+    for (const [uiChannel, dbChannel] of cases) {
+      mockInsert.mockClear()
+      await createLeadActivity({
+        lead_id: '550e8400-e29b-41d4-a716-446655440000',
+        channel: uiChannel,
+        summary: `Test ${uiChannel}`,
+      })
+      expect(mockInsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: dbChannel,
+          summary: `Test ${uiChannel}`,
+        }),
+      )
+    }
   })
 
   it('throws LeadActivitiesModuleError on database error', async () => {

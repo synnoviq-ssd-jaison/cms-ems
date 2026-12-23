@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, Search, XCircle } from 'lucide-react';
 import { useProjects } from '@/modules/projects';
 import { formatId, ID_PREFIXES } from '@/utils/formatId';
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader';
 import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory';
 import {
   useDirectorSubmissions,
@@ -369,6 +370,14 @@ export function DirectorCommercialSubmissionsPage() {
               />
             </div>
           </div>
+
+          <AttachmentUploader
+            entityType="proposal_submission"
+            entityId={reviewTarget.id}
+            title="Submitted Report Documents & Links"
+            readOnly
+            compact
+          />
 
           <div className="flex justify-end gap-2">
             <button

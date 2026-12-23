@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { useAuth } from '@/modules/auth'
 import { useTask } from '@/modules/tasks/hooks/useTasks'
 import {
@@ -151,6 +152,22 @@ export function TaskDetailsPage() {
             {task.feedback_source ? <p className="mt-1">Source: {task.feedback_source}</p> : null}
           </div>
         ) : null}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AttachmentUploader
+          entityType="task"
+          entityId={task.id}
+          title="Task Reference Docs & Links"
+          compact
+        />
+        <AttachmentUploader
+          entityType="task_submission"
+          entityId={task.id}
+          title="Completion & Review Submission Reports"
+          readOnly={user?.role !== 'employee' && task.assignee_id !== user?.id}
+          compact
+        />
       </div>
     </main>
   )

@@ -45,6 +45,7 @@ describe('Cloudflare BFF auth security', () => {
   it('restricts Supabase proxy paths to approved REST and admin-invite-user endpoints', () => {
     expect(isAllowedSupabasePath('/rest/v1/users')).toBe(true)
     expect(isAllowedSupabasePath('/rest/v1/rpc/convert_lead')).toBe(true)
+    expect(isAllowedSupabasePath('/storage/v1/object/cms-attachments/u1/file.pdf')).toBe(true)
     expect(isAllowedSupabasePath('/functions/v1/admin-invite-user')).toBe(true)
     expect(isAllowedSupabasePath('/auth/v1/admin/users')).toBe(false)
     expect(isAllowedSupabasePath('/rest/v1/../auth/v1/admin')).toBe(false)

@@ -53,6 +53,7 @@ import {
   getKolkataDateString,
   isLeadStalled,
 } from '@/modules/crm/services/followups.service'
+import { commitDraftAttachments, type DraftAttachment } from '@/lib/attachments'
 import type { LeadRecord } from '@/modules/crm/services/leads.service'
 import { LeadFormDialog } from '@/modules/crm/components/LeadFormDialog'
 import { LeadDetailsDrawerContent } from '@/modules/crm/components/LeadDetailsDrawerContent'
@@ -217,6 +218,7 @@ export function LeadsPage() {
   const handleSaveLead = async (
     payload: CreateLeadPayload | UpdateLeadPayload,
     editingLeadId?: string,
+    draftAttachments?: DraftAttachment[],
   ) => {
     setActionError(null)
     setFeedbackMessage(null)
@@ -235,6 +237,14 @@ export function LeadsPage() {
     const created = await createLeadMutation.mutateAsync(
       payload as CreateLeadPayload,
     )
+    if (draftAttachments?.length && user?.id) {
+      await commitDraftAttachments({
+        entityType: 'lead',
+        entityId: created.id,
+        drafts: draftAttachments,
+        userId: user.id,
+      })
+    }
     setFeedbackMessage(`Created lead "${created.title || created.prospect_name || 'New Lead'}".`)
     inspectLead(created)
   }

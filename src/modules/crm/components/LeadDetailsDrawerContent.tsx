@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { formatId, ID_PREFIXES } from '@/utils/formatId'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
 import { useClients } from '@/modules/crm/hooks/useClients'
 import { useLead } from '@/modules/crm/hooks/useLeads'
@@ -205,6 +206,14 @@ export function LeadDetailsDrawerContent({
           ) : null}
         </div>
       ) : null}
+
+      <AttachmentUploader
+        entityType="lead"
+        entityId={lead.id}
+        title="Lead Attachments & Links"
+        readOnly
+        compact
+      />
 
       <ProposalSection key={lead.id} lead={lead} />
 

@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Archive, ArchiveRestore, Eye, Pencil, Plus, Search, UserCheck } from 'lucide-react'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
+import { commitDraftAttachments, type DraftAttachment } from '@/lib/attachments'
 import { Button } from '@/components/ui/button'
 import { formatShortCode } from '@/lib/business-codes'
 import { useAuth } from '@/modules/auth'
@@ -28,6 +30,7 @@ import type { EmployeeRecord } from '@/modules/users/types/users.types'
 export function TasksPage() {
   const { user } = useAuth()
   const [search, setSearch] = useState('')
+  const [newTaskDrafts, setNewTaskDrafts] = useState<DraftAttachment[]>([])
   const [projectId, setProjectId] = useState('all')
   const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [status, setStatus] = useState<'all' | TaskStatus>('all')
@@ -157,13 +160,22 @@ export function TasksPage() {
     }
 
     try {
-      await createTaskMutation.mutateAsync(validation.data)
+      const created = await createTaskMutation.mutateAsync(validation.data)
+      if (newTaskDrafts.length > 0 && user?.id) {
+        await commitDraftAttachments({
+          entityType: 'task',
+          entityId: created.id,
+          drafts: newTaskDrafts,
+          userId: user.id,
+        })
+      }
       setCreateOpen(false)
       setNewTitle('')
       setNewDod('')
       setNewStartAt('')
       setNewEndAt('')
       setNewAssigneeId('')
+      setNewTaskDrafts([])
       setActionNotice('Task created successfully.')
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed to create task.')
@@ -389,6 +401,15 @@ export function TasksPage() {
               <option value="high">High</option>
               <option value="critical">Critical</option>
             </select>
+          </div>
+          <div className="sm:col-span-3">
+            <AttachmentUploader
+              entityType="task"
+              drafts={newTaskDrafts}
+              onDraftsChange={setNewTaskDrafts}
+              title="Task Requirements & Reference Attachments"
+              compact
+            />
           </div>
           {createError ? (
             <p className="text-xs text-destructive sm:col-span-3">{createError}</p>

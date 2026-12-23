@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { useAuth } from '@/modules/auth'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
 import type { UpdateMyTaskPayload } from '@/modules/tasks/schemas/tasks.schemas'
@@ -251,6 +252,17 @@ export function MyTasksPage() {
                 className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
               />
             </div>
+
+            <AttachmentUploader
+              entityType="task_submission"
+              entityId={pendingTransition.task.id}
+              title={
+                pendingTransition.nextStatus === 'review'
+                  ? 'Completion Report & Proof Files / Links'
+                  : 'Supporting Files / Links (Optional)'
+              }
+              compact
+            />
 
             {transitionError ? (
               <p className="text-xs text-destructive">{transitionError}</p>

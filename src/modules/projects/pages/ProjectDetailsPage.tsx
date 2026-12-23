@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { useAuth } from '@/modules/auth'
 import {
   useArchiveMilestoneMutation,
@@ -558,6 +559,15 @@ export function ProjectDetailsPage() {
             </div>
           </div>
 
+          <div className="sm:col-span-2">
+            <AttachmentUploader
+              entityType="project"
+              entityId={project.id}
+              title="Project Documents, Agreements & Links"
+              compact
+            />
+          </div>
+
           {projectEditError ? <ErrorAlert message={projectEditError} /> : null}
 
           <div className="flex items-center justify-end gap-2">
@@ -615,6 +625,15 @@ export function ProjectDetailsPage() {
           <div className="sm:col-span-2">
             <p className="text-xs text-muted-foreground">Deliverables</p>
             <p className="mt-1 text-sm">{project.deliverables ?? 'No deliverables recorded.'}</p>
+          </div>
+          <div className="sm:col-span-2">
+            <AttachmentUploader
+              entityType="project"
+              entityId={project.id}
+              title="Project Documents, Agreements & Links"
+              readOnly
+              compact
+            />
           </div>
         </div>
       )}

@@ -41,6 +41,8 @@ vi.mock('react', async () => {
     useCallback: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
     useMemo: <T>(factory: () => T) => factory(),
     useEffect: () => {},
+    useId: () => 'test-id',
+    useRef: <T>(value: T) => ({ current: value }),
   }
 })
 

@@ -3,7 +3,7 @@ import { validateOrigin } from '../../_shared/csrf'
 import { errorResponse } from '../../_shared/responses'
 import { getValidSession, type BffEnv } from '../../_shared/session'
 
-const ALLOWED_PREFIXES = ['/rest/v1/', '/functions/v1/admin-invite-user']
+const ALLOWED_PREFIXES = ['/rest/v1/', '/storage/v1/', '/functions/v1/admin-invite-user']
 
 export function isAllowedSupabasePath(path: string): boolean {
   if (path.includes('..') || path.startsWith('/auth/v1/admin')) {

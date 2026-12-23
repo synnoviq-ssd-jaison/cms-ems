@@ -17,6 +17,8 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
+import type { DraftAttachment } from '@/lib/attachments'
 import {
   LEAD_SOURCE_OPTIONS,
   LEAD_STAGE_LABELS,
@@ -122,6 +124,7 @@ export interface LeadFormDialogProps {
   onSave: (
     payload: CreateLeadPayload | UpdateLeadPayload,
     editingLeadId?: string,
+    draftAttachments?: DraftAttachment[],
   ) => Promise<void>
 }
 
@@ -145,6 +148,7 @@ export function LeadFormDialog({
 
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [draftAttachments, setDraftAttachments] = useState<DraftAttachment[]>([])
   const isEditMode = editingLead !== null
 
   const {
@@ -165,6 +169,7 @@ export function LeadFormDialog({
   useEffect(() => {
     if (open) {
       reset(toFormValues(editingLead, user?.id ?? ''))
+      setDraftAttachments([])
     }
   }, [open, editingLead, reset, user?.id])
 
@@ -201,7 +206,8 @@ export function LeadFormDialog({
         next_action: values.next_action?.trim() || null,
         outcome: values.outcome?.trim() || null,
       }
-      await onSave(payload, editingLead?.id)
+      await onSave(payload, editingLead?.id, draftAttachments)
+      setDraftAttachments([])
       reset(toFormValues(editingLead))
       onOpenChange(false)
     } catch (err) {
@@ -418,6 +424,15 @@ export function LeadFormDialog({
                 {...register('outcome')}
               />
             </FormField>
+
+            <AttachmentUploader
+              entityType="lead"
+              entityId={editingLead?.id}
+              drafts={draftAttachments}
+              onDraftsChange={setDraftAttachments}
+              title="Lead Documents & Links"
+              compact
+            />
 
             {submitError ? (
               <div

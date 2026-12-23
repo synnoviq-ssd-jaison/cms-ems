@@ -41,6 +41,11 @@ vi.mock('react', async () => {
       }
       return [stateSlots[idx] as T, setter]
     },
+    useCallback: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
+    useMemo: <T,>(factory: () => T) => factory(),
+    useEffect: () => {},
+    useId: () => 'test-id',
+    useRef: <T,>(value: T) => ({ current: value }),
   }
 })
 

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { FormField } from '@/components/shared/FormField'
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { useUpdateLeadMutation } from '@/modules/crm/hooks/useLeads'
 import { updateProposalSchema } from '@/modules/crm/schemas/leads.schemas'
 import { getKolkataDateString } from '@/modules/crm/services/followups.service'
@@ -172,6 +173,13 @@ export function ProposalSection({ lead }: ProposalSectionProps) {
             />
           </FormField>
 
+          <AttachmentUploader
+            entityType="proposal"
+            entityId={lead.id}
+            title="Proposal Documents & Links"
+            compact
+          />
+
           {saveError ? (
             <div
               role="alert"
@@ -235,6 +243,16 @@ export function ProposalSection({ lead }: ProposalSectionProps) {
           description={`Current version: v${lead.proposal_version}. Add a proposal URL to link a document.`}
         />
       )}
+
+      {!isEditing ? (
+        <AttachmentUploader
+          entityType="proposal"
+          entityId={lead.id}
+          title="Proposal Documents & Links"
+          readOnly
+          compact
+        />
+      ) : null}
     </section>
   )
 }

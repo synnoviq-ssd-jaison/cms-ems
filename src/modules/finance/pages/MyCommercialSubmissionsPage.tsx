@@ -3,6 +3,8 @@ import { FileText, Plus, Search, ExternalLink } from 'lucide-react';
 import { useAuth } from '@/modules/auth';
 import { useProjects } from '@/modules/projects';
 import { formatId, ID_PREFIXES } from '@/utils/formatId';
+import { AttachmentUploader } from '@/components/shared/AttachmentUploader';
+import { commitDraftAttachments, type DraftAttachment } from '@/lib/attachments';
 import {
   useCreateCommercialSubmissionMutation,
   useDirectorSubmissions,
@@ -50,6 +52,7 @@ export function MyCommercialSubmissionsPage() {
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
+  const [draftAttachments, setDraftAttachments] = useState<DraftAttachment[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -101,10 +104,19 @@ export function MyCommercialSubmissionsPage() {
     }
 
     try {
-      await createMutation.mutateAsync(validation.data);
+      const created = await createMutation.mutateAsync(validation.data);
+      if (draftAttachments.length > 0 && user?.id) {
+        await commitDraftAttachments({
+          entityType: 'proposal_submission',
+          entityId: created.id,
+          drafts: draftAttachments,
+          userId: user.id,
+        });
+      }
       setTitle('');
       setProjectId('');
       setEvidenceUrl('');
+      setDraftAttachments([]);
       setShowCreateForm(false);
       setSuccessMessage('Commercial submission created successfully.');
     } catch (err) {
@@ -197,6 +209,15 @@ export function MyCommercialSubmissionsPage() {
                 onChange={(e) => setEvidenceUrl(e.target.value)}
                 placeholder="https://..."
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <AttachmentUploader
+                entityType="proposal_submission"
+                drafts={draftAttachments}
+                onDraftsChange={setDraftAttachments}
+                title="Proposal / Report Documents & Links"
+                compact
               />
             </div>
           </div>
@@ -364,6 +385,15 @@ export function MyCommercialSubmissionsPage() {
             <div className="sm:col-span-2">
               <dt className="text-xs text-slate-500">Director Decision Note</dt>
               <dd className="text-slate-900">{selected.decision_note ?? '—'}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <AttachmentUploader
+                entityType="proposal_submission"
+                entityId={selected.id}
+                title="Attached Report Documents & Links"
+                readOnly
+                compact
+              />
             </div>
           </dl>
         </div>

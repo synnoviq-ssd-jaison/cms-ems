@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/modules/auth';
 import { formatId, ID_PREFIXES } from '@/utils/formatId';
+import { useProjects } from '@/modules/projects/hooks/useProjects';
 import { useEmployees } from '@/modules/users/hooks/useUsers';
 import {
   useArchiveContractMutation,
@@ -57,6 +58,7 @@ export function FinancePage() {
   const [empRate, setEmpRate] = useState('');
 
   const { summary, isLoading: summaryLoading } = useFinanceSummary();
+  const projectsQuery = useProjects();
   const employeesQuery = useEmployees({});
   const contractsQuery = useContracts();
   const invoicesQuery = useInvoices();
@@ -102,7 +104,7 @@ export function FinancePage() {
     setFeedback(null);
     const val = Number(contractVal);
     if (!contractProjectId.trim() || !Number.isFinite(val) || val < 0) {
-      setFeedback({ type: 'error', text: 'Valid Project UUID and non-negative Contract Value are required.' });
+      setFeedback({ type: 'error', text: 'Please select a Project and enter a non-negative Contract Value.' });
       return;
     }
     try {
@@ -134,7 +136,7 @@ export function FinancePage() {
     const billed = Number(billedAmt);
     const paid = Number(paidAmt || '0');
     if (!invProjectId.trim() || !invNo.trim() || !dueDate || !Number.isFinite(billed) || billed <= 0) {
-      setFeedback({ type: 'error', text: 'Project UUID, Invoice No, Due Date, and positive Billed Amount are required.' });
+      setFeedback({ type: 'error', text: 'Please select a Project and enter Invoice No, Due Date, and positive Billed Amount.' });
       return;
     }
     try {
@@ -323,13 +325,19 @@ export function FinancePage() {
       {activeTab === 'contracts' && (
         <section className="space-y-4">
           <form onSubmit={handleContractSubmit} className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-3">
-            <input
-              type="text"
+            <select
+              aria-label="Contract Project"
               value={contractProjectId}
               onChange={(e) => setContractProjectId(e.target.value)}
-              placeholder="Project UUID"
-              className="rounded-md border px-3 py-2 text-sm"
-            />
+              className="rounded-md border bg-background px-3 py-2 text-sm"
+            >
+              <option value="">Select Project...</option>
+              {(projectsQuery.data ?? []).map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name} ({formatId(project.id, ID_PREFIXES.PROJECT)})
+                </option>
+              ))}
+            </select>
             <input
               type="number"
               step="0.01"
@@ -423,13 +431,19 @@ export function FinancePage() {
       {activeTab === 'invoices' && (
         <section className="space-y-4">
           <form onSubmit={handleInvoiceSubmit} className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-3">
-            <input
-              type="text"
+            <select
+              aria-label="Invoice Project"
               value={invProjectId}
               onChange={(e) => setInvProjectId(e.target.value)}
-              placeholder="Project UUID"
-              className="rounded-md border px-3 py-2 text-sm"
-            />
+              className="rounded-md border bg-background px-3 py-2 text-sm"
+            >
+              <option value="">Select Project...</option>
+              {(projectsQuery.data ?? []).map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name} ({formatId(project.id, ID_PREFIXES.PROJECT)})
+                </option>
+              ))}
+            </select>
             <input
               type="text"
               value={invNo}

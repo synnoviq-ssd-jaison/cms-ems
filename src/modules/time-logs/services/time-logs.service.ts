@@ -116,7 +116,6 @@ export async function startTimer(
     .insert({
       task_id: input.task_id,
       user_id: userId,
-      log_date: getKolkataDateString(new Date()),
       started_at: new Date().toISOString(),
       is_billable: input.is_billable ?? true,
       work_note: input.work_note?.trim() || null,

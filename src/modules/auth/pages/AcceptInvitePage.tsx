@@ -23,17 +23,16 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/components/shared/FormField'
-import { supabase } from '@/lib/supabase'
 import {
   acceptInviteSchema,
   type AcceptInviteFormValues,
 } from '@/modules/auth/schemas/auth.schemas'
-import { fetchUserProfile } from '@/modules/auth/services/auth.service'
-import { AuthModuleError } from '@/modules/auth/types/auth.types'
+import { establishAuthSessionFromUrl } from '@/modules/auth/utils/auth-redirect'
 
 export function AcceptInvitePage() {
   const navigate = useNavigate()
   const [invitedEmail, setInvitedEmail] = useState<string | null>(null)
+  const [inviteAccessToken, setInviteAccessToken] = useState<string | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [sessionError, setSessionError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -73,94 +72,111 @@ export function AcceptInvitePage() {
 
     if (urlError) {
       setSessionError(
-        'This invitation link is invalid or has expired. Please ask your administrator to send a new invitation.',
+        `This invitation link is invalid or has expired (${urlError}). Please ask your administrator to send a new invitation.`,
       )
       setCheckingSession(false)
       return
     }
 
-    const verifySession = async () => {
-      const { data, error } = await supabase.auth.getSession()
-      if (!active) {
-        return
-      }
-      if (error || !data.session?.user) {
-        return
-      }
-      try {
-        const profile = await fetchUserProfile(data.session.user.id)
-        if (!active) {
-          return
-        }
-        setInvitedEmail(profile.email)
-        setSessionError(null)
-        setCheckingSession(false)
-      } catch (err) {
-        if (!active) {
-          return
-        }
-        if (err instanceof AuthModuleError && err.code === 'PROFILE_INACTIVE') {
-          setSessionError(
-            'Your account has been deactivated by an administrator. Contact your Director for access.',
-          )
-        } else {
-          setSessionError(
-            'Unable to verify your invited account profile. Please contact your administrator.',
-          )
-        }
-        await supabase.auth.signOut()
-        setCheckingSession(false)
-      }
+    const accessToken = hashParams.get('access_token') ?? searchParams.get('access_token')
+    const tokenHash = searchParams.get('token_hash')
+    const otpType = searchParams.get('type') ?? 'invite'
+    const pkceCode = searchParams.get('code')
+
+    if (!accessToken && !tokenHash && !pkceCode) {
+      setSessionError(
+        'No active invitation session found. The link may have expired or already been used.',
+      )
+      setCheckingSession(false)
+      return
     }
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) {
-        return
-      }
-      if (session?.user) {
-        void verifySession()
-      }
-    })
+    if (pkceCode && !accessToken && !tokenHash) {
+      void establishAuthSessionFromUrl(window.location.search, window.location.hash).then(
+        (res) => {
+          if (!active) return
+          if (!res.ok) {
+            setSessionError(
+              `This invitation link is invalid or has expired${res.errorMessage ? ` (${res.errorMessage})` : ''}. Please ask your administrator to send a new invitation.`,
+            )
+            setCheckingSession(false)
+          }
+        },
+      )
+      return
+    }
 
-    void verifySession().then(() => {
-      setTimeout(() => {
-        if (active) {
-          setCheckingSession((prev) => {
-            if (prev && !invitedEmail) {
-              setSessionError(
-                'No active invitation session found. The link may have expired or already been used.',
-              )
-            }
-            return false
-          })
-        }
-      }, 1500)
+    const verifyUrl = tokenHash
+      ? `/api/auth/accept-invite?token_hash=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(otpType)}`
+      : '/api/auth/accept-invite'
+
+    void fetch(verifyUrl, {
+      method: 'GET',
+      headers: accessToken
+        ? {
+            Authorization: `Bearer ${accessToken}`,
+          }
+        : undefined,
     })
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          access_token?: string
+          user?: { email?: string }
+          error?: { message?: string }
+        }
+        if (!active) return
+        const resolvedToken = body.access_token ?? accessToken
+        if (!res.ok || !body.user?.email || !resolvedToken) {
+          setSessionError(
+            `This invitation link is invalid or has expired${body.error?.message ? ` (${body.error.message})` : ''}. Please ask your administrator to send a new invitation.`,
+          )
+          setCheckingSession(false)
+          return
+        }
+        setInviteAccessToken(resolvedToken)
+        setInvitedEmail(body.user.email)
+        setSessionError(null)
+        setCheckingSession(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setSessionError(
+          'Unable to verify your invitation token. Please ask your administrator to send a new invitation.',
+        )
+        setCheckingSession(false)
+      })
 
     return () => {
       active = false
-      authListener.subscription.unsubscribe()
     }
   }, [])
 
   const onSubmit = async (values: AcceptInviteFormValues) => {
     setSubmitError(null)
     try {
-      const { data: sessionData } = await supabase.auth.getSession()
-      if (!sessionData.session?.user) {
+      if (!inviteAccessToken) {
         setSubmitError(
           'Your invitation session is missing or expired. Please ask your administrator to resend the invitation.',
         )
         return
       }
-      const { error } = await supabase.auth.updateUser({
-        password: values.password,
+      const res = await fetch('/api/auth/accept-invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: values.password,
+          access_token: inviteAccessToken,
+        }),
       })
-      if (error) {
-        setSubmitError(error.message)
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: { message?: string }
+      }
+      if (!res.ok) {
+        setSubmitError(body.error?.message ?? 'Unable to activate account.')
         return
       }
-      await supabase.auth.signOut()
       setActivated(true)
       setTimeout(() => {
         navigate('/login', { replace: true })

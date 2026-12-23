@@ -14,8 +14,8 @@
   "email": "employee@example.com",
   "full_name": "Jane Doe",
   "role": "employee",
-  "department_id": "550e8400-e29b-41d4-a716-446655440000",
-  "daily_capacity_hours": 8,
+  "department": "Engineering",
+  "daily_capacity_hrs": 8,
   "is_active": true,
   "redirect_to": "https://your-app.example.com/accept-invite"
 }
@@ -26,8 +26,8 @@
 | `email` | `string` | Yes | Valid email address |
 | `full_name` | `string` | Yes | Minimum 2 characters |
 | `role` | `string` | Yes | `director`, `system_manager`, `dept_lead`, or `employee` |
-| `department_id` | `string \| null` | No | Valid department UUID or `null` |
-| `daily_capacity_hours` | `number` | Yes | Number between `1` and `24` |
+| `department` | `string` | Yes | Non-empty department name string |
+| `daily_capacity_hrs` | `number` | Yes | Number between `1` and `24` |
 | `is_active` | `boolean` | No | Defaults to `true` |
 | `redirect_to` | `string` | No | Optional HTTP(S) redirect URL for invitation acceptance |
 
@@ -40,8 +40,8 @@
     "email": "employee@example.com",
     "full_name": "Jane Doe",
     "role": "employee",
-    "department_id": "550e8400-e29b-41d4-a716-446655440000",
-    "daily_capacity_hours": 8,
+    "department": "Engineering",
+    "daily_capacity_hrs": 8,
     "is_active": true
   }
 }
@@ -51,7 +51,7 @@
 
 | Status | Code | Description |
 | --- | --- | --- |
-| `400` | `INVALID_JSON` / `VALIDATION_ERROR` / `INVALID_DEPARTMENT` / `INVITE_FAILED` | Invalid request payload or department |
+| `400` | `INVALID_JSON` / `VALIDATION_ERROR` / `INVITE_FAILED` | Invalid request payload or invite failure |
 | `401` | `UNAUTHORIZED` / `INVALID_TOKEN` | Missing or invalid bearer token |
 | `403` | `PROFILE_NOT_FOUND` / `ACCOUNT_INACTIVE` / `FORBIDDEN` | Caller is missing, inactive, or not a `director` |
 | `405` | `METHOD_NOT_ALLOWED` | Non-POST HTTP method |
@@ -60,14 +60,16 @@
 
 ## Frontend Integration
 
+Routed through the Cloudflare Pages BFF proxy (`/api/supabase/functions/v1/admin-invite-user`) using `users.service.ts`:
+
 ```typescript
 const { data, error } = await supabase.functions.invoke('admin-invite-user', {
   body: {
-    email: values.email,
-    full_name: values.full_name,
-    role: values.role,
-    department_id: values.department_id,
-    daily_capacity_hours: values.daily_capacity_hours,
+    email: input.email.trim(),
+    full_name: input.full_name.trim(),
+    role: input.role,
+    department: input.department.trim(),
+    daily_capacity_hrs: input.daily_capacity_hrs,
     is_active: true,
     redirect_to: `${window.location.origin}/accept-invite`,
   },

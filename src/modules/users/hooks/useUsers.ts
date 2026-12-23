@@ -36,18 +36,25 @@ export function useInviteEmployeeMutation() {
     mutationFn: (input: InviteEmployeeInput) => inviteEmployee(user?.role, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['employee-directory'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
     },
   })
 }
 
 export function useUpdateEmployeeMutation() {
-  const { user } = useAuth()
+  const { user, refreshAuth } = useAuth()
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: UpdateEmployeeInput) => updateEmployeeProfile(user?.role, input),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['employee-directory'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      if (variables.id === user?.id) {
+        void refreshAuth()
+      }
     },
   })
 }

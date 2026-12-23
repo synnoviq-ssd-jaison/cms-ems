@@ -5,10 +5,30 @@ import { ProtectedRoute, RoleGuard } from '@/modules/auth'
 import { AcceptInvitePage } from '@/modules/auth/pages/AcceptInvitePage'
 import { LoginPage } from '@/modules/auth/pages/LoginPage'
 import { ResetPasswordPage } from '@/modules/auth/pages/ResetPasswordPage'
+import { DirectorAttendancePage } from '@/modules/attendance'
+import { EmailAuditLogsPage } from '@/modules/email-audit'
 import { ClientsPage } from '@/modules/crm/pages/ClientsPage'
 import { LeadsPage } from '@/modules/crm/pages/LeadsPage'
 import { DashboardPage } from '@/modules/dashboard/pages/DashboardPage'
-import { UsersPage } from '@/modules/users'
+import {
+  DirectorCommercialSubmissionsPage,
+  FinancePage,
+  MyCommercialSubmissionsPage,
+} from '@/modules/finance'
+import {
+  EmployeeLeaveHistoryPage,
+  LeaveApprovalsPage,
+  LeavesPage,
+} from '@/modules/leaves'
+import { ProjectDetailsPage, ProjectsPage } from '@/modules/projects'
+import { ReportsPage } from '@/modules/reports'
+import { MyTasksPage, TaskDetailsPage, TasksPage } from '@/modules/tasks'
+import { MyTimeLogsPage, TimeLogsManagementPage } from '@/modules/time-logs'
+import {
+  EmployeeDirectoryPage,
+  EmployeeProfilePage,
+  UsersPage,
+} from '@/modules/users'
 
 export const router = createBrowserRouter([
   {
@@ -45,16 +65,95 @@ export const router = createBrowserRouter([
             element: <DashboardPage />,
           },
           {
-            path: 'clients',
-            element: <ClientsPage />,
+            path: 'projects',
+            element: <ProjectsPage />,
           },
           {
-            path: 'leads',
-            element: <LeadsPage />,
+            path: 'projects/:id',
+            element: <ProjectDetailsPage />,
+          },
+          {
+            path: 'my-tasks',
+            element: <MyTasksPage />,
+          },
+          {
+            path: 'my-time-logs',
+            element: <MyTimeLogsPage />,
+          },
+          {
+            element: (
+              <RoleGuard
+                allowedRoles={['system_manager', 'dept_lead', 'employee']}
+              />
+            ),
+            children: [
+              {
+                path: 'my-commercial-submissions',
+                element: <MyCommercialSubmissionsPage />,
+              },
+            ],
+          },
+          {
+            path: 'reports',
+            element: <ReportsPage />,
+          },
+          {
+            path: 'tasks/:id',
+            element: <TaskDetailsPage />,
+          },
+          {
+            element: <RoleGuard allowedRoles={['director', 'system_manager', 'dept_lead']} />,
+            children: [
+              {
+                path: 'clients',
+                element: <ClientsPage />,
+              },
+              {
+                path: 'leads',
+                element: <LeadsPage />,
+              },
+              {
+                path: 'tasks',
+                element: <TasksPage />,
+              },
+              {
+                path: 'time-logs',
+                element: <TimeLogsManagementPage />,
+              },
+            ],
           },
           {
             path: 'employees',
-            element: <UsersPage />,
+            element: <EmployeeDirectoryPage />,
+          },
+          {
+            path: 'employees/:employeeId',
+            element: <EmployeeProfilePage />,
+          },
+          {
+            path: 'employees/:employeeId/leaves',
+            element: <EmployeeLeaveHistoryPage />,
+          },
+          {
+            path: 'leaves',
+            element: <LeavesPage />,
+          },
+          {
+            element: (
+              <RoleGuard
+                allowedRoles={['director', 'system_manager', 'dept_lead']}
+              />
+            ),
+            children: [
+              {
+                path: 'leave-approvals',
+                element: <LeaveApprovalsPage />,
+              },
+              {
+                path: 'director/attendance',
+                element: <DirectorAttendancePage />,
+              },
+            ],
           },
           {
             element: <RoleGuard allowedRoles={['director']} />,
@@ -66,6 +165,18 @@ export const router = createBrowserRouter([
               {
                 path: 'director/users',
                 element: <UsersPage />,
+              },
+              {
+                path: 'director/finance',
+                element: <FinancePage />,
+              },
+              {
+                path: 'director/commercial-submissions',
+                element: <DirectorCommercialSubmissionsPage />,
+              },
+              {
+                path: 'director/email-audit-logs',
+                element: <EmailAuditLogsPage />,
               },
             ],
           },

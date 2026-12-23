@@ -1,5 +1,6 @@
 import { Mail, Pencil, UserCheck, UserX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { formatShortCode } from '@/lib/business-codes'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 interface EmployeeTableProps {
@@ -35,6 +36,7 @@ export function EmployeeTable({
             <th className="px-4 py-3 font-medium">Employee</th>
             <th className="px-4 py-3 font-medium">Role</th>
             <th className="px-4 py-3 font-medium">Department</th>
+            <th className="px-4 py-3 font-medium">Gender</th>
             <th className="px-4 py-3 font-medium">Daily Capacity</th>
             <th className="px-4 py-3 font-medium">Status</th>
             <th className="px-4 py-3 text-right font-medium">Actions</th>
@@ -44,11 +46,21 @@ export function EmployeeTable({
           {employees.map((employee) => (
             <tr key={employee.id} className="hover:bg-muted/30">
               <td className="px-4 py-3">
-                <div className="font-medium">{employee.full_name}</div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {formatShortCode('EMP', employee.id, (employee as EmployeeRecord & { short_code?: string | null }).short_code)}
+                  </span>
+                  <span className="font-medium">{employee.full_name}</span>
+                </div>
                 <div className="text-xs text-muted-foreground">{employee.email}</div>
               </td>
               <td className="px-4 py-3 capitalize">{employee.role.replace('_', ' ')}</td>
               <td className="px-4 py-3">{employee.department || 'Unassigned'}</td>
+              <td className="px-4 py-3 capitalize">
+                {employee.gender_category ?? (
+                  <span className="text-xs text-muted-foreground">Not set</span>
+                )}
+              </td>
               <td className="px-4 py-3">{employee.daily_capacity_hrs}h / day</td>
               <td className="px-4 py-3">
                 <span

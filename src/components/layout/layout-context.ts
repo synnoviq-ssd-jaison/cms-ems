@@ -5,13 +5,18 @@ export interface ContextDrawerPayload {
   title: string
   subtitle?: string
   content: React.ReactNode
+  /**
+   * Optional ownership tag allowing a page's unmount cleanup to close only
+   * its own drawer without accidentally closing a newly opened drawer.
+   */
+  owner?: string
 }
 
 export interface LayoutContextValue {
   isDrawerOpen: boolean
   drawerPayload: ContextDrawerPayload | null
   openDrawer: (payload: ContextDrawerPayload) => void
-  closeDrawer: () => void
+  closeDrawer: (owner?: string) => void
   toggleDrawer: () => void
 }
 

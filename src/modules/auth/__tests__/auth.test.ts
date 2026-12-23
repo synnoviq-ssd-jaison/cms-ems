@@ -3,51 +3,29 @@ import acceptInvitePageSource from '@/modules/auth/pages/AcceptInvitePage.tsx?ra
 import loginPageSource from '@/modules/auth/pages/LoginPage.tsx?raw'
 import resetPasswordPageSource from '@/modules/auth/pages/ResetPasswordPage.tsx?raw'
 import routerSource from '@/app/router.tsx?raw'
+import supabaseClientSource from '@/lib/supabase.ts?raw'
 import {
   AuthModuleError,
-  EIGHT_HOURS_MS,
-  LoginRateLimiter,
   getDashboardPathForRole,
   hasRequiredRole,
-  isSessionExpired,
   loginSchema,
   registerPublicUser,
   resetPasswordSchema,
 } from '@/modules/auth'
+import {
+  getCurrentAuthenticatedUser,
+  loginWithEmailPassword,
+  logout,
+  requestPasswordReset,
+} from '@/modules/auth/services/auth.service'
+import { detectAuthRedirectTarget } from '@/modules/auth/utils/auth-redirect'
 
-const mockSignInWithPassword = vi.fn()
-const mockSignOut = vi.fn()
-const mockResetPasswordForEmail = vi.fn()
-const mockUpdateUser = vi.fn()
-const mockGetSession = vi.fn()
-const mockMaybeSingle = vi.fn()
+const mockFetch = vi.fn()
 
-vi.mock('@/lib/supabase', () => ({
-  supabase: {
-    auth: {
-      signInWithPassword: (...args: unknown[]) => mockSignInWithPassword(...args),
-      signOut: (...args: unknown[]) => mockSignOut(...args),
-      resetPasswordForEmail: (...args: unknown[]) => mockResetPasswordForEmail(...args),
-      updateUser: (...args: unknown[]) => mockUpdateUser(...args),
-      getSession: (...args: unknown[]) => mockGetSession(...args),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
-    },
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: (...args: unknown[]) => mockMaybeSingle(...args),
-        }),
-      }),
-    }),
-  },
-}))
-
-import { loginWithEmailPassword, logout, requestPasswordReset } from '@/modules/auth/services/auth.service'
-
-describe('auth module', () => {
+describe('auth module (BFF integration)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockSignOut.mockResolvedValue({ error: null })
+    vi.stubGlobal('fetch', mockFetch)
   })
 
   it('validates login and reset password schemas', () => {
@@ -59,32 +37,6 @@ describe('auth module', () => {
     expect(
       resetPasswordSchema.safeParse({ password: 'Password123!', confirmPassword: 'Different!' }).success,
     ).toBe(false)
-  })
-
-  it('enforces login rate limiting after 5 failed attempts', () => {
-    const limiter = new LoginRateLimiter()
-    const email = 'rate.limit@example.test'
-    const baseTime = 1_000_000
-
-    for (let i = 0; i < 4; i++) {
-      expect(limiter.check(email, baseTime).allowed).toBe(true)
-      expect(limiter.recordFailure(email, baseTime).locked).toBe(false)
-    }
-
-    expect(limiter.recordFailure(email, baseTime).locked).toBe(true)
-    expect(limiter.check(email, baseTime + 1000).allowed).toBe(false)
-
-    limiter.reset(email)
-    expect(limiter.check(email, baseTime + 1000).allowed).toBe(true)
-  })
-
-  it('enforces eight-hour session expiry', () => {
-    const start = 1_700_000_000_000
-    const expiresAt = start + EIGHT_HOURS_MS
-
-    expect(isSessionExpired(expiresAt, start + EIGHT_HOURS_MS - 1)).toBe(false)
-    expect(isSessionExpired(expiresAt, start + EIGHT_HOURS_MS)).toBe(true)
-    expect(isSessionExpired(null, start)).toBe(true)
   })
 
   it('maps roles to authorized dashboards and checks role access', () => {
@@ -103,20 +55,25 @@ describe('auth module', () => {
     })
   })
 
-  it('logs in active user with valid public.users profile', async () => {
-    mockSignInWithPassword.mockResolvedValue({
-      data: { user: { id: 'synth-user-1', email: 'director@example.test' } },
-      error: null,
-    })
-    mockMaybeSingle.mockResolvedValue({
-      data: {
-        id: 'synth-user-1',
-        email: 'director@example.test',
-        full_name: 'Synthetic Director',
-        role: 'director',
-        is_active: true,
-      },
-      error: null,
+  it('logs in through POST /api/auth/login with credentials include', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        user: {
+          id: 'synth-user-1',
+          email: 'director@example.test',
+          full_name: 'Synthetic Director',
+          role: 'director',
+          is_active: true,
+          department: 'Management',
+          daily_capacity_hrs: 8,
+        },
+        session: {
+          userId: 'synth-user-1',
+          email: 'director@example.test',
+          expiresAt: Date.now() + 28800_000,
+        },
+      }),
     })
 
     const result = await loginWithEmailPassword({
@@ -125,76 +82,118 @@ describe('auth module', () => {
     })
 
     expect(result.user.role).toBe('director')
-    expect(result.session.userId).toBe('synth-user-1')
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/auth/login',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+      }),
+    )
   })
 
-  it('rejects inactive user profiles and signs out', async () => {
-    mockSignInWithPassword.mockResolvedValue({
-      data: { user: { id: 'synth-user-2', email: 'inactive@example.test' } },
-      error: null,
+  it('handles 429 rate-limit and 403 inactive account errors from BFF', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': '900' }),
+      json: async () => ({
+        error: { code: 'RATE_LIMITED', message: 'Too many login attempts.' },
+      }),
     })
-    mockMaybeSingle.mockResolvedValue({
-      data: {
-        id: 'synth-user-2',
-        email: 'inactive@example.test',
-        full_name: 'Inactive User',
-        role: 'employee',
-        is_active: false,
-      },
-      error: null,
+
+    await expect(
+      loginWithEmailPassword({ email: 'rate@example.test', password: 'Password123!' }),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', retryAfterMs: 900_000 })
+
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      headers: new Headers(),
+      json: async () => ({
+        error: { code: 'PROFILE_INACTIVE', message: 'User account is inactive.' },
+      }),
     })
 
     await expect(
       loginWithEmailPassword({ email: 'inactive@example.test', password: 'Password123!' }),
     ).rejects.toBeInstanceOf(AuthModuleError)
-    expect(mockSignOut).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects missing user profiles and signs out', async () => {
-    mockSignInWithPassword.mockResolvedValue({
-      data: { user: { id: 'synth-user-3', email: 'missing@example.test' } },
-      error: null,
-    })
-    mockMaybeSingle.mockResolvedValue({
-      data: null,
-      error: null,
-    })
+  it('restores session via GET /api/auth/session and returns null on 401', async () => {
+    mockFetch.mockResolvedValueOnce({ status: 401, ok: false })
+    expect(await getCurrentAuthenticatedUser()).toBeNull()
 
-    await expect(
-      loginWithEmailPassword({ email: 'missing@example.test', password: 'Password123!' }),
-    ).rejects.toMatchObject({ code: 'PROFILE_NOT_FOUND' })
-    expect(mockSignOut).toHaveBeenCalledTimes(1)
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        user: { id: 'u-1', role: 'employee', is_active: true },
+        session: { userId: 'u-1', email: 'emp@example.test', expiresAt: Date.now() + 10000 },
+      }),
+    })
+    const restored = await getCurrentAuthenticatedUser()
+    expect(restored?.user.id).toBe('u-1')
   })
 
-  it('supports logout and password reset requests', async () => {
-    mockResetPasswordForEmail.mockResolvedValue({ error: null })
-    await requestPasswordReset({ email: 'employee@example.test', redirectTo: 'http://localhost/reset-password' })
-    expect(mockResetPasswordForEmail).toHaveBeenCalledWith('employee@example.test', {
+  it('calls POST /api/auth/logout and POST /api/auth/forgot-password', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true })
+    await requestPasswordReset({
+      email: 'employee@example.test',
       redirectTo: 'http://localhost/reset-password',
     })
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/auth/forgot-password',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
 
+    mockFetch.mockResolvedValueOnce({ ok: true })
     await logout()
-    expect(mockSignOut).toHaveBeenCalledTimes(1)
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
   })
 
-  it('ensures LoginPage uses real authentication and has no mock auth placeholders', () => {
+  it('disables browser token persistence in supabase.ts and removes mock auth', () => {
+    expect(supabaseClientSource).toContain('persistSession: false')
+    expect(supabaseClientSource).toContain('/api/supabase')
     expect(loginPageSource).toContain('useLoginMutation')
     expect(loginPageSource).not.toContain('mockLoginSubmit')
-    expect(loginPageSource).not.toContain('Mock Validation Check')
-    expect(loginPageSource).not.toContain('Open Dashboard UI')
-  })
-
-  it('nests role-based dashboard routes inside ApplicationLayout and ProtectedRoute', () => {
-    expect(routerSource).toContain('element: <ProtectedRoute />')
-    expect(routerSource).toContain('element: <ApplicationLayout />')
-    expect(routerSource).toContain("path: 'director'")
-    expect(routerSource).toContain("path: 'director/users'")
-    expect(routerSource).toContain("path: 'system-manager'")
-    expect(routerSource).toContain("path: 'dept-lead'")
-    expect(routerSource).toContain("path: 'employee'")
     expect(routerSource).toContain('element: <AcceptInvitePage />')
     expect(routerSource).toContain('element: <ResetPasswordPage />')
-    expect(acceptInvitePageSource).toContain('supabase.auth.updateUser')
-    expect(resetPasswordPageSource).toContain('supabase.auth.updateUser')
+    expect(acceptInvitePageSource).toContain('/api/auth/accept-invite')
+    expect(resetPasswordPageSource).toContain('/api/auth/accept-invite')
+  })
+
+  it('detects invite and recovery tokens in URL hash/query so ProtectedRoute does not bounce to /login', () => {
+    expect(
+      detectAuthRedirectTarget('', '#access_token=abc&refresh_token=def&type=invite'),
+    ).toEqual({
+      targetPath: '/accept-invite',
+      destination: '/accept-invite#access_token=abc&refresh_token=def&type=invite',
+    })
+
+    expect(
+      detectAuthRedirectTarget('?token_hash=th_123&type=invite', ''),
+    ).toEqual({
+      targetPath: '/accept-invite',
+      destination: '/accept-invite?token_hash=th_123&type=invite',
+    })
+
+    expect(
+      detectAuthRedirectTarget('?code=pkce_123', ''),
+    ).toEqual({
+      targetPath: '/accept-invite',
+      destination: '/accept-invite?code=pkce_123',
+    })
+
+    expect(
+      detectAuthRedirectTarget('', '#access_token=abc&refresh_token=def&type=recovery'),
+    ).toEqual({
+      targetPath: '/reset-password',
+      destination: '/reset-password#access_token=abc&refresh_token=def&type=recovery',
+    })
+
+    expect(detectAuthRedirectTarget('', '')).toBeNull()
   })
 })

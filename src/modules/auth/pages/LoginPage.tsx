@@ -37,6 +37,7 @@ import {
   useForgotPasswordMutation,
   useLoginMutation,
 } from '@/modules/auth'
+import { detectAuthRedirectTarget } from '@/modules/auth/utils/auth-redirect'
 import type { LoginFormValues } from '@/modules/auth/types/auth.types'
 
 const loginSchema = z.object({
@@ -65,6 +66,13 @@ export function LoginPage() {
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const authTarget = detectAuthRedirectTarget(window.location.search, window.location.hash)
+      if (authTarget) {
+        navigate(authTarget.destination, { replace: true })
+        return
+      }
+    }
     if (isAuthenticated && user) {
       navigate(getDashboardPathForRole(user.role), { replace: true })
     }

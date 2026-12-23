@@ -1,86 +1,33 @@
-export type ClientStatus = 'Active' | 'Onboarding' | 'At Risk' | 'Inactive'
+import type { DbLeadStage } from '@/modules/crm/schemas/leads.schemas'
+
+export type ClientStatus = 'Active' | 'Archived'
 
 export interface Client {
   id: string
+  shortCode?: string | null
   companyName: string
   contactName: string
   contactEmail: string
-  contactPhone: string
-  industry: string
+  contactPhone?: string
   accountOwner: string
   status: ClientStatus
-  activeProjectsCount: number
+  isArchived?: boolean
+  archivedAt?: string
   city: string
-  notes: string
   createdAt: string
+  updatedAt?: string
 }
 
 export interface CreateClientInput {
   companyName: string
   contactName: string
   contactEmail: string
-  contactPhone: string
-  industry: string
-  accountOwner: string
-  status: ClientStatus
+  contactPhone?: string
   city: string
-  notes: string
 }
 
-/**
- * Pipeline progression stage, kept intentionally distinct from operational LeadStatus.
- */
-export type LeadStage =
-  | 'New'
-  | 'Contacted'
-  | 'Qualified'
-  | 'Proposal'
-  | 'Won'
-  | 'Lost'
+export type ClientFormInput = CreateClientInput
 
-/**
- * Operational handling status of a lead record, independent of pipeline stage.
- */
-export type LeadStatus = 'Open' | 'Follow-up Due' | 'On Hold' | 'Closed'
+export type LeadStage = 'New' | 'Contacted' | 'Qualified' | 'Proposal' | 'Won' | 'Lost'
 
-export type CommunicationChannel = 'Call' | 'Email' | 'Meeting' | 'Internal Note'
-
-export interface LeadCommunication {
-  id: string
-  leadId: string
-  timestamp: string
-  channel: CommunicationChannel
-  author: string
-  summary: string
-  /** Indicates this entry is local synthetic UI history, not a dispatched external message. */
-  isLocalRecord: true
-}
-
-export interface Lead {
-  id: string
-  leadName: string
-  companyName: string
-  email: string
-  phone: string
-  source: string
-  owner: string
-  stage: LeadStage
-  status: LeadStatus
-  followUpDate: string
-  summary: string
-  updatedAt: string
-  communications: LeadCommunication[]
-}
-
-export interface LeadFormInput {
-  leadName: string
-  companyName: string
-  email: string
-  phone: string
-  source: string
-  owner: string
-  stage: LeadStage
-  status: LeadStatus
-  followUpDate: string
-  summary: string
-}
+export type LeadStageKey = DbLeadStage

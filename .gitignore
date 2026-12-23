@@ -13,6 +13,8 @@ dist-ssr
 *.local
 .env
 .env.*.local
+.dev.vars
+.wrangler
 
 # Editor directories and files
 .vscode/*
@@ -27,3 +29,10 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+.dev.vars
+.wrangler
+
+# Local Supabase temp metadata and schema/database backups
+supabase/.temp/
+prod_schema_*.sql
+test_db_backup_*.sql

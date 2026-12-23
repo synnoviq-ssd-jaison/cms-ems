@@ -123,6 +123,25 @@ export function InviteEmployeeModal({
             )}
           </div>
 
+          <div>
+            <label className="block text-sm font-medium">Gender Category *</label>
+            <select
+              aria-label="Gender Category"
+              defaultValue=""
+              {...register('gender_category')}
+              className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="" disabled>
+                Select gender...
+              </option>
+              <option value="male">Male (Lunch 12:30–13:00 IST)</option>
+              <option value="female">Female (Lunch 13:00–13:30 IST)</option>
+            </select>
+            {errors.gender_category && (
+              <p className="mt-1 text-xs text-destructive">{errors.gender_category.message}</p>
+            )}
+          </div>
+
           {errorMessage && <p className="text-sm text-destructive">{errorMessage}</p>}
 
           <div className="flex justify-end gap-2 pt-2">

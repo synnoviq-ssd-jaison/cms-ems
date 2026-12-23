@@ -1,0 +1,20 @@
+name = "cms-ems"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+
+[vars]
+SUPABASE_URL = "https://yjypbdxascwmdgvjzyrd.supabase.co"
+
+[[durable_objects.bindings]]
+name = "AUTH_SESSION_STORE"
+class_name = "AuthSessionStore"
+script_name = "cms-ems-auth-do"
+
+[[durable_objects.bindings]]
+name = "AUTH_RATE_LIMIT"
+class_name = "AuthRateLimiter"
+script_name = "cms-ems-auth-do"
+
+# Scheduled Delay Scanner Cron (for companion scheduled Worker; Mon-Sat 09:30-18:45 IST = 04:00-13:15 UTC):
+# [triggers]
+# crons = ["*/10 4-13 * * 1-6"]

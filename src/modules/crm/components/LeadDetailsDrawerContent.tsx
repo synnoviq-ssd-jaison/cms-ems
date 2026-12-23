@@ -1,217 +1,218 @@
-import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
+  Archive,
+  ArrowUpRight,
+  Building2,
   Calendar,
-  Mail,
-  MessageSquarePlus,
+  FolderGit2,
+  Globe,
   Pencil,
-  Phone,
   User,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Select } from '@/components/ui/select'
-import { Textarea } from '@/components/ui/textarea'
+import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { FormField } from '@/components/shared/FormField'
-import { useCrmStore } from '@/modules/crm/hooks/crm-context'
-import { COMMUNICATION_CHANNELS } from '@/modules/crm/services/crm.mock'
-import type {
-  CommunicationChannel,
-  Lead,
-} from '@/modules/crm/types/crm.types'
+import { formatId, ID_PREFIXES } from '@/utils/formatId'
+import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
+import { useClients } from '@/modules/crm/hooks/useClients'
+import { useLead } from '@/modules/crm/hooks/useLeads'
+import { CommunicationHistorySection } from '@/modules/crm/components/CommunicationHistorySection'
+import { ProposalSection } from '@/modules/crm/components/ProposalSection'
+import {
+  categorizeFollowUp,
+  getKolkataDateString,
+  isLeadStalled,
+} from '@/modules/crm/services/followups.service'
+import type { LeadRecord } from '@/modules/crm/services/leads.service'
+import { formatIsoDateDisplay } from '@/modules/crm/utils/date.utils'
 
 export interface LeadDetailsDrawerContentProps {
   leadId: string
-  onEditLead: (lead: Lead) => void
+  onEditLead: (lead: LeadRecord) => void
+  onConvertLead: (lead: LeadRecord) => void
+  onArchiveLead?: (lead: LeadRecord) => void
 }
 
 export function LeadDetailsDrawerContent({
   leadId,
   onEditLead,
+  onConvertLead,
+  onArchiveLead,
 }: LeadDetailsDrawerContentProps) {
-  const { leads, addLeadCommunication } = useCrmStore()
-  const lead = leads.find((item) => item.id === leadId)
+  const leadQuery = useLead(leadId)
+  const clientsQuery = useClients({ includeArchived: true })
+  const lead = leadQuery.data
 
-  const [channel, setChannel] = useState<CommunicationChannel>('Internal Note')
-  const [noteText, setNoteText] = useState('')
-  const [noteError, setNoteError] = useState<string | null>(null)
-  const [noteFeedback, setNoteFeedback] = useState<string | null>(null)
+  if (leadQuery.isLoading) {
+    return <LoadingState label="Loading lead details..." rows={3} />
+  }
+
+  if (leadQuery.isError) {
+    return (
+      <div className="space-y-3 text-xs text-destructive">
+        <p>
+          {leadQuery.error instanceof Error
+            ? leadQuery.error.message
+            : 'Unable to load lead details.'}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void leadQuery.refetch()}
+        >
+          Retry
+        </Button>
+      </div>
+    )
+  }
 
   if (!lead) {
     return (
       <p className="text-xs text-muted-foreground">
-        Select a lead from the table to inspect details and synthetic history.
+        Select a lead from the table to inspect details, proposal info, and
+        communication history.
       </p>
     )
   }
 
-  const handleLogInteraction = (event: React.FormEvent) => {
-    event.preventDefault()
-    const trimmed = noteText.trim()
-    if (trimmed.length < 3) {
-      setNoteError('Enter at least 3 characters for the local log entry.')
-      return
-    }
-    setNoteError(null)
-    addLeadCommunication(lead.id, channel, trimmed, 'Preview User')
-    setNoteText('')
-    setNoteFeedback(
-      'Logged to local synthetic history only. No email or external message was sent.',
-    )
-  }
+  const linkedClient = lead.client_id
+    ? (clientsQuery.data ?? []).find((client) => client.id === lead.client_id)
+    : undefined
+
+  const bucket = categorizeFollowUp(lead.next_followup_at)
+  const stalled = isLeadStalled(lead)
+  const isClosedStage = lead.stage === 'won' || lead.stage === 'lost'
 
   return (
     <div className="space-y-5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusBadge label={lead.stage} />
-          <StatusBadge label={lead.status} />
+          <StatusBadge label={LEAD_STAGE_LABELS[lead.stage]} />
+          {!isClosedStage && bucket === 'overdue' ? (
+            <Badge variant="destructive">Overdue</Badge>
+          ) : !isClosedStage && bucket === 'today' ? (
+            <Badge variant="warning">Due Today</Badge>
+          ) : stalled ? (
+            <Badge variant="warning">Stalled</Badge>
+          ) : null}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onEditLead(lead)}
-        >
-          <Pencil aria-hidden="true" className="size-3.5" />
-          <span>Edit Lead</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onEditLead(lead)}
+          >
+            <Pencil aria-hidden="true" className="size-3.5" />
+            <span>Edit</span>
+          </Button>
+          {lead.stage !== 'lost' ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onConvertLead(lead)}
+            >
+              <FolderGit2 aria-hidden="true" className="size-3.5" />
+              <span>Convert to Project</span>
+            </Button>
+          ) : null}
+          {onArchiveLead ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => onArchiveLead(lead)}
+            >
+              <Archive aria-hidden="true" className="size-3.5" />
+              <span>Archive</span>
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3.5 text-xs">
         <div className="flex items-center gap-2 text-foreground">
           <User aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          <span className="font-medium">{lead.leadName}</span>
-          <span className="text-muted-foreground">({lead.companyName})</span>
+          <span className="font-medium">{lead.prospect_name}</span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+          <span className="inline-flex items-center gap-2 truncate">
+            <Building2 aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">
+              {linkedClient?.companyName ?? 'Unlinked prospect'}
+            </span>
+          </span>
+          {linkedClient ? (
+            <Link
+              to={`/clients?q=${encodeURIComponent(linkedClient.companyName)}`}
+              className="inline-flex shrink-0 items-center gap-0.5 font-medium text-primary hover:underline"
+            >
+              <span>View Client</span>
+              <ArrowUpRight aria-hidden="true" className="size-3" />
+            </Link>
+          ) : null}
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">
-          <Mail aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="truncate">{lead.email}</span>
-        </div>
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Phone aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>{lead.phone}</span>
+          <Globe aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>{lead.country || 'No country recorded'}</span>
         </div>
         <div className="flex items-center gap-2 text-muted-foreground">
           <Calendar aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>Follow-up: {lead.followUpDate}</span>
+          <span>
+            Follow-up:{' '}
+            {lead.next_followup_at
+              ? formatIsoDateDisplay(getKolkataDateString(lead.next_followup_at))
+              : 'Not scheduled'}
+          </span>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 text-xs">
         <div className="rounded-lg border border-border p-2.5">
-          <p className="text-muted-foreground">Owner</p>
-          <p className="mt-0.5 font-medium text-foreground">{lead.owner}</p>
+          <p className="text-muted-foreground">Source</p>
+          <p className="mt-0.5 font-medium text-foreground">
+            {lead.source || '—'}
+          </p>
         </div>
         <div className="rounded-lg border border-border p-2.5">
-          <p className="text-muted-foreground">Source</p>
-          <p className="mt-0.5 font-medium text-foreground">{lead.source}</p>
-        </div>
-      </div>
-
-      <div className="space-y-1 rounded-lg border border-border p-3 text-xs">
-        <p className="font-medium text-foreground">Summary</p>
-        <p className="leading-relaxed text-muted-foreground">{lead.summary}</p>
-      </div>
-
-      {/* Local-only interaction logger */}
-      <form
-        onSubmit={handleLogInteraction}
-        className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <MessageSquarePlus aria-hidden="true" className="size-3.5" />
-            <span>Log Local Communication Note</span>
-          </p>
-          <Badge variant="outline">Local Only</Badge>
-        </div>
-
-        <FormField id="comm-channel" label="Channel">
-          <Select
-            id="comm-channel"
-            value={channel}
-            onChange={(event) =>
-              setChannel(event.target.value as CommunicationChannel)
-            }
-          >
-            {COMMUNICATION_CHANNELS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-
-        <FormField
-          id="comm-summary"
-          label="Note"
-          hint="Saved locally in memory; does not send emails or messages."
-          error={noteError ?? undefined}
-        >
-          <Textarea
-            id="comm-summary"
-            value={noteText}
-            onChange={(event) => {
-              setNoteText(event.target.value)
-              if (noteError) setNoteError(null)
-              if (noteFeedback) setNoteFeedback(null)
-            }}
-            placeholder="Record call summary or internal next step..."
-            className="min-h-16"
-          />
-        </FormField>
-
-        {noteFeedback ? (
+          <p className="text-muted-foreground">Owner ID</p>
           <p
-            role="status"
-            aria-live="polite"
-            className="text-[11px] font-medium text-sky-700 dark:text-sky-300"
+            className="mt-0.5 truncate font-mono text-[11px] font-medium text-foreground"
+            title={lead.owner_id}
           >
-            {noteFeedback}
+            {formatId(lead.owner_id, ID_PREFIXES.EMPLOYEE)}
           </p>
-        ) : null}
-
-        <Button type="submit" size="sm" className="w-full">
-          Add Local Log Entry
-        </Button>
-      </form>
-
-      {/* Synthetic Communication History */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Synthetic Communication History ({lead.communications.length})
-          </h3>
         </div>
-        {lead.communications.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-            No communication history entries logged yet.
-          </p>
-        ) : (
-          <ul className="space-y-2.5">
-            {lead.communications.map((entry) => (
-              <li
-                key={entry.id}
-                className="rounded-lg border border-border bg-background p-3 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant="secondary">{entry.channel}</Badge>
-                  <span className="text-[11px] text-muted-foreground">
-                    {entry.timestamp}
-                  </span>
-                </div>
-                <p className="mt-1.5 leading-relaxed text-foreground">
-                  {entry.summary}
-                </p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Recorded by {entry.author} (local mock entry)
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
+
+      {lead.next_action || lead.outcome ? (
+        <div className="space-y-2 rounded-lg border border-border p-3 text-xs">
+          {lead.next_action ? (
+            <div>
+              <p className="font-medium text-foreground">Next Action</p>
+              <p className="mt-0.5 text-muted-foreground">{lead.next_action}</p>
+            </div>
+          ) : null}
+          {lead.outcome ? (
+            <div>
+              <p className="font-medium text-foreground">Outcome / Notes</p>
+              <p className="mt-0.5 leading-relaxed text-muted-foreground">
+                {lead.outcome}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ProposalSection key={lead.id} lead={lead} />
+
+      <CommunicationHistorySection
+        key={lead.id}
+        leadId={lead.id}
+        leadLabel={`${lead.title} (${lead.prospect_name})`}
+      />
     </div>
   )
 }

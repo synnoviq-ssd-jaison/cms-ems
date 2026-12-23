@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
-import type { UserRole } from '@/modules/auth'
+import type { UserGenderCategory, UserRole } from '@/modules/auth'
+import {
+  GENDER_CATEGORY_OPTIONS,
+  getLunchBreakSlotForGender,
+} from '@/modules/attendance'
 import {
   updateEmployeeSchema,
   type UpdateEmployeeFormValues,
@@ -29,6 +33,7 @@ export function EditEmployeeModal({
   onSubmit,
 }: EditEmployeeModalProps) {
   const [selectedRole, setSelectedRole] = useState<UserRole>('employee')
+  const [selectedGender, setSelectedGender] = useState<UserGenderCategory | ''>('')
 
   const {
     register,
@@ -46,8 +51,10 @@ export function EditEmployeeModal({
         department: employee.department,
         daily_capacity_hrs: employee.daily_capacity_hrs,
         is_active: employee.is_active,
+        gender_category: employee.gender_category ?? null,
       })
       setSelectedRole(employee.role)
+      setSelectedGender(employee.gender_category ?? '')
     }
   }, [employee, reset])
 
@@ -55,20 +62,39 @@ export function EditEmployeeModal({
     return null
   }
 
+  const normalizedGender: UserGenderCategory | null =
+    selectedGender === 'male' || selectedGender === 'female' ? selectedGender : null
+  const lunchSlot = getLunchBreakSlotForGender(normalizedGender)
+
   const handleFormSubmit = async (values: UpdateEmployeeFormValues) => {
-    await onSubmit(employee.id, values, selectedRole)
+    await onSubmit(
+      employee.id,
+      {
+        ...values,
+        gender_category: normalizedGender,
+      },
+      selectedRole,
+    )
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-employee-title"
+    >
       <div className="w-full max-w-md rounded-lg border bg-background p-6 shadow-lg">
-        <h2 className="text-lg font-semibold">Edit Employee</h2>
+        <h2 id="edit-employee-title" className="text-lg font-semibold">Edit Employee</h2>
         <p className="mt-1 text-sm text-muted-foreground">{employee.email}</p>
 
         <form onSubmit={handleSubmit(handleFormSubmit)} className="mt-4 space-y-4">
           <div>
-            <label className="block text-sm font-medium">Full Name</label>
+            <label htmlFor="edit-employee-full-name" className="block text-sm font-medium">
+              Full Name
+            </label>
             <input
+              id="edit-employee-full-name"
               type="text"
               {...register('full_name')}
               className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -80,8 +106,11 @@ export function EditEmployeeModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium">Role</label>
+              <label htmlFor="edit-employee-role" className="block text-sm font-medium">
+                Role
+              </label>
               <select
+                id="edit-employee-role"
                 value={selectedRole}
                 onChange={(e) => setSelectedRole(e.target.value as UserRole)}
                 className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -94,8 +123,11 @@ export function EditEmployeeModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium">Daily Capacity (hrs)</label>
+              <label htmlFor="edit-employee-capacity" className="block text-sm font-medium">
+                Daily Capacity (hrs)
+              </label>
               <input
+                id="edit-employee-capacity"
                 type="number"
                 min={1}
                 max={24}
@@ -111,8 +143,11 @@ export function EditEmployeeModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium">Department</label>
+            <label htmlFor="edit-employee-department" className="block text-sm font-medium">
+              Department
+            </label>
             <input
+              id="edit-employee-department"
               type="text"
               {...register('department')}
               className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -120,6 +155,32 @@ export function EditEmployeeModal({
             {errors.department && (
               <p className="mt-1 text-xs text-destructive">{errors.department.message}</p>
             )}
+          </div>
+
+          <div>
+            <label htmlFor="edit-employee-gender" className="block text-sm font-medium">
+              Gender Category (Lunch Schedule)
+            </label>
+            <select
+              id="edit-employee-gender"
+              value={selectedGender}
+              onChange={(e) =>
+                setSelectedGender(e.target.value as UserGenderCategory | '')
+              }
+              className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="">Not specified</option>
+              {GENDER_CATEGORY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label} ({option.lunchWindowLabel})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {lunchSlot
+                ? `Assigned lunch break slot: ${lunchSlot.label}.`
+                : 'No gender category selected — lunch break slot will remain unassigned.'}
+            </p>
           </div>
 
           <label className="flex items-center gap-2 text-sm">

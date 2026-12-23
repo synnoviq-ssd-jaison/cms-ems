@@ -1,11 +1,12 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { supabase } from '@/lib/supabase'
+import { queryClient } from '@/lib/query-client'
 import {
   getCurrentAuthenticatedUser,
   logout as logoutService,
 } from '@/modules/auth/services/auth.service'
 import type { AuthSession, AuthState, UserProfile } from '@/modules/auth/types/auth.types'
 import { getDashboardPathForRole } from '@/modules/auth/utils/role-redirect'
+import { clearEmailFailureBannerDismissals } from '@/modules/auth/utils/session-expiry'
 
 export interface AuthContextValue extends AuthState {
   refreshAuth: () => Promise<void>
@@ -29,10 +30,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(result.user)
         setSession(result.session)
       } else {
+        clearEmailFailureBannerDismissals()
+        queryClient.clear()
         setUser(null)
         setSession(null)
       }
     } catch {
+      clearEmailFailureBannerDismissals()
+      queryClient.clear()
       setUser(null)
       setSession(null)
     } finally {
@@ -42,17 +47,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshAuth()
-
-    const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
-        setUser(null)
-        setSession(null)
-      }
-    })
-
-    return () => {
-      subscription.subscription.unsubscribe()
-    }
   }, [refreshAuth])
 
   const setAuthenticatedUser = useCallback((nextUser: UserProfile, nextSession: AuthSession) => {
@@ -62,6 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await logoutService()
+    clearEmailFailureBannerDismissals()
+    queryClient.clear()
     setUser(null)
     setSession(null)
   }, [])

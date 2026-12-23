@@ -1,365 +1,340 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router-dom';
 import {
-  Activity,
   AlertTriangle,
   ArrowRight,
-  BellRing,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  DollarSign,
   FolderKanban,
-  RotateCcw,
+  Target,
   Users,
-} from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+} from 'lucide-react';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { SummaryCard } from '@/components/shared/SummaryCard';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card'
-import { PageHeader } from '@/components/shared/PageHeader'
-import { SummaryCard } from '@/components/shared/SummaryCard'
-import { StatusBadge } from '@/components/shared/StatusBadge'
-import { EmptyState } from '@/components/shared/EmptyState'
-import { useLayoutContext } from '@/components/layout/layout-context'
+} from '@/components/ui/card';
+import { AttendanceTimerWidget } from '@/modules/attendance';
+import { EmailFailureBanner } from '@/modules/email-audit';
 import {
-  INITIAL_MOCK_REMINDERS,
-  MOCK_BLOCKERS,
-  MOCK_DASHBOARD_METRICS,
-  MOCK_RECENT_ACTIVITIES,
-} from '@/modules/dashboard/services/dashboard.mock'
-import type {
-  BlockerItem,
-  DashboardSummaryMetric,
-  ReminderItem,
-} from '@/modules/dashboard/types/dashboard.types'
-import { cn } from '@/lib/utils'
+  getAuthorizedQuickActions,
+  getCommercialCardViewState,
+  useDashboardData,
+} from '../hooks/useDashboardData';
 
-const METRIC_ICONS: Record<DashboardSummaryMetric['id'], typeof FolderKanban> = {
-  'active-projects': FolderKanban,
-  'pending-tasks': ClipboardList,
-  'completed-tasks': CheckCircle2,
-  'employee-availability': Users,
+function formatInr(amount: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
 
 export function DashboardPage() {
-  const { openDrawer } = useLayoutContext()
-  const [reminders, setReminders] = useState<ReminderItem[]>(() => [
-    ...INITIAL_MOCK_REMINDERS,
-  ])
-  const [showAllReminders, setShowAllReminders] = useState(true)
+  const {
+    user,
+    role,
+    projectsQuery,
+    tasksQuery,
+    timeLogsQuery,
+    capacityQuery,
+    crmQuery,
+    financeQuery,
+    commercialQuery,
+    activeTimerQuery,
+  } = useDashboardData();
 
-  const visibleReminders = showAllReminders
-    ? reminders
-    : reminders.filter((item) => !item.completed)
+  const quickActions = getAuthorizedQuickActions(role);
+  const isDirector = role === 'director';
+  const isEmployee = role === 'employee';
+  const commercialCardState = getCommercialCardViewState({
+    isLoading: commercialQuery.isLoading,
+    isError: commercialQuery.isError,
+    error: commercialQuery.error,
+    data: commercialQuery.data,
+  });
 
-  const toggleReminder = (id: string) => {
-    setReminders((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, completed: !item.completed } : item,
-      ),
-    )
-  }
+  const coreError =
+    projectsQuery.error ||
+    tasksQuery.error ||
+    timeLogsQuery.error ||
+    capacityQuery.error ||
+    (!isEmployee ? crmQuery.error || commercialQuery.error : null);
 
-  const clearCompletedReminders = () => {
-    setReminders((prev) => prev.filter((item) => !item.completed))
-  }
-
-  const restoreSampleReminders = () => {
-    setReminders([...INITIAL_MOCK_REMINDERS])
-    setShowAllReminders(true)
-  }
-
-  const inspectBlocker = (blocker: BlockerItem) => {
-    openDrawer({
-      title: blocker.project,
-      subtitle: `Synthetic blocker · ${blocker.reportedAt}`,
-      content: (
-        <div className="space-y-4 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              Severity
-            </span>
-            <StatusBadge label={blocker.severity} />
-          </div>
-          <div className="space-y-1 rounded-lg border border-border bg-muted/30 p-3">
-            <p className="text-xs font-medium text-muted-foreground">Summary</p>
-            <p className="text-sm font-medium text-foreground">{blocker.title}</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-lg border border-border p-3">
-              <p className="text-muted-foreground">Owner</p>
-              <p className="mt-1 font-medium text-foreground">{blocker.owner}</p>
-            </div>
-            <div className="rounded-lg border border-border p-3">
-              <p className="text-muted-foreground">Reported</p>
-              <p className="mt-1 font-medium text-foreground">
-                {blocker.reportedAt}
-              </p>
-            </div>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Project workflow actions
-            will connect once the Projects module is integrated.
-          </p>
-        </div>
-      ),
-    })
-  }
+  const isLoadingCore =
+    projectsQuery.isLoading ||
+    tasksQuery.isLoading ||
+    timeLogsQuery.isLoading ||
+    capacityQuery.isLoading;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Operations Dashboard"
-        description="Overview of active work, delivery blockers, and CRM follow-ups."
-        badge={<Badge variant="warning">Synthetic Sample Data</Badge>}
-        actions={
-          <>
-            <Link
-              to="/clients"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <span>Clients</span>
-              <ArrowRight aria-hidden="true" className="size-3.5" />
-            </Link>
-            <Link
-              to="/leads"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              <span>Manage Leads</span>
-              <ArrowRight aria-hidden="true" className="size-3.5" />
-            </Link>
-          </>
+        title="Dashboard"
+        description={
+          user
+            ? `Signed in as ${user.full_name} (${user.role.replace(/_/g, ' ')})`
+            : 'Operational overview'
         }
       />
 
-      {/* Synthetic data boundary banner */}
-      <div
-        role="note"
-        className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground"
-      >
-        <span className="font-medium text-foreground">Preview Notice:</span> Metrics
-        and activity below use synthetic sample data for layout verification and do not
-        reflect live company operations.
+      {isDirector && user?.is_active ? <EmailFailureBanner /> : null}
+
+      {coreError ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+          {coreError instanceof Error
+            ? coreError.message
+            : 'Unable to load dashboard metrics.'}
+        </div>
+      ) : null}
+
+      <AttendanceTimerWidget />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SummaryCard
+          title="Active Projects"
+          value={
+            isLoadingCore
+              ? '...'
+              : projectsQuery.isError
+                ? 'Error'
+                : String(projectsQuery.data?.activeProjects ?? 0)
+          }
+          subtitle={
+            projectsQuery.data
+              ? `${projectsQuery.data.overdueProjects} overdue · ${projectsQuery.data.completedProjects} completed`
+              : 'Project status'
+          }
+          icon={<FolderKanban className="h-4 w-4" />}
+        />
+        <SummaryCard
+          title={isEmployee ? 'My Pending Tasks' : 'Pending Tasks'}
+          value={
+            isLoadingCore
+              ? '...'
+              : tasksQuery.isError
+                ? 'Error'
+                : String(tasksQuery.data?.pendingTasks ?? 0)
+          }
+          subtitle={
+            tasksQuery.data
+              ? `${tasksQuery.data.overdueTasks} overdue · ${tasksQuery.data.completedTasks} done`
+              : 'Task workload'
+          }
+          icon={<ClipboardList className="h-4 w-4" />}
+        />
+        <SummaryCard
+          title={isEmployee ? 'My Recorded Hours' : 'Recorded Hours'}
+          value={
+            isLoadingCore
+              ? '...'
+              : timeLogsQuery.isError
+                ? 'Error'
+                : `${timeLogsQuery.data?.totalRecordedHours ?? 0}h`
+          }
+          subtitle={
+            timeLogsQuery.data
+              ? `${timeLogsQuery.data.verifiedHours}h verified`
+              : 'Finalized time logs'
+          }
+          icon={<Clock className="h-4 w-4" />}
+        />
+        <SummaryCard
+          title={isEmployee ? 'My Leave Requests' : 'Pending Leaves'}
+          value={
+            isLoadingCore
+              ? '...'
+              : capacityQuery.isError
+                ? 'Error'
+                : String(capacityQuery.data?.pendingLeaves ?? 0)
+          }
+          subtitle={
+            capacityQuery.data
+              ? `${capacityQuery.data.approvedLeaves} approved · ${capacityQuery.data.activeEmployees} active staff`
+              : 'Leave & capacity'
+          }
+          icon={<Users className="h-4 w-4" />}
+        />
       </div>
 
-      {/* Summary Cards Grid */}
-      <section aria-label="Operational summary">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {MOCK_DASHBOARD_METRICS.map((metric) => {
-            const Icon = METRIC_ICONS[metric.id]
-            return (
-              <SummaryCard
-                key={metric.id}
-                title={metric.title}
-                value={metric.value}
-                subtitle={metric.subtitle}
-                tone={metric.tone}
-                icon={<Icon className="size-5" />}
-              />
-            )
-          })}
+      {!isEmployee && crmQuery.data ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <SummaryCard
+            title="Active Clients"
+            value={String(crmQuery.data.totalActiveClients)}
+            subtitle="Authorized client accounts"
+            icon={<Users className="h-4 w-4" />}
+          />
+          <SummaryCard
+            title="Total Leads"
+            value={String(crmQuery.data.totalLeads)}
+            subtitle={`${crmQuery.data.conversionRate}% conversion rate`}
+            icon={<Target className="h-4 w-4" />}
+          />
+          <SummaryCard
+            title="Follow-ups Due"
+            value={String(crmQuery.data.dueTodayFollowUps + crmQuery.data.overdueFollowUps)}
+            subtitle={`${crmQuery.data.overdueFollowUps} overdue · ${crmQuery.data.dueTodayFollowUps} today`}
+            icon={<AlertTriangle className="h-4 w-4" />}
+          />
+          <SummaryCard
+            title="Pending Commercial"
+            value={commercialCardState.value}
+            subtitle={commercialCardState.subtitle}
+            tone={commercialCardState.tone}
+            icon={<CheckCircle2 className="h-4 w-4" />}
+          />
         </div>
-      </section>
+      ) : null}
 
-      {/* Main Dashboard Sections */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Recent Activity */}
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex-row items-center justify-between gap-2">
-            <div className="space-y-1">
-              <CardTitle className="flex items-center gap-2">
-                <Activity aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span>Recent Activity</span>
-              </CardTitle>
-              <CardDescription>
-                Sample updates across CRM, Projects, and Tasks
-              </CardDescription>
-            </div>
-            <Badge variant="outline">Sample Feed</Badge>
-          </CardHeader>
-          <CardContent>
-            {MOCK_RECENT_ACTIVITIES.length === 0 ? (
-              <EmptyState
-                title="No recent activity"
-                description="Activity items will appear here once operations begin."
-              />
-            ) : (
-              <ul className="divide-y divide-border">
-                {MOCK_RECENT_ACTIVITIES.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0 text-sm">
-                      <span className="font-medium text-foreground">
-                        {item.actor}
-                      </span>{' '}
-                      <span className="text-muted-foreground">{item.action}</span>{' '}
-                      <span className="font-medium text-foreground">
-                        {item.target}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Badge variant="secondary">{item.module}</Badge>
-                      <span className="text-xs text-muted-foreground">
-                        {item.timestamp}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+      {!isEmployee && crmQuery.data && commercialCardState.errorMessage ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          <span>
+            Pending Commercial could not be loaded: {commercialCardState.errorMessage}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void commercialQuery.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
 
-        {/* Blockers */}
-        <Card className="lg:col-span-5">
+      {isDirector ? (
+        <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle
-                aria-hidden="true"
-                className="size-4 text-muted-foreground"
-              />
-              <span>Blockers</span>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <DollarSign className="h-4 w-4" />
+              Director Financial Overview
             </CardTitle>
             <CardDescription>
-              Select a sample blocker to inspect details in the context drawer
+              Live contract, invoicing, payment, and cash flow totals.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {MOCK_BLOCKERS.length === 0 ? (
-              <EmptyState
-                title="No active blockers"
-                description="All monitored sample deliveries are currently unblocked."
-              />
+            {financeQuery.isLoading ? (
+              <p className="text-sm text-muted-foreground">Loading financial summary...</p>
+            ) : financeQuery.isError ? (
+              <p className="text-sm text-rose-600">
+                {financeQuery.error instanceof Error
+                  ? financeQuery.error.message
+                  : 'Unable to load financial summary.'}
+              </p>
+            ) : financeQuery.data ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <p className="text-xs text-muted-foreground">Contract Value</p>
+                  <p className="mt-1 text-lg font-semibold">
+                    {formatInr(financeQuery.data.summary.totalContractValue)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Net Payments Received</p>
+                  <p className="mt-1 text-lg font-semibold">
+                    {formatInr(financeQuery.data.summary.totalReceivedPayments)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Outstanding Payments</p>
+                  <p className="mt-1 text-lg font-semibold">
+                    {formatInr(financeQuery.data.summary.totalOutstandingPayments)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Overdue Invoices</p>
+                  <p className="mt-1 text-lg font-semibold">
+                    {financeQuery.data.summary.overdueInvoicesCount}
+                  </p>
+                </div>
+              </div>
             ) : (
-              <ul className="space-y-2.5">
-                {MOCK_BLOCKERS.map((blocker) => (
-                  <li key={blocker.id}>
-                    <button
-                      type="button"
-                      onClick={() => inspectBlocker(blocker)}
-                      className="w-full rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-medium text-foreground">
-                          {blocker.title}
-                        </p>
-                        <StatusBadge label={blocker.severity} />
-                      </div>
-                      <p className="mt-1.5 text-xs text-muted-foreground">
-                        {blocker.project} · Owner: {blocker.owner}
-                      </p>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <EmptyState
+                title="No financial data"
+                description="No authorized financial records found."
+              />
             )}
           </CardContent>
         </Card>
+      ) : null}
 
-        {/* Reminders */}
-        <Card className="lg:col-span-12">
-          <CardHeader className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <CardTitle className="flex items-center gap-2">
-                <BellRing aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span>Reminders</span>
-              </CardTitle>
-              <CardDescription>
-                Interactive local checklist of sample upcoming follow-ups and reviews
-              </CardDescription>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowAllReminders((prev) => !prev)}
-              >
-                {showAllReminders ? 'Hide completed' : 'Show all'}
-              </Button>
-              {reminders.some((item) => item.completed) ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearCompletedReminders}
-                >
-                  Clear completed
-                </Button>
-              ) : null}
-              {reminders.length < INITIAL_MOCK_REMINDERS.length ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={restoreSampleReminders}
-                >
-                  <RotateCcw aria-hidden="true" className="size-3.5" />
-                  <span>Restore samples</span>
-                </Button>
-              ) : null}
-            </div>
-          </CardHeader>
-          <CardContent>
-            {visibleReminders.length === 0 ? (
-              <EmptyState
-                title="No reminders to display"
-                description="All sample reminders are completed or cleared from this view."
-                action={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={restoreSampleReminders}
-                  >
-                    Restore sample reminders
-                  </Button>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            {isDirector ? 'Active Timer' : 'Active Timer & Submissions'}
+          </CardTitle>
+          <CardDescription>
+            {isDirector
+              ? 'Your current task timer status.'
+              : 'Your running timer status and commercial submissions.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className={isDirector ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
+          <div className="rounded-lg border border-border p-3">
+            <p className="text-xs text-muted-foreground">Active Timer</p>
+            <p className="mt-1 text-sm font-medium">
+              {activeTimerQuery.isLoading
+                ? 'Checking...'
+                : activeTimerQuery.data?.started_at
+                  ? `Running since ${new Date(activeTimerQuery.data.started_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`
+                  : 'No active timer running'}
+            </p>
+          </div>
+          {!isDirector ? (
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">My Commercial Submissions</p>
+              <p
+                className={
+                  commercialCardState.errorMessage
+                    ? 'mt-1 text-sm font-medium text-rose-600'
+                    : 'mt-1 text-sm font-medium'
                 }
-              />
-            ) : (
-              <ul className="divide-y divide-border">
-                {visibleReminders.map((reminder) => (
-                  <li
-                    key={reminder.id}
-                    className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={reminder.completed}
-                        onChange={() => toggleReminder(reminder.id)}
-                        className="mt-0.5 size-4 rounded border-input accent-primary focus-visible:ring-2 focus-visible:ring-ring"
-                      />
-                      <span
-                        className={cn(
-                          'text-sm',
-                          reminder.completed
-                            ? 'text-muted-foreground line-through'
-                            : 'font-medium text-foreground',
-                        )}
-                      >
-                        {reminder.title}
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-2 pl-7 sm:pl-0">
-                      <Badge variant="outline">{reminder.category}</Badge>
-                      <span className="text-xs text-muted-foreground">
-                        Due {reminder.dueLabel}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+              >
+                {commercialCardState.employeeSummaryText}
+              </p>
+              {commercialCardState.errorMessage ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void commercialQuery.refetch()}
+                >
+                  Retry
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Quick Actions</CardTitle>
+          <CardDescription>
+            Navigate to modules authorized for your role.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {quickActions.map((action) => (
+            <Link key={action.to} to={action.to}>
+              <Button variant="outline" size="sm" className="inline-flex items-center gap-1.5">
+                {action.label}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          ))}
+        </CardContent>
+      </Card>
     </div>
-  )
+  );
 }

@@ -1,0 +1,21 @@
+-- Rollback for Migration 006
+BEGIN;
+DROP TRIGGER IF EXISTS trg_notify_task_events ON public.tasks;
+DROP TRIGGER IF EXISTS trg_notify_lead_events ON public.leads;
+DROP TRIGGER IF EXISTS trg_notify_leave_events ON public.leaves;
+DROP TRIGGER IF EXISTS trg_notify_time_log_events ON public.time_logs;
+DROP TRIGGER IF EXISTS trg_notify_commercial_events ON public.commercial_submissions;
+DROP TRIGGER IF EXISTS trg_notify_project_events ON public.projects;
+DROP TRIGGER IF EXISTS trg_notify_milestone_events ON public.milestones_qa;
+DROP FUNCTION IF EXISTS private.notify_project_events();
+DROP FUNCTION IF EXISTS private.notify_milestone_events();
+DROP FUNCTION IF EXISTS private.notify_task_events();
+DROP FUNCTION IF EXISTS private.notify_lead_events();
+DROP FUNCTION IF EXISTS private.notify_operational_events();
+DROP FUNCTION IF EXISTS public.process_due_reminders();
+DROP FUNCTION IF EXISTS public.mark_all_notifications_read();
+DROP FUNCTION IF EXISTS public.mark_notification_read(uuid);
+DROP FUNCTION IF EXISTS private.enqueue_notification(uuid, uuid, text, text, uuid, text, text, text, text);
+DROP TABLE IF EXISTS public.reminder_jobs;
+DROP TABLE IF EXISTS public.notifications;
+COMMIT;

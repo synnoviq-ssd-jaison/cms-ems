@@ -343,3 +343,65 @@ export function buildAttendanceDepartmentOptions(
     ...unique.map((department) => ({ label: department, value: department })),
   ]
 }
+
+/**
+ * Computes live net worked minutes for an attendance record:
+ * - If checked out or not checked in, returns server-confirmed `net_worked_minutes`.
+ * - If currently checked in (`active`, `on_break`, or `paused`), computes elapsed time
+ *   from `check_in_at` up to `nowMs`, minus completed and active break/pause durations.
+ */
+export function computeLiveNetWorkedMinutes(
+  record: Pick<
+    AttendanceRecord,
+    | 'backend_current_state'
+    | 'check_in_at'
+    | 'check_out_at'
+    | 'net_worked_minutes'
+    | 'active_break'
+    | 'break_history'
+  >,
+  nowMs: number = Date.now(),
+): number {
+  const serverMins = Math.max(0, Math.round(record.net_worked_minutes || 0))
+  if (
+    record.backend_current_state === 'logged_out' ||
+    record.backend_current_state === 'not_logged_in' ||
+    !record.check_in_at ||
+    record.check_out_at
+  ) {
+    return serverMins
+  }
+
+  const checkInMs = new Date(record.check_in_at).getTime()
+  if (!Number.isFinite(checkInMs)) {
+    return serverMins
+  }
+
+  const elapsedMs = Math.max(0, nowMs - checkInMs)
+  let breakMs = 0
+
+  if (Array.isArray(record.break_history) && record.break_history.length > 0) {
+    for (const brk of record.break_history) {
+      const startMs = new Date(brk.started_at).getTime()
+      if (!Number.isFinite(startMs)) continue
+      const endMs = brk.ended_at ? new Date(brk.ended_at).getTime() : nowMs
+      if (Number.isFinite(endMs) && endMs > startMs) {
+        breakMs += endMs - startMs
+      } else if (
+        brk.ended_at &&
+        brk.duration_minutes !== null &&
+        brk.duration_minutes !== undefined
+      ) {
+        breakMs += Math.max(0, brk.duration_minutes) * 60_000
+      }
+    }
+  } else if (record.active_break?.started_at) {
+    const startMs = new Date(record.active_break.started_at).getTime()
+    if (Number.isFinite(startMs) && nowMs > startMs) {
+      breakMs += nowMs - startMs
+    }
+  }
+
+  const liveMinutes = Math.floor(Math.max(0, elapsedMs - breakMs) / 60_000)
+  return Math.max(liveMinutes, serverMins)
+}

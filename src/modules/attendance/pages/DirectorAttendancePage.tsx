@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Activity,
@@ -42,6 +42,7 @@ import {
   ATTENDANCE_FILTER_OPTIONS,
   buildAttendanceDepartmentOptions,
   computeAttendanceSummary,
+  computeLiveNetWorkedMinutes,
   filterAttendanceRecords,
   formatDelayDuration,
   formatIstTimestamp,
@@ -138,6 +139,7 @@ export function DirectorAttendancePage() {
   const [departmentFilter, setDepartmentFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<AttendanceFilterStatus>('all')
   const [searchQuery, setSearchQuery] = useState<string>('')
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const isAuthorized = isAuthenticated && canAccessTeamAttendanceBoard(user)
   const attendanceScope = useMemo(() => resolveTeamAttendanceScope(user), [user])
@@ -193,6 +195,26 @@ export function DirectorAttendancePage() {
       }),
     [allRecords, effectiveDepartmentFilter, statusFilter, searchQuery],
   )
+
+  const hasLiveSessions = useMemo(
+    () =>
+      allRecords.some(
+        (record) =>
+          Boolean(record.check_in_at) &&
+          !record.check_out_at &&
+          record.backend_current_state !== 'logged_out' &&
+          record.backend_current_state !== 'not_logged_in',
+      ),
+    [allRecords],
+  )
+
+  useEffect(() => {
+    if (!hasLiveSessions) return
+    const timer = setInterval(() => {
+      setNowMs(Date.now())
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [hasLiveSessions])
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 ||
@@ -299,15 +321,16 @@ export function DirectorAttendancePage() {
       header: 'Net Worked Hours',
       cell: (record) => {
         const targetMinutes = record.target_work_minutes || 0
+        const liveWorkedMinutes = computeLiveNetWorkedMinutes(record, nowMs)
         const progressPercent =
           targetMinutes > 0
-            ? Math.min(100, Math.round((record.net_worked_minutes / targetMinutes) * 100))
+            ? Math.min(100, Math.round((liveWorkedMinutes / targetMinutes) * 100))
             : 0
 
         return (
           <div className="min-w-36 space-y-1.5 whitespace-nowrap">
             <p className="text-xs font-medium text-foreground tabular-nums">
-              {formatWorkedDuration(record.net_worked_minutes)}{' '}
+              {formatWorkedDuration(liveWorkedMinutes)}{' '}
               <span className="font-normal text-muted-foreground">
                 / {formatWorkedDuration(record.target_work_minutes)}
               </span>

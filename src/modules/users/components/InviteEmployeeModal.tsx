@@ -134,8 +134,8 @@ export function InviteEmployeeModal({
               <option value="" disabled>
                 Select gender...
               </option>
-              <option value="male">Male (Lunch 12:30–13:00 IST)</option>
-              <option value="female">Female (Lunch 13:00–13:30 IST)</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
             </select>
             {errors.gender_category && (
               <p className="mt-1 text-xs text-destructive">{errors.gender_category.message}</p>

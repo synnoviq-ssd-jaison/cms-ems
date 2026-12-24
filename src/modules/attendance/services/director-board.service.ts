@@ -132,14 +132,14 @@ export async function listTeamAttendance(
 
   const sessionIds = sessionRows.map((s) => s.id)
   const openBreakBySession = new Map<string, BackendActiveBreak>()
+  const breaksBySession = new Map<string, BackendActiveBreak[]>()
   if (sessionIds.length > 0) {
-    const { data: openBreaks } = await supabase
+    const { data: allBreaks } = await supabase
       .from('attendance_breaks')
       .select('id, session_id, break_type, reason, started_at, ended_at, duration_mins, is_over_break')
       .in('session_id', sessionIds)
-      .is('ended_at', null)
 
-    for (const brk of (openBreaks ?? []) as Array<{
+    for (const brk of (allBreaks ?? []) as Array<{
       id: string
       session_id: string
       break_type: BackendBreakType
@@ -149,7 +149,7 @@ export async function listTeamAttendance(
       duration_mins: number | null
       is_over_break: boolean
     }>) {
-      openBreakBySession.set(brk.session_id, {
+      const mappedBreak: BackendActiveBreak = {
         id: brk.id,
         break_type: brk.break_type,
         reason: brk.reason,
@@ -157,7 +157,13 @@ export async function listTeamAttendance(
         ended_at: brk.ended_at,
         duration_mins: brk.duration_mins,
         is_over_break: Boolean(brk.is_over_break),
-      })
+      }
+      const list = breaksBySession.get(brk.session_id) ?? []
+      list.push(mappedBreak)
+      breaksBySession.set(brk.session_id, list)
+      if (brk.ended_at === null) {
+        openBreakBySession.set(brk.session_id, mappedBreak)
+      }
     }
   }
 
@@ -202,6 +208,7 @@ export async function listTeamAttendance(
       over_break_mins: s?.over_break_mins ?? 0,
       daily_status: s ? normalizeDailyStatus(s.daily_status) : leaveStatus,
       active_break: s ? (openBreakBySession.get(s.id) ?? null) : null,
+      attendance_breaks: s ? (breaksBySession.get(s.id) ?? []) : null,
     }
   })
 

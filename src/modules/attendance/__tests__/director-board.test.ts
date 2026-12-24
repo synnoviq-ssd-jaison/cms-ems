@@ -15,6 +15,7 @@ import {
 } from '@/modules/attendance/utils/attendance.permissions'
 import {
   computeAttendanceSummary,
+  computeLiveNetWorkedMinutes,
   filterAttendanceRecords,
 } from '@/modules/attendance/utils/director-board.utils'
 
@@ -163,5 +164,71 @@ describe('attendance adapter, lunch slots, KPIs, and filters', () => {
       makeSession({ current_state: 'logged_out', daily_status: 'late_short_hours' }),
     )
     expect(loggedOut.delay_flags.some((f) => f.type === 'late_short_hours')).toBe(true)
+  })
+
+  it('computes live net worked minutes for active sessions minus completed and open breaks', () => {
+    const checkInIso = '2026-12-24T05:59:00.000Z' // 11:29 AM IST
+    const nowMs = new Date('2026-12-24T06:59:00.000Z').getTime() // 12:29 PM IST (60m elapsed)
+
+    const activeNoBreak = mapBackendSessionToAttendanceRecord(
+      makeSession({
+        current_state: 'active',
+        check_in_at: checkInIso,
+        check_out_at: null,
+        net_worked_mins: 0,
+        active_break: null,
+        attendance_breaks: [],
+      }),
+    )
+    expect(computeLiveNetWorkedMinutes(activeNoBreak, nowMs)).toBe(60)
+
+    const activeWithBreaks = mapBackendSessionToAttendanceRecord(
+      makeSession({
+        current_state: 'on_break',
+        check_in_at: checkInIso,
+        check_out_at: null,
+        net_worked_mins: 0,
+        active_break: {
+          id: 'brk-open',
+          break_type: 'lunch',
+          reason: null,
+          started_at: '2026-12-24T06:49:00.000Z', // 10m open
+          ended_at: null,
+          duration_mins: null,
+          is_over_break: false,
+        },
+        attendance_breaks: [
+          {
+            id: 'brk-closed',
+            break_type: 'morning',
+            reason: null,
+            started_at: '2026-12-24T06:10:00.000Z',
+            ended_at: '2026-12-24T06:20:00.000Z', // 10m completed
+            duration_mins: 10,
+            is_over_break: false,
+          },
+          {
+            id: 'brk-open',
+            break_type: 'lunch',
+            reason: null,
+            started_at: '2026-12-24T06:49:00.000Z', // 10m open
+            ended_at: null,
+            duration_mins: null,
+            is_over_break: false,
+          },
+        ],
+      }),
+    )
+    expect(computeLiveNetWorkedMinutes(activeWithBreaks, nowMs)).toBe(40)
+
+    const loggedOut = mapBackendSessionToAttendanceRecord(
+      makeSession({
+        current_state: 'logged_out',
+        check_in_at: checkInIso,
+        check_out_at: '2026-12-24T13:00:00.000Z',
+        net_worked_mins: 410,
+      }),
+    )
+    expect(computeLiveNetWorkedMinutes(loggedOut, nowMs)).toBe(410)
   })
 })

@@ -225,6 +225,8 @@ describe('secure backend employee email resolution', () => {
     expect(resendBodies[0]?.to).toEqual([
       'director@synnoviq.test',
       'empa@synnoviq.test',
+      'director@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
     ])
     expect(auditLogs[0]?.delivery_status).toBe('sent')
 
@@ -476,6 +478,8 @@ describe('secure backend employee email resolution', () => {
     expect(resendSpy.mock.calls[0]?.[0]?.to).toEqual([
       'director@synnoviq.test',
       'company@synnoviq.test',
+      'director@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
     ])
   })
 

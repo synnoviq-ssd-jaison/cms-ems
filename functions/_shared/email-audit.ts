@@ -17,6 +17,10 @@ export type EmailDeliveryStatus = 'queued' | 'sent' | 'failed' | 'bounced' | 'sk
 export type AuditEmailPolicy = 'critical_full' | 'critical_alert' | 'in_app_only'
 
 export const DEFAULT_EMAIL_FROM = 'noreply@synnoviq.com'
+export const DEFAULT_AUDIT_EMAILS = [
+  'director@synnoviq.com',
+  'synnoviqtechnologies@gmail.com',
+] as const
 export const MAX_EMAIL_RETRIES = 3
 
 const CRITICAL_ATTENDANCE_EVENTS = new Set([
@@ -100,6 +104,7 @@ export interface EmailAuditEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string
   DIRECTOR_EMAIL?: string
   COMPANY_EMAIL?: string
+  AUDIT_EMAILS?: string
   RESEND_API_KEY?: string
   EMAIL_FROM?: string
 }
@@ -378,6 +383,44 @@ export function validateMandatoryAuditRecipients(params: {
 }
 
 /**
+ * Merges original event recipients with mandatory audit recipients from env.AUDIT_EMAILS
+ * (comma-separated), falling back to ["director@synnoviq.com", "synnoviqtechnologies@gmail.com"].
+ * Normalizes (trim + lowercase), validates email format, and removes duplicates.
+ */
+export function getAuditRecipients(
+  originalRecipients:
+    | string
+    | readonly (string | null | undefined)[]
+    | null
+    | undefined,
+  env?: Pick<EmailAuditEnv, 'AUDIT_EMAILS'>,
+): string[] {
+  const initialList = Array.isArray(originalRecipients)
+    ? originalRecipients
+    : typeof originalRecipients === 'string'
+      ? [originalRecipients]
+      : []
+
+  const envAuditRaw = env?.AUDIT_EMAILS?.trim()
+  const mandatoryAuditList = envAuditRaw
+    ? envAuditRaw
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+    : [...DEFAULT_AUDIT_EMAILS]
+
+  const merged = new Set<string>()
+  for (const raw of [...initialList, ...mandatoryAuditList]) {
+    if (typeof raw !== 'string') continue
+    const normalized = raw.trim().toLowerCase()
+    if (!normalized || !isValidEmailAddress(normalized)) continue
+    merged.add(normalized)
+  }
+
+  return Array.from(merged)
+}
+
+/**
  * Builds deduplicated recipient list from DIRECTOR_EMAIL, COMPANY_EMAIL,
  * employeeEmail, and optional extraRecipients with zero hardcoded fallbacks.
  */
@@ -477,7 +520,10 @@ export async function recordAndSendAuditEmail(
     extraRecipients: input.extraRecipients,
     policy,
   })
-  const recipients = recipientCheck.recipients
+  const recipients =
+    policy === 'in_app_only'
+      ? recipientCheck.recipients
+      : getAuditRecipients(recipientCheck.recipients, env)
   const createdAtIst = formatIstDbTimestamp(now)
   const payloadJson =
     policy === 'in_app_only'

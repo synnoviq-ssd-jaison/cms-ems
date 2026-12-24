@@ -4,6 +4,7 @@ import {
   buildAuditRecipients,
   classifyAuditEmailPolicy,
   formatAuditEmailSubject,
+  getAuditRecipients,
   recordAndSendAuditEmail,
   validateMandatoryAuditRecipients,
 } from '../_shared/email-audit'
@@ -99,7 +100,11 @@ describe('email-audit shared helper', () => {
     )
 
     expect(result.deliveryStatus).toBe('sent')
-    expect(result.recipients).toEqual(['director@synnoviq.com', 'emp01@synnoviq.com'])
+    expect(result.recipients).toEqual([
+      'director@synnoviq.com',
+      'emp01@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
+    ])
     expect(result.auditLogged).toBe(true)
     expect(result.auditLogError).toBeNull()
     expect(result.id).toBe('audit-row-1')
@@ -443,6 +448,7 @@ describe('email-audit shared helper', () => {
       'director@synnoviq.com',
       'company@synnoviq.com',
       'emp@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
     ])
     expect(observedReceivers.length).toBe(2)
     expect(observedReceivers.every((r) => r === globalThis)).toBe(true)
@@ -557,5 +563,58 @@ describe('email-audit shared helper', () => {
       extraRecipients: ['bad-address@nodomain', 'a b@example.com', 'lead@example.com'],
     })
     expect(recipients).toEqual(['director@synnoviq.com', 'lead@example.com'])
+  })
+
+  it('merges original recipients with AUDIT_EMAILS or default director/company emails and deduplicates', async () => {
+    expect(getAuditRecipients(['Emp01@Synnoviq.com', 'director@synnoviq.com', 'bad-email', ''])).toEqual([
+      'emp01@synnoviq.com',
+      'director@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
+    ])
+
+    expect(
+      getAuditRecipients('lead@synnoviq.com', {
+        AUDIT_EMAILS: ' Director@Synnoviq.com , synnoviqtechnologies@gmail.com , LEAD@SYNNOVIQ.COM , invalid ',
+      }),
+    ).toEqual([
+      'lead@synnoviq.com',
+      'director@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
+    ])
+
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'resend-merged-1' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ id: 'audit-merged-1' }]), { status: 201 }))
+
+    const res = await recordAndSendAuditEmail(
+      {
+        SUPABASE_URL: 'https://test.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-role-test-key',
+        DIRECTOR_EMAIL: 'director@synnoviq.com',
+        COMPANY_EMAIL: 'synnoviqtechnologies@gmail.com',
+        RESEND_API_KEY: 're_test_key',
+      },
+      {
+        module: 'TASKS',
+        eventType: 'OVERDUE_TASK',
+        subjectContext: 'TSK-101',
+        employeeEmail: 'emp02@synnoviq.com',
+      },
+      mockFetch as unknown as typeof fetch,
+    )
+
+    expect(res.deliveryStatus).toBe('sent')
+    expect(res.recipients).toEqual([
+      'director@synnoviq.com',
+      'emp02@synnoviq.com',
+      'synnoviqtechnologies@gmail.com',
+    ])
+    const resendPayload = JSON.parse(String(mockFetch.mock.calls[0]?.[1]?.body)) as { to: string[] }
+    const auditPayload = JSON.parse(String(mockFetch.mock.calls[1]?.[1]?.body)) as {
+      recipients: string[]
+    }
+    expect(resendPayload.to).toEqual(res.recipients)
+    expect(auditPayload.recipients).toEqual(res.recipients)
   })
 })

@@ -38,6 +38,10 @@ export interface UpdateEmployeeInput {
   gender_category?: UserGenderCategory | null
 }
 
+export interface UpdateEmployeeAndRoleInput extends UpdateEmployeeInput {
+  role?: UserRole
+}
+
 export interface SetUserRoleInput {
   userId: string
   role: UserRole

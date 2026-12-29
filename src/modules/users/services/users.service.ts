@@ -7,8 +7,19 @@ import {
   type EmployeeRecord,
   type InviteEmployeeInput,
   type SetUserRoleInput,
+  type UpdateEmployeeAndRoleInput,
   type UpdateEmployeeInput,
 } from '@/modules/users/types/users.types'
+
+function mapUsersRpcError(error: { code?: string; message: string }): UsersModuleError {
+  if (error.code === '42501') {
+    return new UsersModuleError('FORBIDDEN', error.message)
+  }
+  if (error.code === '22023' || error.code === '22P02') {
+    return new UsersModuleError('VALIDATION_ERROR', error.message)
+  }
+  return new UsersModuleError('RPC_ERROR', error.message)
+}
 
 export function assertDirectorAccess(actorRole: UserRole | undefined | null): void {
   if (actorRole !== 'director') {
@@ -111,33 +122,46 @@ export async function inviteEmployee(
   return { userId: data.user.id }
 }
 
+export async function updateEmployeeProfileAndRole(
+  actorRole: UserRole | undefined | null,
+  input: UpdateEmployeeAndRoleInput,
+): Promise<void> {
+  assertDirectorAccess(actorRole)
+
+  const hasRoleUpdate = input.role !== undefined
+  const hasGenderUpdate = input.gender_category !== undefined
+
+  const { error } = await supabase.rpc('update_user_profile_and_role', {
+    p_target_user_id: input.id,
+    p_full_name: input.full_name.trim(),
+    p_department: input.department.trim(),
+    p_daily_capacity_hrs: input.daily_capacity_hrs,
+    p_is_active: input.is_active,
+    p_update_role: hasRoleUpdate,
+    p_role: hasRoleUpdate ? input.role : null,
+    p_update_gender_category: hasGenderUpdate,
+    p_gender_category: hasGenderUpdate ? (input.gender_category ?? null) : null,
+  })
+
+  if (error) {
+    throw mapUsersRpcError(error)
+  }
+}
+
 export async function updateEmployeeProfile(
   actorRole: UserRole | undefined | null,
   input: UpdateEmployeeInput,
 ): Promise<void> {
-  assertDirectorAccess(actorRole)
-
-  const { error } = await supabase.rpc('update_user_profile', {
-    target: input.id,
-    profile_name: input.full_name.trim(),
-    profile_department: input.department.trim(),
-    capacity: input.daily_capacity_hrs,
-    active: input.is_active,
+  await updateEmployeeProfileAndRole(actorRole, {
+    id: input.id,
+    full_name: input.full_name,
+    department: input.department,
+    daily_capacity_hrs: input.daily_capacity_hrs,
+    is_active: input.is_active,
+    ...(input.gender_category !== undefined
+      ? { gender_category: input.gender_category }
+      : {}),
   })
-
-  if (error) {
-    throw new UsersModuleError('RPC_ERROR', error.message)
-  }
-
-  if (input.gender_category !== undefined) {
-    const { error: genderError } = await supabase.rpc('set_user_gender_category', {
-      p_target_user_id: input.id,
-      p_gender_category: input.gender_category ?? null,
-    })
-    if (genderError) {
-      throw new UsersModuleError('RPC_ERROR', genderError.message)
-    }
-  }
 }
 
 export async function setUserRole(

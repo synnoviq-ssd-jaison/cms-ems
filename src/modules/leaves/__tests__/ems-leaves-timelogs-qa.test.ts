@@ -6,6 +6,7 @@ import {
   createLeaveRequest,
   getLeaveById,
   reviewLeaveRequest,
+  reviewLeaveWithPolicy,
   type LeaveRecord,
 } from '@/modules/leaves/services/leaves.service'
 import {
@@ -288,5 +289,37 @@ describe('EMS QA - leaves & time-logs edge and error handling', () => {
     expect(leaveDecisionDialogSource).not.toContain('Required before submitting rejection via review_leave')
     expect(leaveDecisionDialogSource).toContain('Saved with the rejected leave record.')
     expect(leaveDecisionDialogSource).toContain('key={`${leave.id}-${decision}`}')
+  })
+
+  it('round-trips rejection_note from reviewLeaveWithPolicy write response through getLeaveById (DEF-02)', async () => {
+    const specialNote = "Team at capacity — can't approve\nSecond line (தமிழ்)"
+    const rejectedLeave: LeaveRecord = {
+      ...sampleLeave,
+      status: 'rejected',
+      approved_by: 'dir-1',
+      rejection_note: specialNote,
+    }
+
+    mockRpc.mockResolvedValueOnce({ data: rejectedLeave, error: null })
+    const written = await reviewLeaveWithPolicy({
+      leave_id: sampleLeave.id,
+      decision: 'rejected',
+      note: specialNote,
+    })
+    expect(written?.rejection_note).toBe(specialNote)
+
+    mockLeaveSingle.mockResolvedValueOnce({ data: rejectedLeave, error: null })
+    const fetched = await getLeaveById(sampleLeave.id)
+    expect(fetched.status).toBe('rejected')
+    expect(fetched.rejection_note).toBe(specialNote)
+
+    mockRpc.mockResolvedValueOnce({ error: { message: 'Not authorized to review leave requests.' } })
+    await expect(
+      reviewLeaveWithPolicy({
+        leave_id: sampleLeave.id,
+        decision: 'rejected',
+        note: specialNote,
+      }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
   })
 })

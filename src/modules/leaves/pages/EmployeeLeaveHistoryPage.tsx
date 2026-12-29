@@ -236,9 +236,10 @@ function EmployeeLeaveHistoryContent({
   const handleConfirmDecision = async (
     leaveId: string,
     decision: LeaveDecision,
+    note?: string,
   ) => {
     setErrorMessage(null)
-    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision })
+    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision, note })
     setFeedbackMessage(
       `${decision === 'approved' ? 'Approved' : 'Rejected'} leave request ${leaveId}.`,
     )

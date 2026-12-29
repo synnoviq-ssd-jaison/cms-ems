@@ -227,8 +227,8 @@ export async function submitLeaveWithPolicy(
 
 export async function reviewLeaveWithPolicy(
   input: ReviewLeavePayload,
-): Promise<void> {
-  const { error } = await supabase.rpc('review_leave_with_policy', {
+): Promise<LeaveRecord | null> {
+  const { data, error } = await supabase.rpc('review_leave_with_policy', {
     p_leave_id: input.leave_id,
     p_decision: input.decision,
     p_note: input.note?.trim() || null,
@@ -241,6 +241,8 @@ export async function reviewLeaveWithPolicy(
     }
     throw new LeavesModuleError('REVIEW_FAILED', error.message)
   }
+
+  return (data as LeaveRecord | null) ?? null
 }
 
 export async function archiveLeaveRequest(id: string): Promise<void> {

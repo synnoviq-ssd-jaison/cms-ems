@@ -17,6 +17,7 @@ import {
   createLeaveRequest,
   listLeaves,
   reviewLeaveRequest,
+  reviewLeaveWithPolicy,
   type LeaveRecord,
 } from '@/modules/leaves/services/leaves.service'
 import {
@@ -353,5 +354,66 @@ describe('leaves module', () => {
     )
     expect(leaveApprovalsPageSource).toContain('useLeaves({})')
     expect(leaveApprovalsPageSource).not.toContain('usePendingLeaves')
+  })
+
+  it('forwards rejection_note verbatim, handles whitespace/empty notes, and returns updated record from reviewLeaveWithPolicy (DEF-02)', async () => {
+    const specialNote = "Can't approve:\nOverlaps release (தமிழ்)"
+    const rejectedRow: LeaveRecord = {
+      ...syntheticLeave,
+      status: 'rejected',
+      approved_by: 'dir-1',
+      rejection_note: specialNote,
+    }
+
+    mockRpc.mockResolvedValueOnce({ data: rejectedRow, error: null })
+    const result = await reviewLeaveWithPolicy({
+      leave_id: syntheticLeave.id,
+      decision: 'rejected',
+      note: `  ${specialNote}  \n`,
+    })
+    expect(mockRpc).toHaveBeenCalledWith('review_leave_with_policy', {
+      p_leave_id: syntheticLeave.id,
+      p_decision: 'rejected',
+      p_note: specialNote,
+    })
+    expect(result).toEqual(rejectedRow)
+    expect(result?.rejection_note).toBe(specialNote)
+
+    // Whitespace-only note normalizes to null without inventing a mandatory DB error.
+    mockRpc.mockResolvedValueOnce({
+      data: { ...rejectedRow, rejection_note: null },
+      error: null,
+    })
+    const emptyNoteResult = await reviewLeaveWithPolicy({
+      leave_id: syntheticLeave.id,
+      decision: 'rejected',
+      note: '   \n\t  ',
+    })
+    expect(mockRpc).toHaveBeenLastCalledWith('review_leave_with_policy', {
+      p_leave_id: syntheticLeave.id,
+      p_decision: 'rejected',
+      p_note: null,
+    })
+    expect(emptyNoteResult?.rejection_note).toBeNull()
+
+    // Missing note on legacy unmigrated void RPC response resolves cleanly to null.
+    mockRpc.mockResolvedValueOnce({ data: null, error: null })
+    const legacyVoidResult = await reviewLeaveWithPolicy({
+      leave_id: syntheticLeave.id,
+      decision: 'rejected',
+    })
+    expect(mockRpc).toHaveBeenLastCalledWith('review_leave_with_policy', {
+      p_leave_id: syntheticLeave.id,
+      p_decision: 'rejected',
+      p_note: null,
+    })
+    expect(legacyVoidResult).toBeNull()
+
+    // Subsequent listLeaves read preserves rejection_note.
+    const filterEq = vi.fn().mockResolvedValueOnce({ data: [rejectedRow], error: null })
+    mockOrder.mockReturnValueOnce({ eq: filterEq })
+    const listed = await listLeaves({ status: 'rejected' })
+    expect(filterEq).toHaveBeenCalledWith('status', 'rejected')
+    expect(listed[0]?.rejection_note).toBe(specialNote)
   })
 })

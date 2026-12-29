@@ -10,9 +10,8 @@ import {
   useEmployees,
   useInviteEmployeeMutation,
   useResendInviteMutation,
-  useSetUserRoleMutation,
   useToggleEmployeeActiveMutation,
-  useUpdateEmployeeMutation,
+  useUpdateEmployeeAndRoleMutation,
 } from '@/modules/users/hooks/useUsers'
 import type {
   InviteEmployeeFormValues,
@@ -38,8 +37,7 @@ export function UsersPage() {
 
   const employeesQuery = useEmployees(filters)
   const inviteMutation = useInviteEmployeeMutation()
-  const updateMutation = useUpdateEmployeeMutation()
-  const roleMutation = useSetUserRoleMutation()
+  const updateProfileAndRoleMutation = useUpdateEmployeeAndRoleMutation()
   const toggleActiveMutation = useToggleEmployeeActiveMutation()
   const resendInviteMutation = useResendInviteMutation()
 
@@ -60,16 +58,14 @@ export function UsersPage() {
   }
 
   const openEditEmployee = (employee: EmployeeRecord) => {
-    updateMutation.reset()
-    roleMutation.reset()
+    updateProfileAndRoleMutation.reset()
     setActionNotice(null)
     setActionError(null)
     setEditingEmployee(employee)
   }
 
   const closeEditEmployee = () => {
-    updateMutation.reset()
-    roleMutation.reset()
+    updateProfileAndRoleMutation.reset()
     setEditingEmployee(null)
   }
 
@@ -93,23 +89,11 @@ export function UsersPage() {
       employee: editingEmployee,
       values,
       nextRole,
-      updateProfile: (input) => updateMutation.mutateAsync(input),
-      setRole: (input) => roleMutation.mutateAsync(input),
+      updateProfileAndRole: (input) => updateProfileAndRoleMutation.mutateAsync(input),
     })
 
     if (result.status === 'unchanged') {
       setEditingEmployee(null)
-      return
-    }
-
-    if (result.status === 'partial_failure') {
-      // Sync local snapshot to the committed profile fields so retrying only updates role,
-      // while closing the modal after refreshing queries prevents stale pre-edit state.
-      setEditingEmployee(null)
-      setActionNotice(`Profile changes for ${result.updatedEmployee.full_name} were saved.`)
-      setActionError(
-        `Role update to ${nextRole} failed (${result.errorMessage}). Reopen Edit to retry the role change.`,
-      )
       return
     }
 
@@ -218,13 +202,11 @@ export function UsersPage() {
 
       <EditEmployeeModal
         employee={editingEmployee}
-        isSubmitting={updateMutation.isPending || roleMutation.isPending}
+        isSubmitting={updateProfileAndRoleMutation.isPending}
         errorMessage={
-          updateMutation.error instanceof Error
-            ? updateMutation.error.message
-            : roleMutation.error instanceof Error
-              ? roleMutation.error.message
-              : null
+          updateProfileAndRoleMutation.error instanceof Error
+            ? updateProfileAndRoleMutation.error.message
+            : null
         }
         onClose={closeEditEmployee}
         onSubmit={handleEditSubmit}

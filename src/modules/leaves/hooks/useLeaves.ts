@@ -79,7 +79,10 @@ export function useReviewLeaveMutation() {
   return useMutation({
     mutationFn: (input: ReviewLeavePayload) => reviewLeaveWithPolicy(input),
     retry: false,
-    onSuccess: (_data, variables) => {
+    onSuccess: (updated, variables) => {
+      if (updated) {
+        queryClient.setQueryData([...LEAVES_QUERY_KEY, 'detail', updated.id], updated)
+      }
       void queryClient.invalidateQueries({ queryKey: LEAVES_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: ['employee-capacity'] })
       void emitAuditEvent({
@@ -89,7 +92,7 @@ export function useReviewLeaveMutation() {
         payload: {
           leave_id: variables.leave_id,
           decision: variables.decision,
-          note: variables.note ?? null,
+          note: updated ? (updated.rejection_note ?? null) : (variables.note?.trim() || null),
         },
       })
     },

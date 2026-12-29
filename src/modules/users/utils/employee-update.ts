@@ -1,6 +1,6 @@
 import type { UserRole } from '@/modules/auth'
 import type { UpdateEmployeeFormValues } from '@/modules/users/schemas/users.schemas'
-import type { EmployeeRecord, SetUserRoleInput, UpdateEmployeeInput } from '@/modules/users/types/users.types'
+import type { EmployeeRecord, UpdateEmployeeAndRoleInput } from '@/modules/users/types/users.types'
 
 export type EmployeeUpdateOutcome =
   | {
@@ -14,21 +14,12 @@ export type EmployeeUpdateOutcome =
       genderCategoryPendingBackend?: boolean
       updatedEmployee: EmployeeRecord
     }
-  | {
-      status: 'partial_failure'
-      profileUpdated: true
-      roleUpdated: false
-      genderCategoryPendingBackend?: boolean
-      updatedEmployee: EmployeeRecord
-      errorMessage: string
-    }
 
 export async function executeEmployeeEdit(params: {
   employee: EmployeeRecord
   values: UpdateEmployeeFormValues
   nextRole: UserRole
-  updateProfile: (input: UpdateEmployeeInput) => Promise<void>
-  setRole: (input: SetUserRoleInput) => Promise<void>
+  updateProfileAndRole: (input: UpdateEmployeeAndRoleInput) => Promise<void>
 }): Promise<EmployeeUpdateOutcome> {
   const previousGender = params.employee.gender_category ?? null
   const requestedGender =
@@ -58,51 +49,23 @@ export async function executeEmployeeEdit(params: {
     return { status: 'unchanged' }
   }
 
-  if (profileChanged) {
-    await params.updateProfile({
-      id: params.employee.id,
-      full_name: normalizedValues.full_name,
-      department: normalizedValues.department,
-      daily_capacity_hrs: normalizedValues.daily_capacity_hrs,
-      is_active: normalizedValues.is_active,
-      ...(genderChanged ? { gender_category: requestedGender } : {}),
-    })
-  }
-
-  const savedProfileSnapshot: EmployeeRecord = profileChanged
-    ? {
-        ...params.employee,
-        ...normalizedValues,
-      }
-    : params.employee
-
-  if (roleChanged) {
-    try {
-      await params.setRole({
-        userId: params.employee.id,
-        role: params.nextRole,
-      })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to update employee role.'
-      if (profileChanged) {
-        return {
-          status: 'partial_failure',
-          profileUpdated: true,
-          roleUpdated: false,
-          updatedEmployee: savedProfileSnapshot,
-          errorMessage: message,
-        }
-      }
-      throw err
-    }
-  }
+  await params.updateProfileAndRole({
+    id: params.employee.id,
+    full_name: normalizedValues.full_name,
+    department: normalizedValues.department,
+    daily_capacity_hrs: normalizedValues.daily_capacity_hrs,
+    is_active: normalizedValues.is_active,
+    ...(genderChanged ? { gender_category: requestedGender } : {}),
+    ...(roleChanged ? { role: params.nextRole } : {}),
+  })
 
   return {
     status: 'updated',
     profileUpdated: profileChanged,
     roleUpdated: roleChanged,
     updatedEmployee: {
-      ...savedProfileSnapshot,
+      ...params.employee,
+      ...normalizedValues,
       role: params.nextRole,
     },
   }

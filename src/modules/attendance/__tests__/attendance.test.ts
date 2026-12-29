@@ -189,8 +189,7 @@ describe('gender-based lunch slots and missing gender handling', () => {
       }).success,
     ).toBe(true)
 
-    const updateProfile = vi.fn().mockResolvedValue(undefined)
-    const setRole = vi.fn().mockResolvedValue(undefined)
+    const updateProfileAndRole = vi.fn().mockResolvedValue(undefined)
 
     const genderOnlyOutcome = await executeEmployeeEdit({
       employee: targetEmployee,
@@ -202,8 +201,7 @@ describe('gender-based lunch slots and missing gender handling', () => {
         gender_category: 'female',
       },
       nextRole: targetEmployee.role,
-      updateProfile,
-      setRole,
+      updateProfileAndRole,
     })
 
     expect(genderOnlyOutcome).toMatchObject({
@@ -211,13 +209,14 @@ describe('gender-based lunch slots and missing gender handling', () => {
       profileUpdated: true,
       roleUpdated: false,
     })
-    expect(updateProfile).toHaveBeenCalledWith(
+    expect(updateProfileAndRole).toHaveBeenCalledTimes(1)
+    expect(updateProfileAndRole).toHaveBeenCalledWith(
       expect.objectContaining({
         id: targetEmployee.id,
         gender_category: 'female',
       }),
     )
-    expect(setRole).not.toHaveBeenCalled()
+    expect(updateProfileAndRole.mock.calls[0][0]).not.toHaveProperty('role')
   })
 })
 

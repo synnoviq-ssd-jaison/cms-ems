@@ -10,6 +10,7 @@ import {
   getAuthorizedReportCategories,
 } from '@/modules/reports/services/reports.service';
 import reportsServiceSource from '@/modules/reports/services/reports.service.ts?raw';
+import reportsPageSource from '@/modules/reports/pages/ReportsPage.tsx?raw';
 import {
   buildCapacityLeaveCsvRows,
   buildCsvContent,
@@ -396,5 +397,9 @@ describe('reports schemas, utils, and calculations', () => {
         endDate: '2026-03-05',
       }).success,
     ).toBe(false);
+  });
+
+  it('prepends UTF-8 BOM to exported CSV blobs for spreadsheet encoding compatibility', () => {
+    expect(reportsPageSource).toContain("new Blob([`\\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })");
   });
 });

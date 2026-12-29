@@ -17,6 +17,7 @@ import {
   type FinanceExpenseRecord,
   type FinanceInvoiceRecord,
 } from '@/modules/finance/services/finance.service'
+import useFinanceSource from '@/modules/finance/hooks/useFinance.ts?raw'
 
 const mockOrder = vi.fn()
 const mockSingle = vi.fn()
@@ -143,5 +144,12 @@ describe('finance module', () => {
   it('throws FinanceModuleError on unauthorized/database errors', async () => {
     mockOrder.mockResolvedValueOnce({ data: null, error: { message: 'RLS denied' } })
     await expect(listContracts()).rejects.toBeInstanceOf(FinanceModuleError)
+  })
+
+  it('invalidates Dashboard/Reports finance query cache on all finance mutations', () => {
+    expect(useFinanceSource).toContain("const FINANCE_REPORT_KEY = ['reports', 'finance'] as const")
+    expect(useFinanceSource).toContain('queryClient.invalidateQueries({ queryKey: FINANCE_REPORT_KEY })')
+    const invalidationCalls = useFinanceSource.match(/invalidateFinanceCaches\(queryClient\)/g) ?? []
+    expect(invalidationCalls).toHaveLength(10)
   })
 })

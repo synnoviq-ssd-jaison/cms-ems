@@ -236,9 +236,10 @@ function EmployeeLeaveHistoryContent({
   const handleConfirmDecision = async (
     leaveId: string,
     decision: LeaveDecision,
+    note?: string,
   ) => {
     setErrorMessage(null)
-    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision })
+    await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision, note })
     setFeedbackMessage(
       `${decision === 'approved' ? 'Approved' : 'Rejected'} leave request ${leaveId}.`,
     )
@@ -340,6 +341,15 @@ function EmployeeLeaveHistoryContent({
               <p className="text-[11px] text-muted-foreground tabular-nums">
                 {formatKolkataBusinessDate(leave.updated_at)}
               </p>
+              {leave.rejection_note?.trim() ? (
+                <p
+                  className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground"
+                  title={leave.rejection_note.trim()}
+                >
+                  {leave.status === 'rejected' ? 'Reason: ' : 'Note: '}
+                  {leave.rejection_note.trim()}
+                </p>
+              ) : null}
             </>
           ) : (
             <span className="text-muted-foreground">Pending review</span>

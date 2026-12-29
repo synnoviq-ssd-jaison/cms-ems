@@ -107,6 +107,9 @@ export function InviteEmployeeModal({
                   {errors.daily_capacity_hrs.message}
                 </p>
               )}
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Standard shift: 8h 10m/day (49h/week, Mon–Sat).
+              </p>
             </div>
           </div>
 

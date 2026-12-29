@@ -52,8 +52,12 @@ import {
 } from '@/modules/users/hooks/useEmployeeDirectory'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import {
+  formatCapacityDuration,
+  formatDailyCapacityLabel,
   formatUserRoleLabel,
+  formatWeeklyCapacityLabel,
   getCapacityWindow,
+  resolveEffectiveDailyCapacityHours,
   type CapacityWindowPreset,
 } from '@/modules/users/utils/employee-directory'
 import {
@@ -286,12 +290,12 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
       (item) => item.department === employee.department && item.is_active,
     )
     const totalDailyCapacity = members.reduce(
-      (sum, item) => sum + Number(item.daily_capacity_hrs || 0),
+      (sum, item) => sum + resolveEffectiveDailyCapacityHours(Number(item.daily_capacity_hrs || 0)),
       0,
     )
     return {
       activeCount: members.length,
-      totalDailyCapacity: Math.round(totalDailyCapacity * 10) / 10,
+      totalDailyCapacity,
     }
   }, [allDirectoryQuery.data, employee.department])
 
@@ -455,12 +459,12 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
             title="Daily Working Capacity"
-            value={`${employee.daily_capacity_hrs} hrs/day`}
-            subtitle={
+            value={formatDailyCapacityLabel(employee.daily_capacity_hrs)}
+            subtitle={`${formatWeeklyCapacityLabel(employee.daily_capacity_hrs)}${
               capacity
-                ? `${capacity.normalCapacityHours}h base in selected window`
-                : 'Configured daily capacity'
-            }
+                ? ` · ${formatCapacityDuration(capacity.normalCapacityHours)} in window`
+                : ' (Mon–Sat)'
+            }`}
             tone="info"
             icon={<Gauge className="size-5" />}
           />
@@ -679,10 +683,10 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
                     <Building2 aria-hidden="true" className="size-3.5" />
                     <span>Department Capacity</span>
                   </dt>
-                  <dd className="mt-1 font-medium text-foreground tabular-nums">
+                  <dd className="mt-1 font-medium whitespace-nowrap text-foreground tabular-nums">
                     {allDirectoryQuery.isLoading
                       ? '...'
-                      : `${departmentWorkloadStats.activeCount} active · ${departmentWorkloadStats.totalDailyCapacity} hrs/day`}
+                      : `${departmentWorkloadStats.activeCount} active · ${formatCapacityDuration(departmentWorkloadStats.totalDailyCapacity)}/day`}
                   </dd>
                 </div>
               </dl>

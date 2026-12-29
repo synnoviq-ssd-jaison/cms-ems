@@ -2,6 +2,10 @@ import { Mail, Pencil, UserCheck, UserX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatShortCode } from '@/lib/business-codes'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import {
+  formatDailyCapacityLabel,
+  formatWeeklyCapacityLabel,
+} from '@/modules/users/utils/employee-directory'
 
 interface EmployeeTableProps {
   employees: EmployeeRecord[]
@@ -61,7 +65,12 @@ export function EmployeeTable({
                   <span className="text-xs text-muted-foreground">Not set</span>
                 )}
               </td>
-              <td className="px-4 py-3">{employee.daily_capacity_hrs}h / day</td>
+              <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                <div>{formatDailyCapacityLabel(employee.daily_capacity_hrs)}</div>
+                <div className="text-xs text-muted-foreground">
+                  {formatWeeklyCapacityLabel(employee.daily_capacity_hrs)}
+                </div>
+              </td>
               <td className="px-4 py-3">
                 <span
                   className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${

@@ -133,7 +133,7 @@ describe('useEmployeeCapacity permission-gated query execution', () => {
     expect(colleagueView.capacity?.approvedLeaveDays).toBe(0)
     expect(colleagueView.capacity?.recordedWorkingHours).toBe(0)
     expect(colleagueView.capacity?.assignedWorkloadHours).toBe(12)
-    expect(colleagueView.capacity?.remainingCapacityHours).toBe(28)
+    expect(colleagueView.capacity?.remainingCapacityHours).toBe(28.83)
 
     vi.clearAllMocks()
     currentViewer = {
@@ -175,9 +175,9 @@ describe('useEmployeeCapacity permission-gated query execution', () => {
     expect(mockListTasks).toHaveBeenCalledTimes(1)
     expect(directorView.canViewLeaveDetails).toBe(true)
     expect(directorView.capacity?.approvedLeaveDays).toBe(1)
-    expect(directorView.capacity?.leaveAdjustedCapacityHours).toBe(32)
+    expect(directorView.capacity?.leaveAdjustedCapacityHours).toBe(32.67)
     expect(directorView.capacity?.recordedWorkingHours).toBe(6)
-    expect(directorView.capacity?.remainingCapacityHours).toBe(20)
+    expect(directorView.capacity?.remainingCapacityHours).toBe(20.67)
 
     vi.clearAllMocks()
     currentViewer = {

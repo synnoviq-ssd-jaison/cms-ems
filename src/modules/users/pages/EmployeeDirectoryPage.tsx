@@ -35,7 +35,9 @@ import {
   buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
   filterDirectoryEmployees,
+  formatDailyCapacityLabel,
   formatUserRoleLabel,
+  formatWeeklyCapacityLabel,
   getCapacityWindow,
   type DirectoryRoleFilter,
   type DirectoryStatusFilter,
@@ -149,14 +151,23 @@ function EmployeeDrawerContent({
           <p className="text-muted-foreground">Calculating capacity...</p>
         ) : isCapacityError || !capacity ? (
           <p className="text-muted-foreground">
-            Daily capacity: {employee.daily_capacity_hrs} hrs/day
+            Daily capacity:{' '}
+            <span className="whitespace-nowrap">
+              {formatDailyCapacityLabel(employee.daily_capacity_hrs)}
+            </span>{' '}
+            <span className="whitespace-nowrap">
+              ({formatWeeklyCapacityLabel(employee.daily_capacity_hrs)})
+            </span>
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             <div className="rounded-md border border-border p-2.5">
               <p className="text-muted-foreground">Daily Capacity</p>
-              <p className="mt-1 font-medium text-foreground tabular-nums">
-                {capacity.dailyCapacityHrs} hrs/day
+              <p className="mt-1 font-medium whitespace-nowrap text-foreground tabular-nums">
+                {formatDailyCapacityLabel(capacity.dailyCapacityHrs)}
+              </p>
+              <p className="text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+                {formatWeeklyCapacityLabel(capacity.dailyCapacityHrs)}
               </p>
             </div>
             <div className="rounded-md border border-border p-2.5">
@@ -309,8 +320,8 @@ export function EmployeeDirectoryPage() {
       key: 'capacity',
       header: 'Daily Capacity',
       cell: (employee) => (
-        <span className="text-xs font-medium text-foreground tabular-nums">
-          {employee.daily_capacity_hrs} hrs/day
+        <span className="text-xs font-medium whitespace-nowrap text-foreground tabular-nums">
+          {formatDailyCapacityLabel(employee.daily_capacity_hrs)}
         </span>
       ),
     },
@@ -402,9 +413,13 @@ export function EmployeeDirectoryPage() {
             value={
               allEmployeesQuery.isLoading
                 ? '...'
-                : `${summaryStats.averageDailyCapacityHrs} hrs/day`
+                : formatDailyCapacityLabel(summaryStats.averageDailyCapacityHrs)
             }
-            subtitle="Across active employees"
+            subtitle={
+              allEmployeesQuery.isLoading
+                ? 'Across active employees'
+                : `${formatWeeklyCapacityLabel(summaryStats.averageDailyCapacityHrs)} (Mon–Sat)`
+            }
             tone="info"
             icon={<Gauge className="size-5" />}
           />

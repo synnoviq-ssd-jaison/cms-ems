@@ -22,6 +22,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { AttendanceTimerWidget } from '@/modules/attendance';
+import { formatHoursAsHoursMinutes } from '@/modules/time-logs';
 import { EmailFailureBanner } from '@/modules/email-audit';
 import {
   getAuthorizedQuickActions,
@@ -137,11 +138,11 @@ export function DashboardPage() {
               ? '...'
               : timeLogsQuery.isError
                 ? 'Error'
-                : `${timeLogsQuery.data?.totalRecordedHours ?? 0}h`
+                : formatHoursAsHoursMinutes(timeLogsQuery.data?.totalRecordedHours ?? 0)
           }
           subtitle={
             timeLogsQuery.data
-              ? `${timeLogsQuery.data.verifiedHours}h verified`
+              ? `${formatHoursAsHoursMinutes(timeLogsQuery.data.verifiedHours)} verified`
               : 'Finalized time logs'
           }
           icon={<Clock className="h-4 w-4" />}

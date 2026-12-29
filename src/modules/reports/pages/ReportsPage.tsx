@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { BarChart3, Download } from 'lucide-react';
 import { formatShortCode } from '@/lib/business-codes';
 import { useAuth } from '@/modules/auth';
+import { formatHoursAsHoursMinutes } from '@/modules/time-logs';
 import { useTasks } from '@/modules/tasks/hooks/useTasks';
 import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory';
 import {
@@ -475,9 +476,9 @@ export function ReportsPage() {
       ) : activeCategory === 'time-logs' && timeLogsQuery.data ? (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label="Recorded Hours" value={`${timeLogsQuery.data.totalRecordedHours}h`} />
-            <KpiCard label="Verified Hours" value={`${timeLogsQuery.data.verifiedHours}h`} />
-            <KpiCard label="Unverified Hours" value={`${timeLogsQuery.data.unverifiedHours}h`} />
+            <KpiCard label="Recorded Hours" value={formatHoursAsHoursMinutes(timeLogsQuery.data.totalRecordedHours)} />
+            <KpiCard label="Verified Hours" value={formatHoursAsHoursMinutes(timeLogsQuery.data.verifiedHours)} />
+            <KpiCard label="Unverified Hours" value={formatHoursAsHoursMinutes(timeLogsQuery.data.unverifiedHours)} />
             <KpiCard label="Running Timers Excluded" value={timeLogsQuery.data.activeTimersExcluded} />
           </div>
         </div>
@@ -485,7 +486,7 @@ export function ReportsPage() {
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <KpiCard label="Active Employees" value={capacityQuery.data.activeEmployees} />
-            <KpiCard label="Daily Capacity" value={`${capacityQuery.data.totalDailyCapacityHours}h`} />
+            <KpiCard label="Daily Capacity" value={formatHoursAsHoursMinutes(capacityQuery.data.totalDailyCapacityHours)} />
             <KpiCard label="Pending Leaves" value={capacityQuery.data.pendingLeaves} />
             <KpiCard label="Approved Leaves" value={capacityQuery.data.approvedLeaves} />
             <KpiCard label="Rejected Leaves" value={capacityQuery.data.rejectedLeaves} />

@@ -6,6 +6,8 @@ import {
   canVerifyTimeLog,
   filterTimeLogsBySearch,
   formatElapsedTime,
+  formatHoursAsHoursMinutes,
+  formatTimeLogDuration,
   getActiveTimer,
   isSelfTimeLog,
   resolveEmployeeDisplayName,
@@ -178,5 +180,28 @@ describe('time-logs module', () => {
     expect(
       filterTimeLogsBySearch([completedLog], { search: 'nonexistent', employeesById, tasksById }),
     ).toHaveLength(0)
+  })
+
+  it('formats decimal hours and time log durations as H:MM hrs instead of decimal hours', () => {
+    expect(formatHoursAsHoursMinutes(0)).toBe('0:00 hrs')
+    expect(formatHoursAsHoursMinutes(0.77)).toBe('0:46 hrs')
+    expect(formatHoursAsHoursMinutes(1.2833)).toBe('1:17 hrs')
+    expect(formatHoursAsHoursMinutes(8.17)).toBe('8:10 hrs')
+
+    expect(
+      formatTimeLogDuration({
+        started_at: '2026-12-29T05:00:00Z',
+        ended_at: '2026-12-29T06:17:00Z',
+        hours_spent: 1.28,
+      }),
+    ).toBe('1:17 hrs')
+
+    expect(
+      formatTimeLogDuration({
+        started_at: '2026-12-29T05:00:00Z',
+        ended_at: null,
+        hours_spent: null,
+      }),
+    ).toBe('Running')
   })
 })

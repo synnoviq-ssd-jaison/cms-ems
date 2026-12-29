@@ -223,3 +223,33 @@ export function formatElapsedTime(startedAt: string, nowMs: number = Date.now())
   const seconds = diffSec % 60
   return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':')
 }
+
+export function formatHoursAsHoursMinutes(hours: number | null | undefined): string {
+  const numeric = Number(hours ?? 0)
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return '0:00 hrs'
+  }
+  const totalMinutes = Math.max(0, Math.round(numeric * 60))
+  const h = Math.floor(totalMinutes / 60)
+  const m = totalMinutes % 60
+  return `${h}:${String(m).padStart(2, '0')} hrs`
+}
+
+export function formatTimeLogDuration(
+  log: Pick<TimeLogRecord, 'started_at' | 'ended_at' | 'hours_spent'>,
+): string {
+  if (!log.ended_at) {
+    return 'Running'
+  }
+  if (log.started_at && log.ended_at) {
+    const startMs = new Date(log.started_at).getTime()
+    const endMs = new Date(log.ended_at).getTime()
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+      const totalMinutes = Math.max(0, Math.round((endMs - startMs) / 60_000))
+      const h = Math.floor(totalMinutes / 60)
+      const m = totalMinutes % 60
+      return `${h}:${String(m).padStart(2, '0')} hrs`
+    }
+  }
+  return formatHoursAsHoursMinutes(log.hours_spent)
+}

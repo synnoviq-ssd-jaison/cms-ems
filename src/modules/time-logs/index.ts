@@ -13,6 +13,8 @@ export {
   TimeLogsModuleError,
   calculateWorkingHourSummary,
   formatElapsedTime,
+  formatHoursAsHoursMinutes,
+  formatTimeLogDuration,
   getActiveTimer,
   listTimeLogs,
   startTimer,

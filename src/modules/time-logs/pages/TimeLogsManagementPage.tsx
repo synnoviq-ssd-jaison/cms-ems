@@ -10,6 +10,7 @@ import {
   useTimeLogs,
   useVerifyTimeLogMutation,
 } from '@/modules/time-logs/hooks/useTimeLogs'
+import { formatTimeLogDuration } from '@/modules/time-logs/services/time-logs.service'
 import {
   canVerifyTimeLog,
   filterTimeLogsBySearch,
@@ -219,8 +220,8 @@ export function TimeLogsManagementPage() {
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3">
-                      {log.ended_at ? `${log.hours_spent ?? 0}h` : 'Running'}
+                    <td className="px-4 py-3 tabular-nums">
+                      {formatTimeLogDuration(log)}
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={log.is_billable ? 'success' : 'outline'}>

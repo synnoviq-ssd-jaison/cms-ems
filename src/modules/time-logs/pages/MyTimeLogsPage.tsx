@@ -9,6 +9,10 @@ import { useMyTasks } from '@/modules/tasks/hooks/useTasks'
 import type { TaskRecord } from '@/modules/tasks/services/tasks.service'
 import { ActiveTimerBar } from '@/modules/time-logs/components/ActiveTimerBar'
 import {
+  formatHoursAsHoursMinutes,
+  formatTimeLogDuration,
+} from '@/modules/time-logs/services/time-logs.service'
+import {
   useActiveTimer,
   useMyTimeLogs,
   useStartTimerMutation,
@@ -152,19 +156,19 @@ export function MyTimeLogsPage() {
       <div className="grid gap-4 sm:grid-cols-4">
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs text-muted-foreground">Today (IST)</p>
-          <p className="mt-1 text-2xl font-semibold">{summary.dailyHours}h</p>
+          <p className="mt-1 text-2xl font-semibold">{formatHoursAsHoursMinutes(summary.dailyHours)}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs text-muted-foreground">Last 7 Days</p>
-          <p className="mt-1 text-2xl font-semibold">{summary.weeklyHours}h</p>
+          <p className="mt-1 text-2xl font-semibold">{formatHoursAsHoursMinutes(summary.weeklyHours)}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs text-muted-foreground">Verified Hours</p>
-          <p className="mt-1 text-2xl font-semibold">{summary.verifiedHours}h</p>
+          <p className="mt-1 text-2xl font-semibold">{formatHoursAsHoursMinutes(summary.verifiedHours)}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs text-muted-foreground">Pending Verification</p>
-          <p className="mt-1 text-2xl font-semibold">{summary.pendingHours}h</p>
+          <p className="mt-1 text-2xl font-semibold">{formatHoursAsHoursMinutes(summary.pendingHours)}</p>
         </div>
       </div>
 
@@ -260,8 +264,8 @@ export function MyTimeLogsPage() {
                         </p>
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      {log.ended_at ? `${log.hours_spent ?? 0}h` : 'Running'}
+                    <td className="px-4 py-3 tabular-nums">
+                      {formatTimeLogDuration(log)}
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={log.is_billable ? 'success' : 'outline'}>

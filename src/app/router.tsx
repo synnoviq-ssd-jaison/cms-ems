@@ -167,16 +167,21 @@ export const router = createBrowserRouter([
                 element: <UsersPage />,
               },
               {
-                path: 'director/finance',
-                element: <FinancePage />,
-              },
-              {
                 path: 'director/commercial-submissions',
                 element: <DirectorCommercialSubmissionsPage />,
               },
               {
                 path: 'director/email-audit-logs',
                 element: <EmailAuditLogsPage />,
+              },
+            ],
+          },
+          {
+            element: <RoleGuard allowedRoles={['director']} showPermissionDeclined />,
+            children: [
+              {
+                path: 'director/finance',
+                element: <FinancePage />,
               },
             ],
           },

@@ -57,6 +57,7 @@ function getAllowedRolesForPath(targetPath: string): readonly UserRole[] | null 
 function invokeRoleGuard(
   role: UserRole,
   allowedRoles: readonly UserRole[],
+  showPermissionDeclined = false,
 ): ReactElement | null {
   mockUseAuth.mockReturnValue({
     user: {
@@ -77,7 +78,7 @@ function invokeRoleGuard(
     isLoading: false,
   })
 
-  return RoleGuard({ allowedRoles }) as ReactElement | null
+  return RoleGuard({ allowedRoles, showPermissionDeclined }) as ReactElement | null
 }
 
 describe('commercial submissions route guard and role isolation', () => {
@@ -126,4 +127,17 @@ describe('commercial submissions route guard and role isolation', () => {
     expect(isValidElement(result)).toBe(true)
     expect(result?.type).toBe(Outlet)
   })
+
+  it.each(['employee', 'dept_lead', 'system_manager'] as const)(
+    'shows Permission Declined for %s on /director/finance instead of redirecting',
+    (role) => {
+      const allowedRoles = getAllowedRolesForPath('director/finance')!
+      expect(allowedRoles).toEqual(['director'])
+
+      const result = invokeRoleGuard(role, allowedRoles, true)
+      expect(isValidElement(result)).toBe(true)
+      expect(result?.type).toBe('main')
+      expect(JSON.stringify(result)).toContain('Permission Declined')
+    },
+  )
 })

@@ -84,7 +84,7 @@ export function FinancePage() {
     return (
       <main className="p-6">
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          Access denied. Director role is required to access Finance Management.
+          Permission Declined. Director role is required to access Finance Management.
         </div>
       </main>
     );

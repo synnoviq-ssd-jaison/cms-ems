@@ -34,20 +34,7 @@ export function meetsAdvanceNoticePolicy(
     return true
   }
 
-  const kolkataNowStr = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
-    .format(now)
-    .replace(' ', 'T')
-
-  const nowMs = Date.parse(`${kolkataNowStr}+05:30`)
+  const nowMs = now.getTime()
   const startMs = Date.parse(`${startDate}T00:00:00+05:30`)
   if (Number.isNaN(nowMs) || Number.isNaN(startMs)) {
     return false

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, CalendarDays, Loader2, RotateCcw } from 'lucide-react'
@@ -80,6 +80,10 @@ export function ApplyLeaveDialog({
     control,
     name: ['start_date', 'end_date', 'leave_type'],
   })
+
+  useEffect(() => {
+    setSubmitError(null)
+  }, [watchedStart, watchedEnd, watchedType])
 
   const calculatedDays = calculateLeaveDays(watchedStart ?? '', watchedEnd ?? '')
   const requiresDocument = calculatedDays > 2

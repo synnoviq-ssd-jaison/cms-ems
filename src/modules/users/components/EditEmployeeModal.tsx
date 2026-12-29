@@ -34,11 +34,14 @@ export function EditEmployeeModal({
 }: EditEmployeeModalProps) {
   const [selectedRole, setSelectedRole] = useState<UserRole>('employee')
   const [selectedGender, setSelectedGender] = useState<UserGenderCategory | ''>('')
+  const [capacityHours, setCapacityHours] = useState(8)
+  const [capacityMinutes, setCapacityMinutes] = useState(0)
 
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<UpdateEmployeeFormValues>({
     resolver: zodResolver(updateEmployeeSchema),
@@ -46,6 +49,9 @@ export function EditEmployeeModal({
 
   useEffect(() => {
     if (employee) {
+      const totalMins = Math.round((employee.daily_capacity_hrs || 0) * 60)
+      setCapacityHours(Math.floor(totalMins / 60))
+      setCapacityMinutes(totalMins % 60)
       reset({
         full_name: employee.full_name,
         department: employee.department,
@@ -57,6 +63,16 @@ export function EditEmployeeModal({
       setSelectedGender(employee.gender_category ?? '')
     }
   }, [employee, reset])
+
+  const syncCapacity = (hrs: number, mins: number) => {
+    const safeHrs = Number.isFinite(hrs) ? Math.max(0, Math.min(24, Math.trunc(hrs))) : 0
+    const safeMins = Number.isFinite(mins) ? Math.max(0, Math.min(59, Math.trunc(mins))) : 0
+    setCapacityHours(safeHrs)
+    setCapacityMinutes(safeMins)
+    setValue('daily_capacity_hrs', Number((safeHrs + safeMins / 60).toFixed(2)), {
+      shouldValidate: true,
+    })
+  }
 
   if (!employee) {
     return null
@@ -124,16 +140,39 @@ export function EditEmployeeModal({
 
             <div>
               <label htmlFor="edit-employee-capacity" className="block text-sm font-medium">
-                Daily Capacity (hrs)
+                Daily Capacity
               </label>
-              <input
-                id="edit-employee-capacity"
-                type="number"
-                min={1}
-                max={24}
-                {...register('daily_capacity_hrs', { valueAsNumber: true })}
-                className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              />
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                <div className="relative">
+                  <input
+                    id="edit-employee-capacity"
+                    type="number"
+                    aria-label="Daily Capacity Hours"
+                    min={0}
+                    max={24}
+                    value={capacityHours}
+                    onChange={(e) => syncCapacity(Number(e.target.value), capacityMinutes)}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 pr-9 text-sm"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    hrs
+                  </span>
+                </div>
+                <div className="relative">
+                  <input
+                    type="number"
+                    aria-label="Daily Capacity Minutes"
+                    min={0}
+                    max={59}
+                    value={capacityMinutes}
+                    onChange={(e) => syncCapacity(capacityHours, Number(e.target.value))}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 pr-10 text-sm"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    min
+                  </span>
+                </div>
+              </div>
               {errors.daily_capacity_hrs && (
                 <p className="mt-1 text-xs text-destructive">
                   {errors.daily_capacity_hrs.message}

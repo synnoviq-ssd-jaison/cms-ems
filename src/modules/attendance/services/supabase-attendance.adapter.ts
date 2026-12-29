@@ -503,11 +503,32 @@ export const supabaseAttendanceAdapter: AttendanceApiAdapter = {
   },
 
   async checkIn(): Promise<AttendanceActionResponse> {
-    const { error } = await supabase.rpc('attendance_check_in')
+    const { data, error } = await supabase.rpc('attendance_check_in')
     if (error) {
       throw new AttendanceModuleError('INVALID_TRANSITION', error.message)
     }
-    const session = await this.getMyLiveSession()
+    const row = (data as DbAttendanceSessionRow | null) ?? null
+    let session: AttendanceSession
+    if (row && row.user_id) {
+      const { data: userRow } = await supabase
+        .from('users')
+        .select('gender_category')
+        .eq('id', row.user_id)
+        .maybeSingle()
+      const genderCategory: GenderCategory | null =
+        userRow?.gender_category === 'male' || userRow?.gender_category === 'female'
+          ? userRow.gender_category
+          : null
+      session = buildSessionDto(
+        row.user_id,
+        row.work_date || getIstDateString(),
+        genderCategory,
+        row,
+        [],
+      )
+    } else {
+      session = await this.getMyLiveSession()
+    }
     void emitAuditEvent({
       module: 'ATTENDANCE',
       eventType: 'CHECK_IN',

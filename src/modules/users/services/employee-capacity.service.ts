@@ -130,7 +130,7 @@ export function calculateEmployeeCapacity(params: {
     params.rangeEnd,
   )
   const leaveAdjustedCapacityHours = Number(
-    Math.max(0, normalCapacityHours - approvedLeaveDays * params.dailyCapacityHrs).toFixed(2),
+    Math.max(0, (params.workingDays - approvedLeaveDays) * params.dailyCapacityHrs).toFixed(2),
   )
 
   const assignedWorkloadHours = Number(

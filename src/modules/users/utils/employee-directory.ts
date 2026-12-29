@@ -1,4 +1,5 @@
 import type { FilterOption } from '@/components/shared/StatusFilter'
+import { OFFICIAL_ATTENDANCE_SCHEDULE } from '@/modules/attendance/constants/attendance.constants'
 import type { UserRole } from '@/modules/auth'
 import {
   countCompanyWorkingDays,
@@ -11,11 +12,76 @@ export type DirectoryRoleFilter = 'all' | UserRole
 export type DirectoryStatusFilter = 'all' | 'active' | 'inactive'
 export type CapacityWindowPreset = 'today' | 'week' | 'month'
 
+export const STANDARD_DAILY_CAPACITY_MINUTES =
+  OFFICIAL_ATTENDANCE_SCHEDULE.standardDailyTargetMinutes // 490 (8 * 60 + 10)
+export const STANDARD_WEEKLY_WORKING_DAYS =
+  OFFICIAL_ATTENDANCE_SCHEDULE.workingDays.length // 6 (Mon–Sat)
+export const STANDARD_WEEKLY_CAPACITY_MINUTES =
+  OFFICIAL_ATTENDANCE_SCHEDULE.standardWeeklyTargetMinutes // 2940 (490 * 6)
+export const STANDARD_DAILY_CAPACITY_HOURS =
+  STANDARD_DAILY_CAPACITY_MINUTES / 60 // 490 / 60 decimal hours
+export const STANDARD_WEEKLY_CAPACITY_HOURS =
+  STANDARD_WEEKLY_CAPACITY_MINUTES / 60 // 49
+export const STANDARD_DAILY_CAPACITY_LABEL = '8h 10m/day'
+export const STANDARD_WEEKLY_CAPACITY_LABEL = '49h/week'
+
+const LEGACY_DEFAULT_DAILY_CAPACITY_MINUTES = 8 * 60
+
 export interface EmployeeDirectorySummary {
   total: number
   active: number
   inactive: number
   averageDailyCapacityHrs: number
+}
+
+/**
+ * Normalizes the legacy 8-hour full-time default (480 mins) from `users.daily_capacity_hrs`
+ * to the official SYNNOVIQ daily shift target (490 mins = 8h 10m/day, 49h/week).
+ * Custom per-employee capacities (e.g. 6h, 7h, 9h) are preserved unchanged.
+ */
+export function resolveEffectiveDailyCapacityHours(dailyCapacityHrs: number): number {
+  if (!Number.isFinite(dailyCapacityHrs) || dailyCapacityHrs <= 0) {
+    return 0
+  }
+  const roundedMinutes = Math.round(dailyCapacityHrs * 60)
+  if (
+    roundedMinutes === LEGACY_DEFAULT_DAILY_CAPACITY_MINUTES ||
+    roundedMinutes === STANDARD_DAILY_CAPACITY_MINUTES ||
+    Math.abs(dailyCapacityHrs - 8.17) < 0.005 ||
+    Math.abs(dailyCapacityHrs - 8.16) < 0.005
+  ) {
+    return STANDARD_DAILY_CAPACITY_HOURS
+  }
+  return dailyCapacityHrs
+}
+
+export function formatCapacityDuration(hours: number): string {
+  if (!Number.isFinite(hours) || hours <= 0) {
+    return '0h'
+  }
+  const totalMinutes = Math.round(hours * 60)
+  const wholeHours = Math.floor(totalMinutes / 60)
+  const remainingMinutes = totalMinutes % 60
+  if (remainingMinutes === 0) {
+    return `${wholeHours}h`
+  }
+  if (wholeHours === 0) {
+    return `${remainingMinutes}m`
+  }
+  return `${wholeHours}h ${remainingMinutes}m`
+}
+
+export function formatDailyCapacityLabel(dailyCapacityHrs: number): string {
+  const effectiveHours = resolveEffectiveDailyCapacityHours(dailyCapacityHrs)
+  return `${formatCapacityDuration(effectiveHours)}/day`
+}
+
+export function formatWeeklyCapacityLabel(
+  dailyCapacityHrs: number,
+  workingDays: number = STANDARD_WEEKLY_WORKING_DAYS,
+): string {
+  const effectiveHours = resolveEffectiveDailyCapacityHours(dailyCapacityHrs)
+  return `${formatCapacityDuration(effectiveHours * workingDays)}/week`
 }
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -48,12 +114,12 @@ export function computeEmployeeDirectorySummary(
   const activeEmployees = employees.filter((employee) => employee.is_active)
   const inactive = employees.length - activeEmployees.length
   const totalDailyHours = activeEmployees.reduce(
-    (sum, item) => sum + Number(item.daily_capacity_hrs || 0),
+    (sum, item) => sum + resolveEffectiveDailyCapacityHours(Number(item.daily_capacity_hrs || 0)),
     0,
   )
   const averageDailyCapacityHrs =
     activeEmployees.length > 0
-      ? Math.round((totalDailyHours / activeEmployees.length) * 10) / 10
+      ? Math.round((totalDailyHours / activeEmployees.length) * 100) / 100
       : 0
 
   return {

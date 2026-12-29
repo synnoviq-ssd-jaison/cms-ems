@@ -9,11 +9,21 @@ import {
 } from '@/modules/users/services/employee-capacity.service'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import {
+  STANDARD_DAILY_CAPACITY_HOURS,
+  STANDARD_DAILY_CAPACITY_LABEL,
+  STANDARD_DAILY_CAPACITY_MINUTES,
+  STANDARD_WEEKLY_CAPACITY_HOURS,
+  STANDARD_WEEKLY_CAPACITY_LABEL,
+  STANDARD_WEEKLY_CAPACITY_MINUTES,
   buildDirectoryDepartmentOptions,
   computeEmployeeDirectorySummary,
   filterDirectoryEmployees,
+  formatCapacityDuration,
+  formatDailyCapacityLabel,
   formatUserRoleLabel,
+  formatWeeklyCapacityLabel,
   getCapacityWindow,
+  resolveEffectiveDailyCapacityHours,
 } from '@/modules/users/utils/employee-directory'
 
 const mockOrder = vi.fn()
@@ -106,7 +116,7 @@ describe('employee directory backend integration', () => {
       total: 3,
       active: 2,
       inactive: 1,
-      averageDailyCapacityHrs: 7,
+      averageDailyCapacityHrs: 7.08,
     })
 
     expect(computeEmployeeDirectorySummary([])).toEqual({
@@ -146,6 +156,28 @@ describe('employee directory backend integration', () => {
         status: 'active',
       }),
     ).toHaveLength(1)
+  })
+
+  it('aligns standard daily/weekly capacity constants and formatters to 8h 10m/day (49h/week)', () => {
+    expect(STANDARD_DAILY_CAPACITY_MINUTES).toBe(490)
+    expect(STANDARD_WEEKLY_CAPACITY_MINUTES).toBe(2940)
+    expect(STANDARD_DAILY_CAPACITY_HOURS).toBeCloseTo(490 / 60, 6)
+    expect(STANDARD_WEEKLY_CAPACITY_HOURS).toBe(49)
+    expect(STANDARD_DAILY_CAPACITY_LABEL).toBe('8h 10m/day')
+    expect(STANDARD_WEEKLY_CAPACITY_LABEL).toBe('49h/week')
+
+    expect(resolveEffectiveDailyCapacityHours(8)).toBeCloseTo(490 / 60, 6)
+    expect(resolveEffectiveDailyCapacityHours(490 / 60)).toBeCloseTo(490 / 60, 6)
+    expect(resolveEffectiveDailyCapacityHours(8.17)).toBeCloseTo(490 / 60, 6)
+    expect(resolveEffectiveDailyCapacityHours(6)).toBe(6)
+
+    expect(formatDailyCapacityLabel(8)).toBe('8h 10m/day')
+    expect(formatDailyCapacityLabel(8.17)).toBe('8h 10m/day')
+    expect(formatDailyCapacityLabel(6)).toBe('6h/day')
+    expect(formatWeeklyCapacityLabel(8)).toBe('49h/week')
+    expect(formatWeeklyCapacityLabel(490 / 60)).toBe('49h/week')
+    expect(formatWeeklyCapacityLabel(6)).toBe('36h/week')
+    expect(formatCapacityDuration(3 * (490 / 60))).toBe('24h 30m')
   })
 
   it('wires /employees to EmployeeDirectoryPage using real backend hooks and centralized navigation', () => {

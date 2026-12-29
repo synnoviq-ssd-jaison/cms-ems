@@ -11,6 +11,7 @@ import {
   type DirectoryFilters,
 } from '@/modules/users/services/employee-capacity.service'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
+import { resolveEffectiveDailyCapacityHours } from '@/modules/users/utils/employee-directory'
 import { canViewEmployeeLeaveDetails } from '@/modules/users/utils/employee-profile'
 
 const DIRECTORY_QUERY_KEY = ['employee-directory'] as const
@@ -100,7 +101,7 @@ export function useEmployeeCapacity(params: {
       return null
     }
     return calculateEmployeeCapacity({
-      dailyCapacityHrs: employeeQuery.data.daily_capacity_hrs,
+      dailyCapacityHrs: resolveEffectiveDailyCapacityHours(employeeQuery.data.daily_capacity_hrs),
       isActive: employeeQuery.data.is_active,
       leaves: access.canFetchLeaves ? (leavesQuery.data ?? []) : [],
       tasks: access.canFetchTasks ? (tasksQuery.data ?? []) : [],

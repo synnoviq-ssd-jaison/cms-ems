@@ -189,6 +189,7 @@ export function TaskDetailsPage() {
           entityType="task"
           entityId={task.id}
           title="Task Reference Docs & Links"
+          readOnly={user?.role === 'employee'}
           compact
         />
         <AttachmentUploader

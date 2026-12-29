@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import tasksPageSource from '@/modules/tasks/pages/TasksPage.tsx?raw'
+import taskDetailsPageSource from '@/modules/tasks/pages/TaskDetailsPage.tsx?raw'
 import myTasksPageSource from '@/modules/tasks/pages/MyTasksPage.tsx?raw'
 import { createTaskSchema, updateMyTaskSchema } from '@/modules/tasks/schemas/tasks.schemas'
 import {
@@ -353,5 +354,12 @@ describe('tasks module', () => {
       code: 'ARCHIVE_FAILED',
       message: 'Not authorized or task unavailable.',
     })
+  })
+
+  it('keeps task reference attachments read-only for employees and formats timestamps in Asia/Kolkata', () => {
+    expect(myTasksPageSource).toContain("timeZone: 'Asia/Kolkata'")
+    expect(myTasksPageSource).toContain('readOnly')
+    expect(taskDetailsPageSource).toContain("timeZone: 'Asia/Kolkata'")
+    expect(taskDetailsPageSource).toContain("readOnly={user?.role === 'employee'}")
   })
 })

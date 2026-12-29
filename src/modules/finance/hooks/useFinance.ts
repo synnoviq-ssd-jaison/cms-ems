@@ -26,6 +26,12 @@ import {
 } from '@/modules/finance/services/finance.service'
 
 const FINANCE_KEY = ['finance'] as const
+const FINANCE_REPORT_KEY = ['reports', 'finance'] as const
+
+function invalidateFinanceCaches(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: FINANCE_KEY })
+  void queryClient.invalidateQueries({ queryKey: FINANCE_REPORT_KEY })
+}
 
 export function useContracts() {
   return useQuery({
@@ -94,7 +100,7 @@ export function useCreateContractMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: ContractPayload) => createContract(input),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -102,7 +108,7 @@ export function useArchiveContractMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => archiveContract(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -110,7 +116,7 @@ export function useCreateInvoiceMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: InvoicePayload) => createInvoice(input),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -118,7 +124,7 @@ export function useArchiveInvoiceMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => archiveInvoice(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -126,7 +132,7 @@ export function useCreateExpenseMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: ExpensePayload) => createExpense(input),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -134,7 +140,7 @@ export function useArchiveExpenseMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => archiveExpense(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -142,7 +148,7 @@ export function useUpsertEmployeeFinanceMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: EmployeeFinancePayload) => upsertEmployeeFinance(input),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: FINANCE_KEY }),
+    onSuccess: () => invalidateFinanceCaches(queryClient),
   })
 }
 
@@ -152,7 +158,7 @@ export function useUpdateContractMutation() {
     mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateContract>[1] }) =>
       updateContract(id, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['finance'] });
+      invalidateFinanceCaches(queryClient);
     },
   });
 }
@@ -163,7 +169,7 @@ export function useUpdateInvoiceMutation() {
     mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateInvoice>[1] }) =>
       updateInvoice(id, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['finance'] });
+      invalidateFinanceCaches(queryClient);
     },
   });
 }
@@ -174,7 +180,7 @@ export function useUpdateExpenseMutation() {
     mutationFn: ({ id, input }: { id: string; input: Parameters<typeof updateExpense>[1] }) =>
       updateExpense(id, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['finance'] });
+      invalidateFinanceCaches(queryClient);
     },
   });
 }

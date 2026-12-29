@@ -369,4 +369,13 @@ describe('employee leave history and leave approval management', () => {
     expect(topNavbarSource).toContain('Employee Leave History')
     expect(statusBadgeSource).not.toContain('approved')
   })
+
+  it('displays persisted rejection_note in Leave Details drawer and forwards note from Employee Leave History (DEF-02)', () => {
+    expect(leaveDetailsDrawerSource).toContain('leave.rejection_note')
+    expect(leaveDetailsDrawerSource).toContain('Rejection Reason')
+    expect(leaveHistoryPageSource).toContain(
+      'reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision, note })',
+    )
+    expect(leaveHistoryPageSource).toContain('leave.rejection_note')
+  })
 })

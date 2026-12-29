@@ -247,7 +247,8 @@ export function ReportsPage() {
     }
 
     const csv = buildCsvContent(headers, rows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    // Prepend UTF-8 BOM so spreadsheet apps (e.g., Excel) decode non-ASCII characters accurately.
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

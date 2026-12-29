@@ -275,6 +275,16 @@ export function LeaveDetailsDrawerContent({
                 {formatKolkataBusinessDate(leave.updated_at)}
               </span>
             </p>
+            {leave.rejection_note?.trim() ? (
+              <div className="mt-2 rounded-md border border-border bg-muted/40 p-2.5">
+                <p className="font-medium text-foreground">
+                  {leave.status === 'rejected' ? 'Rejection Reason' : 'Review Note'}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap text-foreground">
+                  {leave.rejection_note.trim()}
+                </p>
+              </div>
+            ) : null}
           </div>
         ) : (
           <p className="text-muted-foreground">

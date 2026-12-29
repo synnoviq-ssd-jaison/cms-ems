@@ -340,7 +340,7 @@ describe('EMS QA - users, directory, capacity, and navigation', () => {
     mockSingle.mockResolvedValueOnce({ data: null, error: { message: 'Row not found' } })
     await expect(getDirectoryEmployeeById('missing-id')).rejects.toThrow('Row not found')
 
-    mockRpc.mockResolvedValueOnce({ error: { message: 'update_user_profile failed' } })
+    mockRpc.mockResolvedValueOnce({ error: { message: 'update_user_profile_and_role failed' } })
     await expect(
       updateEmployeeProfile('director', {
         id: 'emp-1',
@@ -349,7 +349,7 @@ describe('EMS QA - users, directory, capacity, and navigation', () => {
         daily_capacity_hrs: 8,
         is_active: true,
       }),
-    ).rejects.toMatchObject({ code: 'RPC_ERROR', message: 'update_user_profile failed' })
+    ).rejects.toMatchObject({ code: 'RPC_ERROR', message: 'update_user_profile_and_role failed' })
 
     mockRpc.mockResolvedValueOnce({ error: { message: 'set_user_role failed' } })
     await expect(

@@ -13,6 +13,7 @@ import {
   setUserRoleSchema,
   toggleEmployeeActive,
   updateEmployeeProfile,
+  updateEmployeeProfileAndRole,
   updateEmployeeSchema,
   type EmployeeRecord,
 } from '@/modules/users'
@@ -138,6 +139,16 @@ describe('users module', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(
+      updateEmployeeProfileAndRole('system_manager', {
+        id: 'emp-1',
+        full_name: 'Alice',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+        is_active: true,
+        role: 'dept_lead',
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(
       setUserRole('employee', { userId: 'emp-1', role: 'director' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
@@ -180,7 +191,7 @@ describe('users module', () => {
     })
   })
 
-  it('updates employee profile, gender_category, assigns role, and toggles active status via RPC', async () => {
+  it('updates employee profile, gender_category, role, and active status atomically via RPC', async () => {
     await updateEmployeeProfile('director', {
       id: 'emp-1',
       full_name: 'Alice Updated',
@@ -190,37 +201,112 @@ describe('users module', () => {
       gender_category: 'male',
     })
 
-    expect(mockRpc).toHaveBeenCalledWith('update_user_profile', {
-      target: 'emp-1',
-      profile_name: 'Alice Updated',
-      profile_department: 'Design',
-      capacity: 6,
-      active: true,
-    })
-    expect(mockRpc).toHaveBeenCalledWith('set_user_gender_category', {
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(mockRpc).toHaveBeenCalledWith('update_user_profile_and_role', {
       p_target_user_id: 'emp-1',
+      p_full_name: 'Alice Updated',
+      p_department: 'Design',
+      p_daily_capacity_hrs: 6,
+      p_is_active: true,
+      p_update_role: false,
+      p_role: null,
+      p_update_gender_category: true,
       p_gender_category: 'male',
     })
 
+    mockRpc.mockClear()
+    await updateEmployeeProfileAndRole('director', {
+      id: 'emp-1',
+      full_name: 'Alice Lead',
+      department: 'Operations',
+      daily_capacity_hrs: 7,
+      is_active: true,
+      role: 'dept_lead',
+      gender_category: null,
+    })
+
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(mockRpc).toHaveBeenCalledWith('update_user_profile_and_role', {
+      p_target_user_id: 'emp-1',
+      p_full_name: 'Alice Lead',
+      p_department: 'Operations',
+      p_daily_capacity_hrs: 7,
+      p_is_active: true,
+      p_update_role: true,
+      p_role: 'dept_lead',
+      p_update_gender_category: true,
+      p_gender_category: null,
+    })
+
+    mockRpc.mockClear()
     await setUserRole('director', { userId: 'emp-1', role: 'dept_lead' })
     expect(mockRpc).toHaveBeenCalledWith('set_user_role', {
       target: 'emp-1',
       new_role: 'dept_lead',
     })
 
+    mockRpc.mockClear()
     await toggleEmployeeActive('director', syntheticEmployees[0], false)
-    expect(mockRpc).toHaveBeenCalledWith('update_user_profile', {
-      target: 'emp-1',
-      profile_name: 'Alice Synthetic',
-      profile_department: 'Engineering',
-      capacity: 8,
-      active: false,
+    expect(mockRpc).toHaveBeenCalledTimes(1)
+    expect(mockRpc).toHaveBeenCalledWith('update_user_profile_and_role', {
+      p_target_user_id: 'emp-1',
+      p_full_name: 'Alice Synthetic',
+      p_department: 'Engineering',
+      p_daily_capacity_hrs: 8,
+      p_is_active: false,
+      p_update_role: false,
+      p_role: null,
+      p_update_gender_category: false,
+      p_gender_category: null,
     })
   })
 
-  it('handles full update, partial role-failure recovery, and unchanged edits cleanly (DEF-EMS-08)', async () => {
-    const updateProfile = vi.fn().mockResolvedValue(undefined)
-    const setRole = vi.fn().mockResolvedValue(undefined)
+  it('maps RPC authorization, validation, and missing-user errors cleanly', async () => {
+    mockRpc.mockResolvedValueOnce({
+      error: { code: '42501', message: 'Only active directors can update employee profiles and roles.' },
+    })
+    await expect(
+      updateEmployeeProfileAndRole('director', {
+        id: 'emp-1',
+        full_name: 'Alice',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+        is_active: true,
+        role: 'dept_lead',
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    mockRpc.mockResolvedValueOnce({
+      error: { code: '22023', message: 'Invalid role.' },
+    })
+    await expect(
+      updateEmployeeProfileAndRole('director', {
+        id: 'emp-1',
+        full_name: 'Alice',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+        is_active: true,
+        role: 'dept_lead',
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+
+    mockRpc.mockResolvedValueOnce({
+      error: { code: 'P0002', message: 'Target employee not found.' },
+    })
+    await expect(
+      updateEmployeeProfileAndRole('director', {
+        id: 'missing',
+        full_name: 'Alice',
+        department: 'Engineering',
+        daily_capacity_hrs: 8,
+        is_active: true,
+        role: 'dept_lead',
+      }),
+    ).rejects.toMatchObject({ code: 'RPC_ERROR', message: 'Target employee not found.' })
+  })
+
+  it('executes profile and role edits in a single atomic call with zero partial-failure state (DEF-EMS-08)', async () => {
+    const updateProfileAndRole = vi.fn().mockResolvedValue(undefined)
 
     const unchanged = await executeEmployeeEdit({
       employee: syntheticEmployees[0],
@@ -231,12 +317,10 @@ describe('users module', () => {
         is_active: true,
       },
       nextRole: 'employee',
-      updateProfile,
-      setRole,
+      updateProfileAndRole,
     })
     expect(unchanged.status).toBe('unchanged')
-    expect(updateProfile).not.toHaveBeenCalled()
-    expect(setRole).not.toHaveBeenCalled()
+    expect(updateProfileAndRole).not.toHaveBeenCalled()
 
     const full = await executeEmployeeEdit({
       employee: syntheticEmployees[0],
@@ -247,50 +331,74 @@ describe('users module', () => {
         is_active: true,
       },
       nextRole: 'dept_lead',
-      updateProfile,
-      setRole,
+      updateProfileAndRole,
     })
     expect(full).toMatchObject({
       status: 'updated',
       profileUpdated: true,
       roleUpdated: true,
+      updatedEmployee: {
+        id: 'emp-1',
+        full_name: 'Alice Lead',
+        department: 'Operations',
+        daily_capacity_hrs: 7,
+        is_active: true,
+        role: 'dept_lead',
+      },
+    })
+    expect(updateProfileAndRole).toHaveBeenCalledTimes(1)
+    expect(updateProfileAndRole).toHaveBeenCalledWith({
+      id: 'emp-1',
+      full_name: 'Alice Lead',
+      department: 'Operations',
+      daily_capacity_hrs: 7,
+      is_active: true,
+      role: 'dept_lead',
     })
 
-    setRole.mockRejectedValueOnce(new Error('set_user_role failed'))
-    const partial = await executeEmployeeEdit({
+    updateProfileAndRole.mockClear()
+    const roleOnly = await executeEmployeeEdit({
       employee: syntheticEmployees[0],
       values: {
-        full_name: 'Alice Updated',
+        full_name: 'Alice Synthetic',
         department: 'Engineering',
         daily_capacity_hrs: 8,
         is_active: true,
       },
       nextRole: 'system_manager',
-      updateProfile,
-      setRole,
+      updateProfileAndRole,
     })
-    expect(partial).toMatchObject({
-      status: 'partial_failure',
-      profileUpdated: true,
-      roleUpdated: false,
-      errorMessage: 'set_user_role failed',
+    expect(roleOnly).toMatchObject({
+      status: 'updated',
+      profileUpdated: false,
+      roleUpdated: true,
+      updatedEmployee: { role: 'system_manager' },
+    })
+    expect(updateProfileAndRole).toHaveBeenCalledTimes(1)
+    expect(updateProfileAndRole).toHaveBeenCalledWith({
+      id: 'emp-1',
+      full_name: 'Alice Synthetic',
+      department: 'Engineering',
+      daily_capacity_hrs: 8,
+      is_active: true,
+      role: 'system_manager',
     })
 
-    updateProfile.mockRejectedValueOnce(new Error('profile save failed'))
+    updateProfileAndRole.mockRejectedValueOnce(new Error('Invalid role'))
     await expect(
       executeEmployeeEdit({
         employee: syntheticEmployees[0],
         values: {
           full_name: 'Alice Fail',
-          department: 'Engineering',
-          daily_capacity_hrs: 8,
+          department: 'Operations',
+          daily_capacity_hrs: 7,
           is_active: true,
         },
         nextRole: 'dept_lead',
-        updateProfile,
-        setRole,
+        updateProfileAndRole,
       }),
-    ).rejects.toThrow('profile save failed')
+    ).rejects.toThrow('Invalid role')
+    expect(updateProfileAndRole).toHaveBeenCalledTimes(2)
   })
 
   it('keeps Director API documentation, field names, and TopNavbar titles consistent (DEF-EMS-09)', () => {
@@ -303,7 +411,7 @@ describe('users module', () => {
     expect(topNavbarSource).toContain("'/time-logs': 'Time Logs'")
     expect(topNavbarSource).toContain("'/reports': 'Reports'")
     expect(topNavbarSource).toContain("'/director/commercial-submissions': 'Commercial Submissions Review'")
-    expect(usersPageSource).toContain('updateMutation.reset()')
-    expect(usersPageSource).toContain('roleMutation.reset()')
+    expect(usersPageSource).toContain('updateProfileAndRoleMutation.reset()')
+    expect(usersPageSource).not.toContain('partial_failure')
   })
 })

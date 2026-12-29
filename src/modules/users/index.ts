@@ -51,6 +51,7 @@ export {
   useInviteEmployeeMutation,
   useSetUserRoleMutation,
   useToggleEmployeeActiveMutation,
+  useUpdateEmployeeAndRoleMutation,
   useUpdateEmployeeMutation,
 } from '@/modules/users/hooks/useUsers'
 export {
@@ -60,6 +61,7 @@ export {
   setUserRole,
   toggleEmployeeActive,
   updateEmployeeProfile,
+  updateEmployeeProfileAndRole,
 } from '@/modules/users/services/users.service'
 export {
   genderCategorySchema,
@@ -74,6 +76,7 @@ export type {
   EmployeeRecord,
   InviteEmployeeInput,
   SetUserRoleInput,
+  UpdateEmployeeAndRoleInput,
   UpdateEmployeeInput,
   UsersErrorCode,
 } from '@/modules/users/types/users.types'

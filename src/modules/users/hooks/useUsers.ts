@@ -7,12 +7,14 @@ import {
   setUserRole,
   toggleEmployeeActive,
   updateEmployeeProfile,
+  updateEmployeeProfileAndRole,
 } from '@/modules/users/services/users.service'
 import type {
   EmployeeFilters,
   EmployeeRecord,
   InviteEmployeeInput,
   SetUserRoleInput,
+  UpdateEmployeeAndRoleInput,
   UpdateEmployeeInput,
 } from '@/modules/users/types/users.types'
 
@@ -38,6 +40,24 @@ export function useInviteEmployeeMutation() {
       void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
       void queryClient.invalidateQueries({ queryKey: ['employee-directory'] })
       void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+    },
+  })
+}
+
+export function useUpdateEmployeeAndRoleMutation() {
+  const { user, refreshAuth } = useAuth()
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: UpdateEmployeeAndRoleInput) =>
+      updateEmployeeProfileAndRole(user?.role, input),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: USERS_QUERY_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['employee-directory'] })
+      void queryClient.invalidateQueries({ queryKey: ['attendance'] })
+      if (variables.id === user?.id) {
+        void refreshAuth()
+      }
     },
   })
 }

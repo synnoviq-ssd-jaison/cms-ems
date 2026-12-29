@@ -3,6 +3,22 @@ import { authenticateDirector } from '../_shared/auth.ts'
 import { corsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts'
 import { validateInviteRequest } from '../_shared/validation.ts'
 
+function mapProfileRoleRpcError(
+  error: { code?: string; message: string },
+  fallbackCode: 'PROFILE_SYNC_FAILED' | 'PROFILE_CREATE_FAILED',
+): Response {
+  if (error.code === '42501') {
+    return errorResponse('FORBIDDEN', error.message, 403)
+  }
+  if (error.code === '22023' || error.code === '22P02') {
+    return errorResponse('VALIDATION_ERROR', error.message, 400)
+  }
+  if (error.code === 'P0002') {
+    return errorResponse('PROFILE_NOT_FOUND', error.message, 404)
+  }
+  return errorResponse(fallbackCode, error.message, 500)
+}
+
 serve(async (req: Request): Promise<Response> => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -80,46 +96,33 @@ serve(async (req: Request): Promise<Response> => {
     .maybeSingle()
 
   if (triggeredProfile) {
-    const { error: updateError } = await userClient.rpc('update_user_profile', {
-      target: invitedUserId,
-      profile_name: input.full_name,
-      profile_department: input.department,
-      capacity: input.daily_capacity_hrs,
-      active: input.is_active ?? true,
+    const { error: syncError } = await userClient.rpc('update_user_profile_and_role', {
+      p_target_user_id: invitedUserId,
+      p_full_name: input.full_name,
+      p_department: input.department,
+      p_daily_capacity_hrs: input.daily_capacity_hrs,
+      p_is_active: input.is_active ?? true,
+      p_update_role: true,
+      p_role: input.role,
+      p_update_gender_category: false,
+      p_gender_category: null,
     })
 
-    if (updateError) {
-      return errorResponse('PROFILE_SYNC_FAILED', updateError.message, 500)
-    }
-
-    const { error: roleError } = await userClient.rpc('set_user_role', {
-      target: invitedUserId,
-      new_role: input.role,
-    })
-
-    if (roleError) {
-      return errorResponse('ROLE_ASSIGNMENT_FAILED', roleError.message, 500)
+    if (syncError) {
+      return mapProfileRoleRpcError(syncError, 'PROFILE_SYNC_FAILED')
     }
   } else {
-    const { error: createError } = await userClient.rpc('create_user_profile', {
-      target: invitedUserId,
-      profile_name: input.full_name,
-      profile_department: input.department,
-      capacity: input.daily_capacity_hrs,
-      active: input.is_active ?? true,
+    const { error: createError } = await userClient.rpc('create_user_profile_and_role', {
+      p_target_user_id: invitedUserId,
+      p_full_name: input.full_name,
+      p_department: input.department,
+      p_daily_capacity_hrs: input.daily_capacity_hrs,
+      p_is_active: input.is_active ?? true,
+      p_role: input.role,
     })
 
     if (createError) {
-      return errorResponse('PROFILE_CREATE_FAILED', createError.message, 500)
-    }
-
-    const { error: roleError } = await userClient.rpc('set_user_role', {
-      target: invitedUserId,
-      new_role: input.role,
-    })
-
-    if (roleError) {
-      return errorResponse('ROLE_ASSIGNMENT_FAILED', roleError.message, 500)
+      return mapProfileRoleRpcError(createError, 'PROFILE_CREATE_FAILED')
     }
   }
 

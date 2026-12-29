@@ -338,6 +338,12 @@ describe('employee leave history and leave approval management', () => {
 
     expect(leaveDetailsDrawerSource).toContain('useEmployeeCapacity')
     expect(leaveDetailsDrawerSource).toContain('useLeave')
+    expect(leaveDetailsDrawerSource).toContain('leave.status === \'rejected\' && leave.rejection_note')
+    expect(leaveDetailsDrawerSource).toContain('whitespace-pre-wrap')
+
+    expect(leaveHistoryPageSource).toContain(
+      'await reviewLeaveMutation.mutateAsync({ leave_id: leaveId, decision, note })',
+    )
 
     expect(leaveHistoryPageSource).toContain('Total Leave Requests')
     expect(leaveHistoryPageSource).toContain('Approved Leaves')

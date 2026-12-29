@@ -269,6 +269,14 @@ export function LeaveDetailsDrawerContent({
                 {reviewerName ?? leave.approved_by ?? 'Authorized Reviewer'}
               </span>
             </p>
+            {leave.status === 'rejected' && leave.rejection_note ? (
+              <p>
+                Rejection Reason:{' '}
+                <span className="whitespace-pre-wrap font-medium text-foreground">
+                  {leave.rejection_note}
+                </span>
+              </p>
+            ) : null}
             <p>
               Updated:{' '}
               <span className="tabular-nums">

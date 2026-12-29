@@ -192,6 +192,20 @@ export async function listEntityAttachments(
   return (data ?? []) as EntityAttachmentRecord[]
 }
 
+export const ATTACHMENT_CHANGE_EVENT = 'cms:attachments-changed'
+
+function notifyAttachmentsChanged(
+  entityType?: AttachmentEntityType,
+  entityId?: string,
+): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(
+    new CustomEvent(ATTACHMENT_CHANGE_EVENT, {
+      detail: { entityType, entityId },
+    }),
+  )
+}
+
 export async function uploadAndAttachFile(params: {
   entityType: AttachmentEntityType
   entityId: string
@@ -242,6 +256,7 @@ export async function uploadAndAttachFile(params: {
     throw new Error(insertError?.message ?? 'Failed to save attachment record.')
   }
 
+  notifyAttachmentsChanged(params.entityType, params.entityId)
   return data as EntityAttachmentRecord
 }
 
@@ -279,6 +294,7 @@ export async function attachExternalUrl(params: {
     throw new Error(error?.message ?? 'Failed to attach URL.')
   }
 
+  notifyAttachmentsChanged(params.entityType, params.entityId)
   return data as EntityAttachmentRecord
 }
 

@@ -636,16 +636,28 @@ export function ProjectDetailsPage() {
             />
           </div>
           {project.lead_id ? (
-            <div className="sm:col-span-2">
-              <AttachmentUploader
-                entityType="lead"
-                entityId={project.lead_id}
-                title="Lead Attachments (Inherited from Lead)"
-                readOnly
-                compact
-                hideWhenEmpty
-              />
-            </div>
+            <>
+              <div className="sm:col-span-2">
+                <AttachmentUploader
+                  entityType="lead"
+                  entityId={project.lead_id}
+                  title="Lead Attachments (Inherited from Lead)"
+                  readOnly
+                  compact
+                  hideWhenEmpty
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <AttachmentUploader
+                  entityType="proposal"
+                  entityId={project.lead_id}
+                  title="Proposal Documents (Inherited from Lead)"
+                  readOnly
+                  compact
+                  hideWhenEmpty
+                />
+              </div>
+            </>
           ) : null}
         </div>
       )}

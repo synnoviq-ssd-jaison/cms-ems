@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { useAuth } from '@/modules/auth'
 import {
   ATTACHMENT_ACCEPT_ATTR,
+  ATTACHMENT_CHANGE_EVENT,
   attachExternalUrl,
   formatAttachmentSize,
   getAttachmentSignedUrl,
@@ -93,6 +94,23 @@ export function AttachmentUploader({
       void loadLiveAttachments()
     }
   }, [isDraftMode, loadLiveAttachments])
+
+  useEffect(() => {
+    if (isDraftMode || typeof window === 'undefined') return
+    const handleChanged = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ entityType?: AttachmentEntityType; entityId?: string }>
+      ).detail
+      if (
+        !detail?.entityType ||
+        (detail.entityType === entityType && detail.entityId === entityId)
+      ) {
+        void loadLiveAttachments()
+      }
+    }
+    window.addEventListener(ATTACHMENT_CHANGE_EVENT, handleChanged)
+    return () => window.removeEventListener(ATTACHMENT_CHANGE_EVENT, handleChanged)
+  }, [isDraftMode, entityType, entityId, loadLiveAttachments])
 
   const handleFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList)

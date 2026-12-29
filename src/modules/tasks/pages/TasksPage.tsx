@@ -732,6 +732,20 @@ export function TasksPage() {
                 />
               </div>
             </div>
+            <AttachmentUploader
+              entityType="task"
+              entityId={editingTask.id}
+              title="Task Requirements & Reference Attachments"
+              compact
+            />
+            <AttachmentUploader
+              entityType="task_submission"
+              entityId={editingTask.id}
+              title="Employee Submission Reports & Proof"
+              readOnly
+              compact
+              hideWhenEmpty
+            />
             {editError ? <p className="text-xs text-destructive">{editError}</p> : null}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setEditingTask(null)}>

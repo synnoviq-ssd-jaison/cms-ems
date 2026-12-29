@@ -44,6 +44,7 @@ export function DirectorCommercialSubmissionsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CommercialStatus>('pending');
   const [reviewTarget, setReviewTarget] = useState<CommercialSubmissionRecord | null>(null);
+  const [viewTarget, setViewTarget] = useState<CommercialSubmissionRecord | null>(null);
   const [decision, setDecision] = useState<CommercialDecision>('approved');
   const [amount, setAmount] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -99,6 +100,7 @@ export function DirectorCommercialSubmissionsPage() {
   }, [rows, search, statusFilter, employeesById, projectsById]);
 
   const openReviewModal = (item: CommercialSubmissionRecord, nextDecision: CommercialDecision) => {
+    setViewTarget(null);
     setReviewTarget(item);
     setDecision(nextDecision);
     const defaultAmount =
@@ -281,6 +283,16 @@ export function DirectorCommercialSubmissionsPage() {
                     <div className="inline-flex items-center gap-2">
                       <button
                         type="button"
+                        onClick={() => {
+                          setReviewTarget(null);
+                          setViewTarget(item);
+                        }}
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        View
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openReviewModal(item, 'approved')}
                         className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
                       >
@@ -303,6 +315,37 @@ export function DirectorCommercialSubmissionsPage() {
           </table>
         </div>
       )}
+
+      {viewTarget ? (
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">{viewTarget.title}</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {viewTarget.submission_type === 'money_request' ? 'Money Request' : 'Proposal / Commercial'} ·{' '}
+                Status: {viewTarget.status}
+                {viewTarget.requested_amount !== null && viewTarget.requested_amount !== undefined
+                  ? ` · Requested: ${formatInr(viewTarget.requested_amount)}`
+                  : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewTarget(null)}
+              className="text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              Close
+            </button>
+          </div>
+          <AttachmentUploader
+            entityType="proposal_submission"
+            entityId={viewTarget.id}
+            title="Submitted Reports, Invoices & Links"
+            readOnly
+            compact
+          />
+        </div>
+      ) : null}
 
       {reviewTarget ? (
         <form

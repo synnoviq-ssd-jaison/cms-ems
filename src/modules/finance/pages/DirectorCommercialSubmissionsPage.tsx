@@ -101,7 +101,13 @@ export function DirectorCommercialSubmissionsPage() {
   const openReviewModal = (item: CommercialSubmissionRecord, nextDecision: CommercialDecision) => {
     setReviewTarget(item);
     setDecision(nextDecision);
-    setAmount(item.verified_amount !== null ? String(item.verified_amount) : '');
+    const defaultAmount =
+      item.verified_amount !== null
+        ? String(item.verified_amount)
+        : item.requested_amount !== null && item.requested_amount !== undefined
+          ? String(item.requested_amount)
+          : '';
+    setAmount(defaultAmount);
     setProjectId(item.project_id ?? '');
     setNote(item.decision_note ?? '');
     setActionError(null);
@@ -221,7 +227,18 @@ export function DirectorCommercialSubmissionsPage() {
               {filtered.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{item.title}</div>
+                    <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
+                      <span>{item.title}</span>
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                          item.submission_type === 'money_request'
+                            ? 'border-sky-200 bg-sky-50 text-sky-700'
+                            : 'border-slate-200 bg-slate-50 text-slate-600'
+                        }`}
+                      >
+                        {item.submission_type === 'money_request' ? 'Money Request' : 'Proposal'}
+                      </span>
+                    </div>
                     {item.evidence_url ? (
                       <a
                         href={item.evidence_url}
@@ -251,7 +268,14 @@ export function DirectorCommercialSubmissionsPage() {
                       {item.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">{formatInr(item.verified_amount)}</td>
+                  <td className="px-4 py-3 text-slate-700">
+                    <div>{formatInr(item.verified_amount)}</div>
+                    {item.requested_amount !== null && item.requested_amount !== undefined ? (
+                      <div className="text-[11px] text-slate-500">
+                        Requested: {formatInr(item.requested_amount)}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 text-slate-600">{formatDateTime(item.saved_at)}</td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-2">

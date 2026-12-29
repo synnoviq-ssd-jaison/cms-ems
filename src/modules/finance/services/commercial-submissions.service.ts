@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import type {
   CommercialStatus,
+  CommercialSubmissionType,
   CreateCommercialSubmissionPayload,
   ReviewCommercialPayload,
 } from '@/modules/finance/schemas/commercial-submissions.schemas'
@@ -9,6 +10,8 @@ export interface CommercialSubmissionRecord {
   id: string
   submitter_id: string
   title: string
+  submission_type?: CommercialSubmissionType | null
+  requested_amount?: number | null
   status: CommercialStatus
   saved_at: string
   project_id: string | null
@@ -31,7 +34,7 @@ export class CommercialSubmissionsError extends Error {
 }
 
 const SUBMISSION_COLUMNS =
-  'id, submitter_id, title, status, saved_at, project_id, evidence_url, verified_amount, reviewed_by, reviewed_at, decision_note, updated_at'
+  'id, submitter_id, title, submission_type, requested_amount, status, saved_at, project_id, evidence_url, verified_amount, reviewed_by, reviewed_at, decision_note, updated_at'
 
 export async function listMyCommercialSubmissions(
   userId: string,
@@ -72,6 +75,8 @@ export async function createCommercialSubmission(
     .insert({
       submitter_id: userId,
       title: input.title.trim(),
+      submission_type: input.submission_type ?? 'proposal',
+      requested_amount: input.requested_amount ?? null,
       project_id: input.project_id ?? null,
       evidence_url: input.evidence_url?.trim() || null,
     })

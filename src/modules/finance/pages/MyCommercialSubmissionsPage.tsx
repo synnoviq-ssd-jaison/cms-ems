@@ -11,7 +11,7 @@ import {
   useMyCommercialSubmissions,
 } from '../hooks/useCommercialSubmissions';
 import type { CommercialSubmissionRecord } from '../services/commercial-submissions.service';
-import type { CommercialStatus } from '../schemas/commercial-submissions.schemas';
+import type { CommercialStatus, CommercialSubmissionType } from '../schemas/commercial-submissions.schemas';
 import { validateCreateCommercialSubmissionInput } from '../utils/commercial-helpers';
 
 const STATUS_BADGE_CLASS: Record<CommercialStatus, string> = {
@@ -50,6 +50,8 @@ export function MyCommercialSubmissionsPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   const [title, setTitle] = useState('');
+  const [submissionType, setSubmissionType] = useState<CommercialSubmissionType>('proposal');
+  const [requestedAmount, setRequestedAmount] = useState('');
   const [projectId, setProjectId] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [draftAttachments, setDraftAttachments] = useState<DraftAttachment[]>([]);
@@ -95,6 +97,8 @@ export function MyCommercialSubmissionsPage() {
 
     const validation = validateCreateCommercialSubmissionInput({
       title,
+      submission_type: submissionType,
+      requested_amount_text: requestedAmount,
       project_id: projectId,
       evidence_url: evidenceUrl,
     });
@@ -114,6 +118,8 @@ export function MyCommercialSubmissionsPage() {
         });
       }
       setTitle('');
+      setSubmissionType('proposal');
+      setRequestedAmount('');
       setProjectId('');
       setEvidenceUrl('');
       setDraftAttachments([]);
@@ -166,6 +172,36 @@ export function MyCommercialSubmissionsPage() {
             </div>
           ) : null}
           <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="submission-type">
+                Request Type *
+              </label>
+              <select
+                id="submission-type"
+                value={submissionType}
+                onChange={(e) => setSubmissionType(e.target.value as CommercialSubmissionType)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              >
+                <option value="proposal">Proposal / Commercial</option>
+                <option value="money_request">Money Request</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="submission-requested-amount">
+                {submissionType === 'money_request' ? 'Requested Amount (INR) *' : 'Estimated / Requested Amount (INR)'}
+              </label>
+              <input
+                id="submission-requested-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                required={submissionType === 'money_request'}
+                value={requestedAmount}
+                onChange={(e) => setRequestedAmount(e.target.value)}
+                placeholder="e.g. 5000"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              />
+            </div>
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="submission-title">
                 Title *
@@ -296,7 +332,20 @@ export function MyCommercialSubmissionsPage() {
             <tbody className="divide-y divide-slate-100">
               {filteredSubmissions.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">{item.title}</td>
+                  <td className="px-4 py-3 font-medium text-slate-900">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{item.title}</span>
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                          item.submission_type === 'money_request'
+                            ? 'border-sky-200 bg-sky-50 text-sky-700'
+                            : 'border-slate-200 bg-slate-50 text-slate-600'
+                        }`}
+                      >
+                        {item.submission_type === 'money_request' ? 'Money Request' : 'Proposal'}
+                      </span>
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <span
                       className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${STATUS_BADGE_CLASS[item.status]}`}
@@ -304,7 +353,14 @@ export function MyCommercialSubmissionsPage() {
                       {item.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">{formatInr(item.verified_amount)}</td>
+                  <td className="px-4 py-3 text-slate-700">
+                    <div>{formatInr(item.verified_amount)}</div>
+                    {item.requested_amount !== null && item.requested_amount !== undefined ? (
+                      <div className="text-[11px] text-slate-500">
+                        Requested: {formatInr(item.requested_amount)}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 text-slate-600">{formatDateTime(item.saved_at)}</td>
                   <td className="px-4 py-3 text-right">
                     <button
@@ -355,6 +411,16 @@ export function MyCommercialSubmissionsPage() {
                   ? (projectsById.get(selected.project_id) ?? formatId(selected.project_id, ID_PREFIXES.PROJECT))
                   : '—'}
               </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Request Type</dt>
+              <dd className="font-medium text-slate-900">
+                {selected.submission_type === 'money_request' ? 'Money Request' : 'Proposal / Commercial'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-500">Requested Amount</dt>
+              <dd className="text-slate-900">{formatInr(selected.requested_amount ?? null)}</dd>
             </div>
             <div>
               <dt className="text-xs text-slate-500">Verified Amount</dt>

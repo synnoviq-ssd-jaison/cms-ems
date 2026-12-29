@@ -129,6 +129,8 @@ describe('commercial submissions schemas and service', () => {
     expect(mockInsert).toHaveBeenCalledWith({
       submitter_id: 'user-1',
       title: 'Design Retainer',
+      submission_type: 'proposal',
+      requested_amount: null,
       project_id: null,
       evidence_url: 'https://example.com/quote',
     });
@@ -226,8 +228,35 @@ describe('commercial submissions schemas and service', () => {
       ok: true,
       data: {
         title: 'Q3 Licensing Renewal',
+        submission_type: 'proposal',
+        requested_amount: null,
         project_id: '550e8400-e29b-41d4-a716-446655440000',
         evidence_url: 'https://example.test/invoice.pdf',
+      },
+    });
+
+    expect(
+      validateCreateCommercialSubmissionInput({
+        title: 'Travel Advance',
+        submission_type: 'money_request',
+        requested_amount_text: '',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateCreateCommercialSubmissionInput({
+        title: 'Travel Advance',
+        submission_type: 'money_request',
+        requested_amount_text: '2500',
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: 'Travel Advance',
+        submission_type: 'money_request',
+        requested_amount: 2500,
+        project_id: null,
+        evidence_url: null,
       },
     });
 

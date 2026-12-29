@@ -2,19 +2,34 @@ import {
   createCommercialSubmissionSchema,
   reviewCommercialSchema,
   type CommercialDecision,
+  type CommercialSubmissionType,
   type CreateCommercialSubmissionPayload,
   type ReviewCommercialPayload,
 } from '@/modules/finance/schemas/commercial-submissions.schemas'
 
 export function validateCreateCommercialSubmissionInput(input: {
   title: string
+  submission_type?: CommercialSubmissionType
+  requested_amount_text?: string
   project_id?: string | null
   evidence_url?: string | null
 }):
   | { ok: true; data: CreateCommercialSubmissionPayload }
   | { ok: false; message: string } {
+  const rawAmount = input.requested_amount_text?.trim() ?? ''
+  let parsedAmount: number | null = null
+  if (rawAmount.length > 0) {
+    const num = Number(rawAmount)
+    if (!Number.isFinite(num)) {
+      return { ok: false, message: 'Requested amount must be a valid number.' }
+    }
+    parsedAmount = num
+  }
+
   const parsed = createCommercialSubmissionSchema.safeParse({
     title: input.title,
+    submission_type: input.submission_type ?? 'proposal',
+    requested_amount: parsedAmount,
     project_id: input.project_id?.trim() ? input.project_id.trim() : null,
     evidence_url: input.evidence_url?.trim() ? input.evidence_url.trim() : null,
   })

@@ -635,6 +635,18 @@ export function ProjectDetailsPage() {
               compact
             />
           </div>
+          {project.lead_id ? (
+            <div className="sm:col-span-2">
+              <AttachmentUploader
+                entityType="lead"
+                entityId={project.lead_id}
+                title="Lead Attachments (Inherited from Lead)"
+                readOnly
+                compact
+                hideWhenEmpty
+              />
+            </div>
+          ) : null}
         </div>
       )}
 

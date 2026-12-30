@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { formatUserAttribution } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
-import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import { useUserAttributionDirectory } from '@/modules/users/hooks/useEmployeeDirectory'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
 import type { UpdateMyTaskPayload } from '@/modules/tasks/schemas/tasks.schemas'
 type EmployeeTaskStatus = UpdateMyTaskPayload['next_status']
@@ -37,7 +37,7 @@ import {
 export function MyTasksPage() {
   const { user } = useAuth()
   const myTasksQuery = useMyTasks(user?.id)
-  const employeesQuery = useDirectoryEmployees({})
+  const employeesQuery = useUserAttributionDirectory()
   const activeTimerQuery = useActiveTimer(user?.id)
   const startTimerMutation = useStartTimerMutation(user?.id)
   const updateMyTaskMutation = useUpdateMyTaskMutation()

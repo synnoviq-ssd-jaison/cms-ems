@@ -7,6 +7,7 @@ import {
 } from '@/lib/user-attribution'
 import {
   buildCapacityLeaveCsvRows,
+  buildCrmCsvRows,
   buildCsvContent,
   buildTaskCsvRows,
 } from '@/modules/reports/utils/reports.utils'
@@ -147,5 +148,58 @@ describe('user-attribution and CSV export columns', () => {
     ])
 
     expect(rows[1]?.slice(9, 12)).toEqual(['Pending', 'Pending', 'Pending'])
+  })
+
+  it('builds CRM CSV rows with Assigned By and Assigned To Name, Employee ID, and Position', () => {
+    const rows = buildCrmCsvRows(
+      [
+        {
+          id: '88888888-8888-4888-8888-888888888888',
+          short_code: 'LED-301',
+          prospect_name: 'Acme "Global", Inc.',
+          stage: 'qualified',
+          source: 'Inbound',
+          next_followup_at: '2026-12-31T05:00:00Z',
+          created_at: '2026-12-29T05:00:00Z',
+          assigned_by: dirUser.id,
+          owner_id: leadUser.id,
+        },
+        {
+          id: '99999999-9999-4999-8999-999999999999',
+          prospect_name: 'Legacy Lead',
+          stage: 'new',
+          source: null,
+          next_followup_at: null,
+          created_at: '2026-12-29T05:00:00Z',
+          assigned_by: null,
+          owner_id: empUser.id,
+        },
+      ],
+      usersById,
+    )
+
+    expect(rows[0]).toEqual([
+      'LED-301',
+      'Acme "Global", Inc.',
+      'qualified',
+      'Inbound',
+      '2026-12-31',
+      '2026-12-29',
+      'Anand M',
+      formatId(dirUser.id, ID_PREFIXES.EMPLOYEE),
+      'Director',
+      'Ravi Kumar',
+      formatId(leadUser.id, ID_PREFIXES.EMPLOYEE),
+      'Department Lead',
+    ])
+
+    expect(rows[1]?.slice(6, 12)).toEqual([
+      'N/A',
+      'N/A',
+      'N/A',
+      'Priya S',
+      formatId(empUser.id, ID_PREFIXES.EMPLOYEE),
+      'Employee',
+    ])
   })
 })

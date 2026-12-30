@@ -8,6 +8,7 @@ import {
   calculateEmployeeCapacity,
   getDirectoryEmployeeById,
   listDirectoryEmployees,
+  listUserAttributionDirectory,
   type DirectoryFilters,
 } from '@/modules/users/services/employee-capacity.service'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
@@ -37,6 +38,15 @@ export function resolveEmployeeCapacityQueryAccess(
     canFetchLeaves: canViewSensitive,
     canFetchTimeLogs: canViewSensitive,
   }
+}
+
+export function useUserAttributionDirectory(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: [...DIRECTORY_QUERY_KEY, 'attribution'],
+    queryFn: () => listUserAttributionDirectory(),
+    enabled: options?.enabled ?? true,
+    refetchInterval: 60_000,
+  })
 }
 
 export function useDirectoryEmployees(

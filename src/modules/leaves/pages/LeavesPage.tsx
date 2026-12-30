@@ -26,7 +26,11 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { formatShortCode } from '@/lib/business-codes'
-import { formatUserAttribution, getUserAttributionParts } from '@/lib/user-attribution'
+import {
+  formatUserAttribution,
+  getUserAttributionParts,
+  type AttributionUser,
+} from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import {
   useArchiveLeaveMutation,
@@ -56,7 +60,10 @@ import {
 import { ApplyLeaveDialog } from '@/modules/leaves/components/ApplyLeaveDialog'
 import { LeaveDecisionDialog } from '@/modules/leaves/components/LeaveDecisionDialog'
 import { LeaveDetailsDrawerContent } from '@/modules/leaves/components/LeaveDetailsDrawerContent'
-import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import {
+  useDirectoryEmployees,
+  useUserAttributionDirectory,
+} from '@/modules/users/hooks/useEmployeeDirectory'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import { buildDirectoryDepartmentOptions } from '@/modules/users/utils/employee-directory'
 
@@ -87,6 +94,7 @@ function LeavesWorkspace({
   const { openDrawer, closeDrawer } = useLayoutContext()
 
   const directoryQuery = useDirectoryEmployees({})
+  const attributionQuery = useUserAttributionDirectory()
   const createLeaveMutation = useCreateLeaveMutation(user?.id)
   const reviewLeaveMutation = useReviewLeaveMutation()
   const archiveLeaveMutation = useArchiveLeaveMutation()
@@ -121,6 +129,17 @@ function LeavesWorkspace({
     }
     return map
   }, [employees])
+
+  const attributionById = useMemo(() => {
+    const map = new Map<string, AttributionUser>()
+    for (const entry of attributionQuery.data ?? []) {
+      map.set(entry.id, entry)
+    }
+    for (const employee of employees) {
+      map.set(employee.id, employee)
+    }
+    return map
+  }, [attributionQuery.data, employees])
 
   const departmentOptions = useMemo<readonly FilterOption<string>[]>(
     () => buildDirectoryDepartmentOptions(employees),
@@ -206,7 +225,7 @@ function LeavesWorkspace({
     (leave: LeaveRecord) => {
       const employee = employeesById.get(leave.user_id)
       const reviewerName = leave.approved_by
-        ? formatUserAttribution(leave.approved_by, employeesById, 'N/A')
+        ? formatUserAttribution(leave.approved_by, attributionById, 'N/A')
         : undefined
       const canReview = canReviewLeaveRequest(user, leave, employee)
       const canArchive = canArchiveLeaveRequest(user, leave)
@@ -231,6 +250,7 @@ function LeavesWorkspace({
       })
     },
     [
+      attributionById,
       employeesById,
       user,
       openDrawer,
@@ -296,7 +316,7 @@ function LeavesWorkspace({
               {(() => {
                 const parts = getUserAttributionParts(
                   leave.user_id,
-                  employeesById,
+                  attributionById,
                   'N/A',
                 )
                 return `${parts.employeeId} · ${parts.position}`
@@ -388,7 +408,7 @@ function LeavesWorkspace({
       cell: (leave) => (
         <span className="text-xs text-muted-foreground">
           {leave.approved_by
-            ? formatUserAttribution(leave.approved_by, employeesById, 'N/A')
+            ? formatUserAttribution(leave.approved_by, attributionById, 'N/A')
             : leave.status === 'pending'
               ? 'Pending'
               : 'N/A'}

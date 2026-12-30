@@ -29,6 +29,32 @@ export interface EmployeeCapacitySummary {
 const USER_DIRECTORY_COLUMNS =
   'id, email, full_name, role, department, daily_capacity_hrs, is_active, gender_category, created_at, updated_at'
 
+export interface UserAttributionEntry {
+  id: string
+  full_name: string
+  role: UserRole | string
+  department: string
+  is_active: boolean
+}
+
+export async function listUserAttributionDirectory(): Promise<UserAttributionEntry[]> {
+  const { data: rpcData, error: rpcError } = await supabase.rpc('list_user_attribution_directory')
+  if (!rpcError && Array.isArray(rpcData)) {
+    return rpcData as UserAttributionEntry[]
+  }
+
+  const { data, error } = await supabase
+    .from('users')
+    .select('id, full_name, role, department, is_active')
+    .order('full_name', { ascending: true })
+
+  if (error) {
+    throw new Error(error.message)
+  }
+
+  return (data ?? []) as UserAttributionEntry[]
+}
+
 export async function listDirectoryEmployees(
   filters: DirectoryFilters = {},
 ): Promise<EmployeeRecord[]> {

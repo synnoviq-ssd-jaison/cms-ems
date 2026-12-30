@@ -27,7 +27,10 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
-import { formatUserAttribution } from '@/lib/user-attribution'
+import {
+  formatUserAttribution,
+  type AttributionUser,
+} from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import {
   useArchiveLeaveMutation,
@@ -60,6 +63,7 @@ import { LeaveDetailsDrawerContent } from '@/modules/leaves/components/LeaveDeta
 import {
   useDirectoryEmployee,
   useDirectoryEmployees,
+  useUserAttributionDirectory,
 } from '@/modules/users/hooks/useEmployeeDirectory'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import { canViewEmployeeLeaveDetails } from '@/modules/users/utils/employee-profile'
@@ -93,6 +97,7 @@ function EmployeeLeaveHistoryContent({
   const { openDrawer, closeDrawer } = useLayoutContext()
 
   const directoryQuery = useDirectoryEmployees({})
+  const attributionQuery = useUserAttributionDirectory()
   const createLeaveMutation = useCreateLeaveMutation(user?.id)
   const reviewLeaveMutation = useReviewLeaveMutation()
   const archiveLeaveMutation = useArchiveLeaveMutation()
@@ -121,6 +126,17 @@ function EmployeeLeaveHistoryContent({
     }
     return map
   }, [directoryQuery.data])
+
+  const attributionById = useMemo(() => {
+    const map = new Map<string, AttributionUser>()
+    for (const entry of attributionQuery.data ?? []) {
+      map.set(entry.id, entry)
+    }
+    for (const item of directoryQuery.data ?? []) {
+      map.set(item.id, item)
+    }
+    return map
+  }, [attributionQuery.data, directoryQuery.data])
 
   const leaveTypeOptions = useMemo(
     () => buildLeaveTypeOptions(leaves),
@@ -190,7 +206,7 @@ function EmployeeLeaveHistoryContent({
   const inspectLeave = useCallback(
     (leave: LeaveRecord) => {
       const reviewerName = leave.approved_by
-        ? formatUserAttribution(leave.approved_by, reviewersById, 'N/A')
+        ? formatUserAttribution(leave.approved_by, attributionById, 'N/A')
         : undefined
       const canReview = canReviewLeaveRequest(user, leave, employee)
       const canArchive = canArchiveLeaveRequest(user, leave)
@@ -214,8 +230,8 @@ function EmployeeLeaveHistoryContent({
       })
     },
     [
+      attributionById,
       employee,
-      reviewersById,
       user,
       openDrawer,
       openDecisionDialog,
@@ -335,7 +351,7 @@ function EmployeeLeaveHistoryContent({
             <>
               <p className="font-medium text-foreground">
                 {leave.approved_by
-                  ? formatUserAttribution(leave.approved_by, reviewersById, 'N/A')
+                  ? formatUserAttribution(leave.approved_by, attributionById, 'N/A')
                   : 'Reviewed'}
               </p>
               <p className="text-[11px] text-muted-foreground tabular-nums">

@@ -213,6 +213,40 @@ export function buildTimeLogCsvRows(
   ]);
 }
 
+export function buildCrmCsvRows(
+  leads: readonly {
+    id: string;
+    short_code?: string | null;
+    prospect_name: string;
+    stage: string;
+    source: string | null;
+    next_followup_at: string | null;
+    created_at: string;
+    assigned_by?: string | null;
+    owner_id: string;
+  }[],
+  employeesById: ReadonlyMap<string, AttributionUser>,
+): Array<Array<string | number | boolean | null>> {
+  return leads.map((l) => {
+    const assignedBy = getUserAttributionParts(l.assigned_by, employeesById, 'N/A');
+    const assignedTo = getUserAttributionParts(l.owner_id, employeesById, 'N/A');
+    return [
+      formatShortCode('LED', l.id, l.short_code),
+      l.prospect_name,
+      l.stage,
+      l.source ?? '',
+      toKolkataDateString(l.next_followup_at),
+      toKolkataDateString(l.created_at),
+      assignedBy.name,
+      assignedBy.employeeId,
+      assignedBy.position,
+      assignedTo.name,
+      assignedTo.employeeId,
+      assignedTo.position,
+    ];
+  });
+}
+
 export function buildTaskCsvRows(
   tasks: readonly {
     id: string;

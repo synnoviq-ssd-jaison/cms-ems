@@ -16,6 +16,7 @@ export interface LeadRecord {
   source: string | null
   stage: DbLeadStage
   owner_id: string
+  assigned_by?: string | null
   next_followup_at: string | null
   next_action: string | null
   outcome: string | null
@@ -60,7 +61,7 @@ function extractLeadRow(
 }
 
 const LEAD_COLUMNS =
-  'id, short_code, client_id, prospect_name, country, title, source, stage, owner_id, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
+  'id, short_code, client_id, prospect_name, country, title, source, stage, owner_id, assigned_by, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
 
 export async function listLeads(filters: LeadFilters = {}): Promise<LeadRecord[]> {
   let query = supabase

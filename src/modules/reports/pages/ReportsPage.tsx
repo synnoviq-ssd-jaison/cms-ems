@@ -5,7 +5,7 @@ import type { AttributionUser } from '@/lib/user-attribution';
 import { useAuth } from '@/modules/auth';
 import { formatHoursAsHoursMinutes } from '@/modules/time-logs';
 import { useTasks } from '@/modules/tasks/hooks/useTasks';
-import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory';
+import { useUserAttributionDirectory } from '@/modules/users/hooks/useEmployeeDirectory';
 import {
   useCapacityLeaveReport,
   useCommercialReport,
@@ -27,10 +27,10 @@ import {
 } from '../services/reports.service';
 import {
   buildCapacityLeaveCsvRows,
+  buildCrmCsvRows,
   buildCsvContent,
   buildTaskCsvRows,
   buildTimeLogCsvRows,
-  toKolkataDateString,
 } from '../utils/reports.utils';
 
 const CATEGORY_LABELS: Record<ReportCategory, string> = {
@@ -140,17 +140,15 @@ export function ReportsPage() {
   const capacityQuery = useCapacityLeaveReport(userId, role, filters, activeCategory);
   const financeQuery = useFinanceReport(userId, role, activeCategory);
   const commercialQuery = useCommercialReport(userId, role, filters, activeCategory);
-  const directoryQuery = useDirectoryEmployees(
-    {},
-    {
-      enabled: Boolean(
-        userId &&
-          (activeCategory === 'tasks' ||
-            activeCategory === 'time-logs' ||
-            activeCategory === 'capacity-leaves'),
-      ),
-    },
-  );
+  const directoryQuery = useUserAttributionDirectory({
+    enabled: Boolean(
+      userId &&
+        (activeCategory === 'crm' ||
+          activeCategory === 'tasks' ||
+          activeCategory === 'time-logs' ||
+          activeCategory === 'capacity-leaves'),
+    ),
+  });
   const lookupTasksQuery = useTasks(
     {},
     { enabled: Boolean(userId && activeCategory === 'time-logs') },
@@ -195,15 +193,21 @@ export function ReportsPage() {
     let rows: Array<Array<string | number | boolean | null>> = [];
 
     if (activeCategory === 'crm' && crmQuery.data) {
-      headers = ['Code', 'Prospect', 'Stage', 'Source', 'Follow-up Date', 'Created At'];
-      rows = crmQuery.data.leads.map((l) => [
-        formatShortCode('LED', l.id),
-        l.prospect_name,
-        l.stage,
-        l.source ?? '',
-        toKolkataDateString(l.next_followup_at),
-        toKolkataDateString(l.created_at),
-      ]);
+      headers = [
+        'Code',
+        'Prospect',
+        'Stage',
+        'Source',
+        'Follow-up Date',
+        'Created At',
+        'Assigned By Name',
+        'Assigned By Employee ID',
+        'Assigned By Position',
+        'Assigned To Name',
+        'Assigned To Employee ID',
+        'Assigned To Position',
+      ];
+      rows = buildCrmCsvRows(crmQuery.data.leads, employeesById);
     } else if (activeCategory === 'projects' && projectsQuery.data) {
       headers = ['Code', 'Name', 'Status', 'Start Date', 'Target End'];
       rows = projectsQuery.data.projects.map((p) => [

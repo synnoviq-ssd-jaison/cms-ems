@@ -6,7 +6,10 @@ import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { commitDraftAttachments, type DraftAttachment } from '@/lib/attachments'
 import { Button } from '@/components/ui/button'
 import { formatShortCode } from '@/lib/business-codes'
-import { formatUserAttribution } from '@/lib/user-attribution'
+import {
+  formatUserAttribution,
+  type AttributionUser,
+} from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import { useProjects } from '@/modules/projects'
 import {
@@ -25,7 +28,10 @@ import {
   validateCreateTaskInput,
   validateUpdateTaskInput,
 } from '@/modules/tasks/utils/task-helpers'
-import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import {
+  useDirectoryEmployees,
+  useUserAttributionDirectory,
+} from '@/modules/users/hooks/useEmployeeDirectory'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 
 export function TasksPage() {
@@ -70,6 +76,7 @@ export function TasksPage() {
 
   const projectsQuery = useProjects()
   const directoryQuery = useDirectoryEmployees({})
+  const attributionQuery = useUserAttributionDirectory()
   const tasksQuery = useTasks({
     search,
     projectId,
@@ -123,6 +130,16 @@ export function TasksPage() {
     }
     return map
   }, [employees])
+  const attributionById = useMemo(() => {
+    const map = new Map<string, AttributionUser>()
+    for (const entry of attributionQuery.data ?? []) {
+      map.set(entry.id, entry)
+    }
+    for (const emp of employees) {
+      map.set(emp.id, emp)
+    }
+    return map
+  }, [attributionQuery.data, employees])
   const activeEmployees = useMemo(
     () => employees.filter((emp) => emp.is_active),
     [employees],
@@ -534,8 +551,8 @@ export function TasksPage() {
             </thead>
             <tbody className="divide-y">
               {tasks.map((task) => {
-                const assignedByLabel = formatUserAttribution(task.assigned_by, employeesById, 'N/A')
-                const assignedToLabel = formatUserAttribution(task.assignee_id, employeesById, 'N/A')
+                const assignedByLabel = formatUserAttribution(task.assigned_by, attributionById, 'N/A')
+                const assignedToLabel = formatUserAttribution(task.assignee_id, attributionById, 'N/A')
                 return (
                   <tr key={task.id} className="align-middle hover:bg-muted/30">
                     <td className="max-w-xs px-4 py-3">

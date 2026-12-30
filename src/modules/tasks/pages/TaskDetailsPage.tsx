@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { formatUserAttribution } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
-import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import { useUserAttributionDirectory } from '@/modules/users/hooks/useEmployeeDirectory'
 import { useTask } from '@/modules/tasks/hooks/useTasks'
 import {
   ActiveTimerBar,
@@ -32,7 +32,7 @@ export function TaskDetailsPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
   const taskQuery = useTask(id)
-  const employeesQuery = useDirectoryEmployees({})
+  const employeesQuery = useUserAttributionDirectory()
   const activeTimerQuery = useActiveTimer(user?.id)
   const startTimerMutation = useStartTimerMutation(user?.id)
   const employeesById = useMemo(

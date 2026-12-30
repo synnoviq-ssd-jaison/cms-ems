@@ -14,8 +14,6 @@ import {
   LogIn,
   LogOut,
   Menu,
-  PanelRight,
-  PanelRightClose,
   PauseCircle,
   RefreshCw,
   Search,
@@ -25,7 +23,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useLayoutContext } from '@/components/layout/layout-context'
 import { AttendanceNavbarIndicator } from '@/modules/attendance'
 import { useAuth } from '@/modules/auth'
 import {
@@ -103,7 +100,6 @@ export interface TopNavbarProps {
 export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
   const location = useLocation()
   const navigate = useNavigate()
-  const { isDrawerOpen, toggleDrawer } = useLayoutContext()
 
   const [quickSearch, setQuickSearch] = useState('')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -442,23 +438,6 @@ export function TopNavbar({ onOpenMobileSidebar }: TopNavbarProps) {
             </div>
           ) : null}
         </div>
-
-        {/* Context drawer toggle */}
-        <Button
-          type="button"
-          variant={isDrawerOpen ? 'secondary' : 'ghost'}
-          size="icon"
-          onClick={toggleDrawer}
-          aria-label={isDrawerOpen ? 'Close context drawer' : 'Open context drawer'}
-          aria-expanded={isDrawerOpen}
-          title={isDrawerOpen ? 'Close context drawer' : 'Open context drawer'}
-        >
-          {isDrawerOpen ? (
-            <PanelRightClose className="size-4" />
-          ) : (
-            <PanelRight className="size-4" />
-          )}
-        </Button>
 
         {/* Profile menu */}
         <div ref={profileRef} className="relative">

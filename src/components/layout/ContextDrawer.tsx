@@ -1,33 +1,7 @@
 import { useEffect } from 'react'
-import { Info, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLayoutContext } from '@/components/layout/layout-context'
-
-function DefaultDrawerBody() {
-  return (
-    <div className="space-y-4 text-xs leading-relaxed text-muted-foreground">
-      <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3">
-        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground" />
-        <div className="space-y-1">
-          <p className="font-medium text-foreground">Context Drawer Ready</p>
-          <p>
-            Select a record in Leads, Clients, or Employee Directory to inspect
-            details and local activity history here.
-          </p>
-        </div>
-      </div>
-
-      <div className="space-y-2 rounded-lg border border-border p-3">
-        <p className="font-medium text-foreground">Integration Notes</p>
-        <ul className="list-disc space-y-1 pl-4">
-          <li>All records shown are synthetic mock data.</li>
-          <li>Changes persist only in local browser memory.</li>
-          <li>Auth and Supabase persistence are intentionally decoupled.</li>
-        </ul>
-      </div>
-    </div>
-  )
-}
 
 export function ContextDrawer() {
   const { isDrawerOpen, drawerPayload, closeDrawer } = useLayoutContext()
@@ -43,13 +17,12 @@ export function ContextDrawer() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isDrawerOpen, closeDrawer])
 
-  if (!isDrawerOpen) {
+  if (!isDrawerOpen || !drawerPayload) {
     return null
   }
 
-  const title = drawerPayload?.title ?? 'Context Panel'
-  const subtitle =
-    drawerPayload?.subtitle ?? 'Contextual details & synthetic notes'
+  const title = drawerPayload.title
+  const subtitle = drawerPayload.subtitle ?? ''
 
   return (
     <>
@@ -85,7 +58,7 @@ export function ContextDrawer() {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {drawerPayload?.content ?? <DefaultDrawerBody />}
+          {drawerPayload.content}
         </div>
       </aside>
     </>

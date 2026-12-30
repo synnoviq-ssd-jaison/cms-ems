@@ -14,6 +14,8 @@ export type DbLeadStage = z.infer<typeof leadStageSchema>
 export const createLeadSchema = z.object({
   client_id: z.string().uuid().nullable().optional(),
   prospect_name: z.string().trim().min(2, 'Prospect name is required.'),
+  contact_email: z.string().trim().email('Enter a valid email address.').nullable().optional(),
+  contact_phone: z.string().trim().nullable().optional(),
   country: z.string().trim().nullable().optional(),
   title: z.string().trim().min(2, 'Lead title is required.'),
   source: z.string().trim().nullable().optional(),

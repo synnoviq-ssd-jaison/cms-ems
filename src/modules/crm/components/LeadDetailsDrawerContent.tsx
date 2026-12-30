@@ -202,6 +202,23 @@ export function LeadDetailsDrawerContent({
         </div>
       </div>
 
+      {lead.contact_email || lead.contact_phone ? (
+        <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
+          <div className="rounded-lg border border-border p-2.5">
+            <p className="text-muted-foreground">Contact Email</p>
+            <p className="mt-0.5 truncate font-medium text-foreground">
+              {lead.contact_email || '—'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-border p-2.5">
+            <p className="text-muted-foreground">Contact Number</p>
+            <p className="mt-0.5 font-medium text-foreground tabular-nums">
+              {lead.contact_phone || '—'}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {lead.next_action || lead.outcome ? (
         <div className="space-y-2 rounded-lg border border-border p-3 text-xs">
           {lead.next_action ? (

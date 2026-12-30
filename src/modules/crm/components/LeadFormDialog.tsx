@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AlertCircle, Loader2, RotateCcw } from 'lucide-react'
@@ -16,9 +16,11 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormField } from '@/components/shared/FormField'
+import { PhoneInput } from '@/components/shared/PhoneInput'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import type { DraftAttachment } from '@/lib/attachments'
+import { optionalPhoneSchema } from '@/lib/phone'
 import {
   LEAD_SOURCE_OPTIONS,
   LEAD_STAGE_LABELS,
@@ -43,6 +45,14 @@ const leadFormFieldsSchema = z.object({
     .string()
     .trim()
     .min(2, 'Prospect name must be at least 2 characters.'),
+  contact_email: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === '' || z.string().email().safeParse(val).success,
+      'Enter a valid email address.',
+    ),
+  contact_phone: optionalPhoneSchema('IN'),
   client_id: z.string().optional(),
   country: z.string().trim().optional(),
   source: z.string().trim().optional(),
@@ -63,6 +73,7 @@ const leadFormFieldsSchema = z.object({
   outcome: z.string().trim().optional(),
 })
 
+type LeadFormInput = z.input<typeof leadFormFieldsSchema>
 type LeadFormFields = z.infer<typeof leadFormFieldsSchema>
 
 function getKolkataTimeString(value: string | null): string {
@@ -77,11 +88,13 @@ function getKolkataTimeString(value: string | null): string {
   }).format(d)
 }
 
-function toFormValues(lead: LeadRecord | null, defaultOwnerId: string = ''): LeadFormFields {
+function toFormValues(lead: LeadRecord | null, defaultOwnerId: string = ''): LeadFormInput {
   if (!lead) {
     return {
       title: '',
       prospect_name: '',
+      contact_email: '',
+      contact_phone: '',
       client_id: '',
       country: '',
       source: LEAD_SOURCE_OPTIONS[0],
@@ -96,6 +109,8 @@ function toFormValues(lead: LeadRecord | null, defaultOwnerId: string = ''): Lea
   return {
     title: lead.title,
     prospect_name: lead.prospect_name,
+    contact_email: lead.contact_email ?? '',
+    contact_phone: lead.contact_phone ?? '',
     client_id: lead.client_id ?? '',
     country: lead.country ?? '',
     source: lead.source ?? '',
@@ -158,7 +173,7 @@ export function LeadFormDialog({
     handleSubmit,
     reset,
     formState: { errors, isDirty, isSubmitting },
-  } = useForm<LeadFormFields>({
+  } = useForm<LeadFormInput, unknown, LeadFormFields>({
     resolver: zodResolver(leadFormFieldsSchema),
     mode: 'onTouched',
     defaultValues: toFormValues(editingLead, user?.id ?? ''),
@@ -197,6 +212,8 @@ export function LeadFormDialog({
       const payload: CreateLeadPayload = {
         title: values.title.trim(),
         prospect_name: values.prospect_name.trim(),
+        contact_email: values.contact_email.trim() || null,
+        contact_phone: values.contact_phone?.trim() || null,
         client_id: values.client_id ? values.client_id : null,
         country: values.country?.trim() || null,
         source: values.source?.trim() || null,
@@ -303,6 +320,43 @@ export function LeadFormDialog({
                   placeholder="e.g. India"
                   disabled={isSubmitting}
                   {...register('country')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-contact-email"
+                label="Contact Email"
+                error={errors.contact_email?.message}
+              >
+                <Input
+                  id="lead-contact-email"
+                  type="email"
+                  placeholder="contact@company.example"
+                  disabled={isSubmitting}
+                  aria-invalid={errors.contact_email ? 'true' : 'false'}
+                  {...register('contact_email')}
+                />
+              </FormField>
+
+              <FormField
+                id="lead-contact-phone"
+                label="Contact Number"
+                error={errors.contact_phone?.message}
+              >
+                <Controller
+                  name="contact_phone"
+                  control={control}
+                  render={({ field }) => (
+                    <PhoneInput
+                      id="lead-contact-phone"
+                      name={field.name}
+                      value={field.value ?? ''}
+                      onChange={(nextValue) => field.onChange(nextValue)}
+                      onBlur={field.onBlur}
+                      disabled={isSubmitting}
+                      aria-invalid={errors.contact_phone ? 'true' : 'false'}
+                    />
+                  )}
                 />
               </FormField>
 

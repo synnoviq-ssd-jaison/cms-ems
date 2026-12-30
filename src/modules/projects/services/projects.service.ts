@@ -104,7 +104,16 @@ export async function getProjectById(id: string): Promise<ProjectRecord> {
     .single()
 
   if (error || !data) {
-    throw new ProjectsModuleError('NOT_FOUND', error?.message ?? 'Project not found.')
+    const rawMsg = error?.message ?? ''
+    const isMissing =
+      error?.code === 'PGRST116' ||
+      rawMsg.includes('Cannot coerce the result to a single JSON object')
+    throw new ProjectsModuleError(
+      'NOT_FOUND',
+      isMissing
+        ? 'Project not found or may have been archived.'
+        : rawMsg || 'Project not found.',
+    )
   }
 
   return extractProjectRow(data, 'NOT_FOUND', 'Project not found.')

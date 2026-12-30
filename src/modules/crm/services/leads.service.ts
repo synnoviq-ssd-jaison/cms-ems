@@ -11,6 +11,8 @@ export interface LeadRecord {
   short_code?: string | null
   client_id: string | null
   prospect_name: string
+  contact_email?: string | null
+  contact_phone?: string | null
   country: string | null
   title: string
   source: string | null
@@ -61,7 +63,7 @@ function extractLeadRow(
 }
 
 const LEAD_COLUMNS =
-  'id, short_code, client_id, prospect_name, country, title, source, stage, owner_id, assigned_by, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
+  'id, short_code, client_id, prospect_name, contact_email, contact_phone, country, title, source, stage, owner_id, assigned_by, next_followup_at, next_action, outcome, proposal_url, proposal_version, deleted_at, created_at, updated_at'
 
 export async function listLeads(filters: LeadFilters = {}): Promise<LeadRecord[]> {
   let query = supabase
@@ -124,6 +126,8 @@ export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> 
     .insert({
       client_id: input.client_id ?? null,
       prospect_name: input.prospect_name.trim(),
+      contact_email: input.contact_email?.trim() || null,
+      contact_phone: input.contact_phone?.trim() || null,
       country: input.country?.trim() || null,
       title: input.title.trim(),
       source: input.source?.trim() || null,
@@ -150,6 +154,8 @@ export async function updateLead(id: string, input: UpdateLeadPayload): Promise<
   const payload: Record<string, unknown> = {}
   if (input.client_id !== undefined) payload.client_id = input.client_id
   if (input.prospect_name !== undefined) payload.prospect_name = input.prospect_name.trim()
+  if (input.contact_email !== undefined) payload.contact_email = input.contact_email?.trim() || null
+  if (input.contact_phone !== undefined) payload.contact_phone = input.contact_phone?.trim() || null
   if (input.country !== undefined) payload.country = input.country?.trim() || null
   if (input.title !== undefined) payload.title = input.title.trim()
   if (input.source !== undefined) payload.source = input.source?.trim() || null

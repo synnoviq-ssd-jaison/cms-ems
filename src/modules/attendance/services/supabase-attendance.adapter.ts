@@ -81,13 +81,19 @@ function mapShiftState(
   return 'active'
 }
 
-function mapCalendarStatus(dailyStatus: string | null | undefined): AttendanceCalendarStatus | null {
+function mapCalendarStatus(
+  dailyStatus: string | null | undefined,
+  options?: { checkedInAt?: string | null; lateMins?: number | null },
+): AttendanceCalendarStatus | null {
   if (dailyStatus === 'present') return 'present'
   if (dailyStatus === 'half_day') return 'half_day'
   if (dailyStatus === 'late_short_hours' || dailyStatus === 'short_hours' || dailyStatus === 'late') {
     return 'late_short_hours'
   }
   if (dailyStatus === 'absent') return 'uninformed_absence'
+  if (dailyStatus === 'pending' && options?.checkedInAt) {
+    return (options.lateMins ?? 0) > 0 ? 'late_short_hours' : 'present'
+  }
   return null
 }
 
@@ -396,7 +402,10 @@ export const supabaseAttendanceAdapter: AttendanceApiAdapter = {
         lateByMinutes: dto.lateByMinutes,
         overBreakCount: breaks.filter((b) => b.is_over_break).length,
         totalBreakMinutes: dto.totalBreakMinutes,
-        status: mapCalendarStatus(session?.daily_status),
+        status: mapCalendarStatus(session?.daily_status, {
+          checkedInAt: session?.check_in_at,
+          lateMins: session?.late_mins,
+        }),
         serverTime,
       },
       events: buildEventsFromSession(employeeId, session, breaks),
@@ -436,7 +445,7 @@ export const supabaseAttendanceAdapter: AttendanceApiAdapter = {
     const [{ data: sessions }, { data: leaves }] = await Promise.all([
       supabase
         .from('attendance_sessions')
-        .select('work_date, net_worked_mins, late_mins, over_break_mins, daily_status')
+        .select('work_date, check_in_at, check_out_at, net_worked_mins, late_mins, over_break_mins, daily_status')
         .eq('user_id', employeeId)
         .gte('work_date', startDate)
         .lte('work_date', endDate),
@@ -453,6 +462,8 @@ export const supabaseAttendanceAdapter: AttendanceApiAdapter = {
     const records: MonthlyCalendarRecord[] = []
     for (const s of (sessions ?? []) as Array<{
       work_date: string
+      check_in_at: string | null
+      check_out_at: string | null
       net_worked_mins: number
       late_mins: number
       over_break_mins: number
@@ -460,8 +471,12 @@ export const supabaseAttendanceAdapter: AttendanceApiAdapter = {
     }>) {
       records.push({
         date: s.work_date,
-        status: mapCalendarStatus(s.daily_status),
-        netWorkedMinutes: s.net_worked_mins,
+        status: mapCalendarStatus(s.daily_status, {
+          checkedInAt: s.check_in_at,
+          lateMins: s.late_mins,
+        }),
+        netWorkedMinutes:
+          s.check_out_at || s.net_worked_mins > 0 ? s.net_worked_mins : null,
         isLateLogin: s.late_mins > 0,
         overBreakCount: s.over_break_mins > 0 ? 1 : 0,
       })

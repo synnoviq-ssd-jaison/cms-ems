@@ -445,4 +445,27 @@ describe('reports schemas, utils, and calculations', () => {
     expect(cap.totalDailyCapacityMinutes).toBe(3430);
     expect(formatMinutesAsHoursMinutes(cap.totalDailyCapacityMinutes)).toBe('57:10 hrs');
   });
+
+  it('includes full-month and full-week upcoming leaves in Capacity & Leaves report', () => {
+    const today = getKolkataTodayString();
+    const [y, m] = today.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const currentMonthEnd = `${today.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`;
+    const cap = computeCapacityLeaveReport(
+      [{ id: 'u1', department: 'Engineering', is_active: true, daily_capacity_hrs: 8 } as never],
+      [
+        {
+          id: 'lv-future-month',
+          user_id: 'u1',
+          leave_type: 'casual',
+          status: 'approved',
+          start_date: currentMonthEnd,
+          end_date: currentMonthEnd,
+        } as never,
+      ],
+      { preset: 'month' },
+    );
+    expect(cap.approvedLeaves).toBe(1);
+    expect(cap.leaves).toHaveLength(1);
+  });
 });

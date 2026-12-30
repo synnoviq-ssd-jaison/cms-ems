@@ -363,12 +363,42 @@ export function computeTimeLogReport(
   };
 }
 
+function getCapacityLeaveBounds(filters: ReportFilters): {
+  startDate: string;
+  endDate: string;
+} {
+  const bounds = getKolkataDateBounds(filters.preset, filters.startDate, filters.endDate);
+  if (filters.preset === 'month') {
+    const [yearStr, monthStr] = bounds.startDate.split('-');
+    const year = Number(yearStr);
+    const month = Number(monthStr);
+    if (Number.isInteger(year) && Number.isInteger(month) && month >= 1 && month <= 12) {
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      return {
+        startDate: bounds.startDate,
+        endDate: `${yearStr}-${monthStr}-${String(lastDay).padStart(2, '0')}`,
+      };
+    }
+  }
+  if (filters.preset === 'week') {
+    const mondayUtc = new Date(`${bounds.startDate}T00:00:00Z`);
+    if (!Number.isNaN(mondayUtc.getTime())) {
+      const sundayUtc = new Date(mondayUtc.getTime() + 6 * 86_400_000);
+      return {
+        startDate: bounds.startDate,
+        endDate: sundayUtc.toISOString().slice(0, 10),
+      };
+    }
+  }
+  return bounds;
+}
+
 export function computeCapacityLeaveReport(
   employees: UserProfile[],
   leaves: LeaveRecord[],
   filters: ReportFilters,
 ): CapacityLeaveReportSummary {
-  const bounds = getKolkataDateBounds(filters.preset, filters.startDate, filters.endDate);
+  const bounds = getCapacityLeaveBounds(filters);
 
   const normalizedDepartmentFilter = filters.department?.trim().toLowerCase();
 

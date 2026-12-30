@@ -134,7 +134,7 @@ describe('role-based sidebar navigation', () => {
       ])
     }
 
-    const employeeEntries = getNavEntriesForRole('employee', true)
+    const employeeEntries = getNavEntriesForRole('employee', true, 'emp-123')
     const empTasks = employeeEntries.find((e) => e.type === 'group' && e.id === 'tasks')
     const empDir = employeeEntries.find(
       (e) => e.type === 'group' && e.id === 'employee-directory',
@@ -144,9 +144,10 @@ describe('role-based sidebar navigation', () => {
     }
     if (empDir?.type === 'group') {
       expect(empDir.items.map((i) => i.label)).toEqual([
-        'Employee Directory',
+        'Employee Profile',
         'Leave Management',
       ])
+      expect(empDir.items[0]?.to).toBe('/employees/emp-123')
     }
   })
 })

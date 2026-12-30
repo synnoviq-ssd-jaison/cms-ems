@@ -232,7 +232,13 @@ export const NAV_STRUCTURE: readonly NavEntry[] = [
         label: 'Employee Directory',
         to: '/employees',
         icon: Contact,
-        roles: ['director', 'system_manager', 'dept_lead', 'employee'],
+        roles: ['director', 'system_manager', 'dept_lead'],
+      },
+      {
+        label: 'Employee Profile',
+        to: '/employees',
+        icon: Contact,
+        roles: ['employee'],
       },
       {
         label: 'Leave Management',
@@ -310,6 +316,7 @@ export function getNavItemsForRole(
 export function getNavEntriesForRole(
   role: UserRole | undefined | null,
   isActive: boolean = true,
+  userId?: string | null,
 ): NavEntry[] {
   if (!role || !isActive || !VALID_ROLES.includes(role)) {
     return []
@@ -320,7 +327,13 @@ export function getNavEntriesForRole(
       return entry.roles.includes(role) ? [entry] : []
     }
 
-    const authorizedItems = entry.items.filter((child) => child.roles.includes(role))
+    const authorizedItems = entry.items
+      .filter((child) => child.roles.includes(role))
+      .map((child) =>
+        child.label === 'Employee Profile' && userId
+          ? { ...child, to: `/employees/${userId}` }
+          : child,
+      )
     if (authorizedItems.length === 0) {
       return []
     }

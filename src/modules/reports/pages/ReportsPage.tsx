@@ -395,7 +395,7 @@ export function ReportsPage() {
           </div>
         ) : null}
 
-        {activeCategory === 'capacity-leaves' ? (
+        {activeCategory === 'capacity-leaves' && role !== 'employee' ? (
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="report-dept">
               Department
@@ -512,8 +512,10 @@ export function ReportsPage() {
         </div>
       ) : activeCategory === 'capacity-leaves' && capacityQuery.data ? (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <KpiCard label="Active Employees" value={capacityQuery.data.activeEmployees} />
+          <div className={`grid gap-4 sm:grid-cols-2 ${role === 'employee' ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
+            {role !== 'employee' ? (
+              <KpiCard label="Active Employees" value={capacityQuery.data.activeEmployees} />
+            ) : null}
             <KpiCard label="Daily Capacity" value={formatHoursAsHoursMinutes(capacityQuery.data.totalDailyCapacityHours)} />
             <KpiCard label="Pending Leaves" value={capacityQuery.data.pendingLeaves} />
             <KpiCard label="Approved Leaves" value={capacityQuery.data.approvedLeaves} />

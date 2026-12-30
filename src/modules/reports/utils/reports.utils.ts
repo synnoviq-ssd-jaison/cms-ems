@@ -322,3 +322,21 @@ export function buildCapacityLeaveCsvRows(
     ];
   });
 }
+
+export const CAPACITY_MINUTES_PER_EMPLOYEE = 8 * 60 + 10; // 490 minutes (8h 10m)
+
+export function computeDailyCapacityMinutes(activeEmployeeCount: number): number {
+  const safeCount = Math.max(0, Math.floor(Number(activeEmployeeCount) || 0));
+  return safeCount * CAPACITY_MINUTES_PER_EMPLOYEE;
+}
+
+export function formatMinutesAsHoursMinutes(totalMinutes: number | null | undefined): string {
+  const safeMinutes = Math.max(0, Math.round(Number(totalMinutes ?? 0) || 0));
+  const hours = Math.floor(safeMinutes / 60);
+  const minutes = safeMinutes % 60;
+  return `${hours}:${String(minutes).padStart(2, '0')} hrs`;
+}
+
+export function formatDailyCapacityFromEmployees(activeEmployeeCount: number): string {
+  return formatMinutesAsHoursMinutes(computeDailyCapacityMinutes(activeEmployeeCount));
+}

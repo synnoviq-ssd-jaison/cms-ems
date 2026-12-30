@@ -31,6 +31,7 @@ import {
   buildCsvContent,
   buildTaskCsvRows,
   buildTimeLogCsvRows,
+  formatMinutesAsHoursMinutes,
 } from '../utils/reports.utils';
 
 const CATEGORY_LABELS: Record<ReportCategory, string> = {
@@ -520,7 +521,7 @@ export function ReportsPage() {
             {role !== 'employee' ? (
               <KpiCard label="Active Employees" value={capacityQuery.data.activeEmployees} />
             ) : null}
-            <KpiCard label="Daily Capacity" value={formatHoursAsHoursMinutes(capacityQuery.data.totalDailyCapacityHours)} />
+            <KpiCard label="Daily Capacity" value={formatMinutesAsHoursMinutes(capacityQuery.data.totalDailyCapacityMinutes)} />
             <KpiCard label="Pending Leaves" value={capacityQuery.data.pendingLeaves} />
             <KpiCard label="Approved Leaves" value={capacityQuery.data.approvedLeaves} />
             <KpiCard label="Rejected Leaves" value={capacityQuery.data.rejectedLeaves} />

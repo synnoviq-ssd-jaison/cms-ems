@@ -28,6 +28,7 @@ import { listDirectoryEmployees } from '@/modules/users/services/employee-capaci
 import { listEmployees } from '@/modules/users/services/users.service';
 import type { ReportCategory, ReportFilters } from '../schemas/reports.schemas';
 import {
+  computeDailyCapacityMinutes,
   getKolkataDateBounds,
   getKolkataTodayString,
   isDateInRange,
@@ -88,6 +89,7 @@ export interface TimeLogReportSummary {
 export interface CapacityLeaveReportSummary {
   activeEmployees: number;
   totalDailyCapacityHours: number;
+  totalDailyCapacityMinutes: number;
   departmentDistribution: DistributionItem[];
   pendingLeaves: number;
   approvedLeaves: number;
@@ -426,6 +428,7 @@ export function computeCapacityLeaveReport(
   return {
     activeEmployees: activeEmployees.length,
     totalDailyCapacityHours,
+    totalDailyCapacityMinutes: computeDailyCapacityMinutes(activeEmployees.length),
     departmentDistribution: buildDistribution(deptCounts, activeEmployees.length),
     pendingLeaves,
     approvedLeaves,

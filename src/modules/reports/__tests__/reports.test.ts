@@ -15,8 +15,12 @@ import {
   buildCapacityLeaveCsvRows,
   buildCsvContent,
   buildTimeLogCsvRows,
+  CAPACITY_MINUTES_PER_EMPLOYEE,
+  computeDailyCapacityMinutes,
   countCompanyWorkingDays,
+  formatDailyCapacityFromEmployees,
   formatKolkataBusinessDate,
+  formatMinutesAsHoursMinutes,
   getKolkataDateBounds,
   getKolkataTodayString,
   isCompanyWorkingDay,
@@ -416,5 +420,29 @@ describe('reports schemas, utils, and calculations', () => {
 
   it('prepends UTF-8 BOM to exported CSV blobs for spreadsheet encoding compatibility', () => {
     expect(reportsPageSource).toContain("new Blob([`\\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })");
+  });
+
+  it('computes and formats Daily Capacity using exact integer minutes (490 mins per active employee)', () => {
+    expect(CAPACITY_MINUTES_PER_EMPLOYEE).toBe(490);
+    expect(computeDailyCapacityMinutes(0)).toBe(0);
+    expect(computeDailyCapacityMinutes(1)).toBe(490);
+    expect(computeDailyCapacityMinutes(7)).toBe(3430);
+
+    expect(formatMinutesAsHoursMinutes(0)).toBe('0:00 hrs');
+    expect(formatDailyCapacityFromEmployees(1)).toBe('8:10 hrs');
+    expect(formatDailyCapacityFromEmployees(6)).toBe('49:00 hrs');
+    expect(formatDailyCapacityFromEmployees(7)).toBe('57:10 hrs');
+    expect(formatDailyCapacityFromEmployees(8)).toBe('65:20 hrs');
+
+    const sevenEmployees = Array.from({ length: 7 }, (_, i) => ({
+      id: `emp-${i}`,
+      department: 'Engineering',
+      is_active: true,
+      daily_capacity_hrs: i === 0 ? 8 : 8.17,
+    })) as never[];
+    const cap = computeCapacityLeaveReport(sevenEmployees, [], { preset: 'month' });
+    expect(cap.activeEmployees).toBe(7);
+    expect(cap.totalDailyCapacityMinutes).toBe(3430);
+    expect(formatMinutesAsHoursMinutes(cap.totalDailyCapacityMinutes)).toBe('57:10 hrs');
   });
 });

@@ -1,3 +1,5 @@
+import { formatShortCode } from '@/lib/business-codes';
+import { getUserAttributionParts, type AttributionUser } from '@/lib/user-attribution';
 import type { DatePreset } from '../schemas/reports.schemas';
 
 export interface DateBounds {
@@ -211,27 +213,74 @@ export function buildTimeLogCsvRows(
   ]);
 }
 
+export function buildTaskCsvRows(
+  tasks: readonly {
+    id: string;
+    short_code?: string | null;
+    title: string;
+    status: string;
+    priority: string;
+    due_date: string | null;
+    est_hours: number | null;
+    assigned_by?: string | null;
+    assignee_id: string;
+  }[],
+  employeesById: ReadonlyMap<string, AttributionUser>,
+): Array<Array<string | number | boolean | null>> {
+  return tasks.map((t) => {
+    const assignedBy = getUserAttributionParts(t.assigned_by, employeesById, 'N/A');
+    const assignedTo = getUserAttributionParts(t.assignee_id, employeesById, 'N/A');
+    return [
+      formatShortCode('TSK', t.id, t.short_code),
+      t.title,
+      t.status,
+      t.priority,
+      t.due_date ?? '',
+      t.est_hours ?? '',
+      assignedBy.name,
+      assignedBy.employeeId,
+      assignedBy.position,
+      assignedTo.name,
+      assignedTo.employeeId,
+      assignedTo.position,
+    ];
+  });
+}
+
 export function buildCapacityLeaveCsvRows(
   leaves: readonly {
     id: string;
+    short_code?: string | null;
     user_id: string;
+    approved_by?: string | null;
     leave_type: string;
     status: string;
     start_date: string;
     end_date: string;
   }[],
-  employeesById: ReadonlyMap<string, { full_name: string; department?: string }>,
+  employeesById: ReadonlyMap<string, AttributionUser>,
 ): Array<Array<string | number | boolean | null>> {
   return leaves.map((leave) => {
-    const employee = employeesById.get(leave.user_id);
+    const applicant = getUserAttributionParts(leave.user_id, employeesById, 'N/A');
+    const actionedBy = getUserAttributionParts(
+      leave.approved_by,
+      employeesById,
+      leave.status === 'pending' ? 'Pending' : 'N/A',
+    );
+    const department = employeesById.get(leave.user_id)?.department ?? '';
     return [
-      leave.id,
-      employee?.full_name ?? leave.user_id,
-      employee?.department ?? '',
+      formatShortCode('LV', leave.id, leave.short_code),
+      applicant.name,
+      applicant.employeeId,
+      applicant.position,
+      department,
       leave.leave_type,
       leave.status,
       leave.start_date,
       leave.end_date,
+      actionedBy.name,
+      actionedBy.employeeId,
+      actionedBy.position,
     ];
   });
 }

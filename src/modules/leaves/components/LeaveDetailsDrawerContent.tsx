@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { formatId, ID_PREFIXES } from '@/utils/formatId'
+import { formatUserRoleLabel } from '@/lib/user-attribution'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { useLeave } from '@/modules/leaves/hooks/useLeaves'
@@ -166,7 +167,10 @@ export function LeaveDetailsDrawerContent({
 
         <div className="flex items-center gap-2 text-muted-foreground">
           <Building2 aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>{employee?.department || 'Department unavailable'}</span>
+          <span>
+            {employee?.department || 'Department unavailable'} ·{' '}
+            {formatUserRoleLabel(employee?.role)}
+          </span>
         </div>
 
         {employee ? (

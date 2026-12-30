@@ -24,6 +24,7 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { formatShortCode } from '@/lib/business-codes'
+import { formatUserAttribution, getUserAttributionParts } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import {
   useLeaves,
@@ -219,7 +220,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
     (leave: LeaveRecord) => {
       const employee = employeesById.get(leave.user_id)
       const reviewerName = leave.approved_by
-        ? (employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by)
+        ? formatUserAttribution(leave.approved_by, employeesById, 'N/A')
         : undefined
       const canReview = canReviewLeaveRequest(user, leave, employee)
       setSelectedLeaveId(leave.id)
@@ -276,13 +277,14 @@ function AuthorizedLeaveApprovalsWorkspace() {
       header: 'Employee',
       cell: (leave) => {
         const employee = employeesById.get(leave.user_id)
+        const parts = getUserAttributionParts(leave.user_id, employeesById, 'N/A')
         return (
           <div className="min-w-40">
             <p className="font-medium text-foreground">
-              {employee?.full_name ?? leave.user_id}
+              {employee?.full_name ?? parts.name}
             </p>
-            <p className="font-mono text-xs text-muted-foreground">
-              {leave.user_id}
+            <p className="text-xs text-muted-foreground">
+              {parts.employeeId} · {parts.position}
             </p>
           </div>
         )
@@ -361,8 +363,10 @@ function AuthorizedLeaveApprovalsWorkspace() {
           ) : null}
           {leave.approved_by ? (
             <p className="text-[11px] text-muted-foreground">
-              by {employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by}
+              by {formatUserAttribution(leave.approved_by, employeesById, 'N/A')}
             </p>
+          ) : leave.status === 'pending' ? (
+            <p className="text-[11px] text-muted-foreground">Actioned By: Pending</p>
           ) : null}
         </div>
       ),

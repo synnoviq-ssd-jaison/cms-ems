@@ -27,6 +27,7 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
+import { formatUserAttribution } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import {
   useArchiveLeaveMutation,
@@ -189,7 +190,7 @@ function EmployeeLeaveHistoryContent({
   const inspectLeave = useCallback(
     (leave: LeaveRecord) => {
       const reviewerName = leave.approved_by
-        ? (reviewersById.get(leave.approved_by)?.full_name ?? leave.approved_by)
+        ? formatUserAttribution(leave.approved_by, reviewersById, 'N/A')
         : undefined
       const canReview = canReviewLeaveRequest(user, leave, employee)
       const canArchive = canArchiveLeaveRequest(user, leave)
@@ -334,8 +335,7 @@ function EmployeeLeaveHistoryContent({
             <>
               <p className="font-medium text-foreground">
                 {leave.approved_by
-                  ? (reviewersById.get(leave.approved_by)?.full_name ??
-                    leave.approved_by)
+                  ? formatUserAttribution(leave.approved_by, reviewersById, 'N/A')
                   : 'Reviewed'}
               </p>
               <p className="text-[11px] text-muted-foreground tabular-nums">

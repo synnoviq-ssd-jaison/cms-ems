@@ -13,6 +13,7 @@ export interface TaskRecord {
   project_id: string
   milestone_id: string | null
   assignee_id: string
+  assigned_by?: string | null
   title: string
   dod_criteria: string
   priority: TaskPriority | string
@@ -61,7 +62,7 @@ export class TasksModuleError extends Error {
 }
 
 const TASK_COLUMNS =
-  'id, short_code, project_id, milestone_id, assignee_id, title, dod_criteria, priority, est_hours, status, due_date, start_at, end_at, blocked_by_task_id, is_blocker, blocker_reason, blocker_impact, blocker_raised_at, blocker_target_at, blocker_resolved_at, blocker_resolution, is_revision, feedback_source, feedback_date, feedback_type, feedback_scope_impact, revision_approval, evidence_url, next_action, deleted_at, created_at, updated_at'
+  'id, short_code, project_id, milestone_id, assignee_id, assigned_by, title, dod_criteria, priority, est_hours, status, due_date, start_at, end_at, blocked_by_task_id, is_blocker, blocker_reason, blocker_impact, blocker_raised_at, blocker_target_at, blocker_resolved_at, blocker_resolution, is_revision, feedback_source, feedback_date, feedback_type, feedback_scope_impact, revision_approval, evidence_url, next_action, deleted_at, created_at, updated_at'
 
 async function assertAssigneeActive(assigneeId: string): Promise<void> {
   const { data, error } = await supabase

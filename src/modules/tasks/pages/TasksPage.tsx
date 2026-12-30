@@ -6,6 +6,7 @@ import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
 import { commitDraftAttachments, type DraftAttachment } from '@/lib/attachments'
 import { Button } from '@/components/ui/button'
 import { formatShortCode } from '@/lib/business-codes'
+import { formatUserAttribution } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import { useProjects } from '@/modules/projects'
 import {
@@ -522,7 +523,8 @@ export function TasksPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Task</th>
                 <th className="px-4 py-3 font-medium">Project</th>
-                <th className="px-4 py-3 font-medium">Assignee</th>
+                <th className="px-4 py-3 font-medium">Assigned By</th>
+                <th className="px-4 py-3 font-medium">Assigned To</th>
                 <th className="whitespace-nowrap px-4 py-3 font-medium">Status</th>
                 <th className="whitespace-nowrap px-4 py-3 font-medium">Priority</th>
                 <th className="whitespace-nowrap px-4 py-3 font-medium">Schedule</th>
@@ -532,7 +534,8 @@ export function TasksPage() {
             </thead>
             <tbody className="divide-y">
               {tasks.map((task) => {
-                const assigneeName = resolveTaskAssigneeName(task.assignee_id, employeesById)
+                const assignedByLabel = formatUserAttribution(task.assigned_by, employeesById, 'N/A')
+                const assignedToLabel = formatUserAttribution(task.assignee_id, employeesById, 'N/A')
                 return (
                   <tr key={task.id} className="align-middle hover:bg-muted/30">
                     <td className="max-w-xs px-4 py-3">
@@ -549,7 +552,8 @@ export function TasksPage() {
                     <td className="max-w-[180px] truncate px-4 py-3 text-muted-foreground">
                       {projectMap.get(task.project_id) ?? task.project_id}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-foreground">{assigneeName}</td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{assignedByLabel}</td>
+                    <td className="px-4 py-3 text-xs text-foreground">{assignedToLabel}</td>
                     <td className="whitespace-nowrap px-4 py-3 capitalize">{task.status.replace('_', ' ')}</td>
                     <td className="whitespace-nowrap px-4 py-3 capitalize">{task.priority}</td>
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums">

@@ -313,7 +313,22 @@ describe('reports schemas, utils, and calculations', () => {
         ],
         employeesById,
       ),
-    ).toEqual([['lv-1', 'Alice Synthetic', 'Engineering', 'annual', 'approved', '2026-12-15', '2026-12-15']]);
+    ).toEqual([
+      [
+        'LV-22C699',
+        'Alice Synthetic',
+        'EMP-2CVF49',
+        'N/A',
+        'Engineering',
+        'annual',
+        'approved',
+        '2026-12-15',
+        '2026-12-15',
+        'N/A',
+        'N/A',
+        'N/A',
+      ],
+    ]);
   });
 
   it('normalizes UTC timestamps into Asia/Kolkata dates for CRM follow-ups and date ranges', () => {

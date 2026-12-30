@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, Download } from 'lucide-react';
 import { formatShortCode } from '@/lib/business-codes';
+import type { AttributionUser } from '@/lib/user-attribution';
 import { useAuth } from '@/modules/auth';
 import { formatHoursAsHoursMinutes } from '@/modules/time-logs';
 import { useTasks } from '@/modules/tasks/hooks/useTasks';
@@ -27,6 +28,7 @@ import {
 import {
   buildCapacityLeaveCsvRows,
   buildCsvContent,
+  buildTaskCsvRows,
   buildTimeLogCsvRows,
   toKolkataDateString,
 } from '../utils/reports.utils';
@@ -140,7 +142,14 @@ export function ReportsPage() {
   const commercialQuery = useCommercialReport(userId, role, filters, activeCategory);
   const directoryQuery = useDirectoryEmployees(
     {},
-    { enabled: Boolean(userId && (activeCategory === 'time-logs' || activeCategory === 'capacity-leaves')) },
+    {
+      enabled: Boolean(
+        userId &&
+          (activeCategory === 'tasks' ||
+            activeCategory === 'time-logs' ||
+            activeCategory === 'capacity-leaves'),
+      ),
+    },
   );
   const lookupTasksQuery = useTasks(
     {},
@@ -148,12 +157,12 @@ export function ReportsPage() {
   );
 
   const employeesById = useMemo(() => {
-    const map = new Map<string, { full_name: string; department?: string }>();
+    const map = new Map<string, AttributionUser & { full_name: string; department?: string }>();
     for (const emp of capacityQuery.data?.employees ?? []) {
-      map.set(emp.id, { full_name: emp.full_name, department: emp.department });
+      map.set(emp.id, emp);
     }
     for (const emp of directoryQuery.data ?? []) {
-      map.set(emp.id, { full_name: emp.full_name, department: emp.department });
+      map.set(emp.id, emp);
     }
     return map;
   }, [capacityQuery.data?.employees, directoryQuery.data]);
@@ -205,20 +214,39 @@ export function ReportsPage() {
         p.target_end ?? '',
       ]);
     } else if (activeCategory === 'tasks' && tasksQuery.data) {
-      headers = ['Code', 'Title', 'Status', 'Priority', 'Due Date', 'Est Hours'];
-      rows = tasksQuery.data.tasks.map((t) => [
-        formatShortCode('TSK', t.id),
-        t.title,
-        t.status,
-        t.priority,
-        t.due_date ?? '',
-        t.est_hours ?? '',
-      ]);
+      headers = [
+        'Code',
+        'Title',
+        'Status',
+        'Priority',
+        'Due Date',
+        'Est Hours',
+        'Assigned By Name',
+        'Assigned By Employee ID',
+        'Assigned By Position',
+        'Assigned To Name',
+        'Assigned To Employee ID',
+        'Assigned To Position',
+      ];
+      rows = buildTaskCsvRows(tasksQuery.data.tasks, employeesById);
     } else if (activeCategory === 'time-logs' && timeLogsQuery.data) {
       headers = ['ID', 'Employee', 'Task', 'Started At', 'Ended At', 'Hours Spent', 'Billable', 'Verified At'];
       rows = buildTimeLogCsvRows(timeLogsQuery.data.timeLogs, employeesById, tasksById);
     } else if (activeCategory === 'capacity-leaves' && capacityQuery.data) {
-      headers = ['ID', 'Employee', 'Department', 'Type', 'Status', 'Start Date', 'End Date'];
+      headers = [
+        'ID',
+        'Employee Name',
+        'Employee ID',
+        'Employee Position',
+        'Department',
+        'Type',
+        'Status',
+        'Start Date',
+        'End Date',
+        'Actioned By Name',
+        'Actioned By Employee ID',
+        'Actioned By Position',
+      ];
       rows = buildCapacityLeaveCsvRows(capacityQuery.data.leaves, employeesById);
     } else if (activeCategory === 'finance' && role === 'director' && financeQuery.data) {
       headers = ['Metric', 'Amount (INR)'];

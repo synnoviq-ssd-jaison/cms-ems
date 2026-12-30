@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
+import { formatUserAttribution } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
 import { useMyTasks, useUpdateMyTaskMutation } from '@/modules/tasks/hooks/useTasks'
 import type { UpdateMyTaskPayload } from '@/modules/tasks/schemas/tasks.schemas'
 type EmployeeTaskStatus = UpdateMyTaskPayload['next_status']
@@ -35,6 +37,7 @@ import {
 export function MyTasksPage() {
   const { user } = useAuth()
   const myTasksQuery = useMyTasks(user?.id)
+  const employeesQuery = useDirectoryEmployees({})
   const activeTimerQuery = useActiveTimer(user?.id)
   const startTimerMutation = useStartTimerMutation(user?.id)
   const updateMyTaskMutation = useUpdateMyTaskMutation()
@@ -50,6 +53,10 @@ export function MyTasksPage() {
 
   const tasks = myTasksQuery.data ?? []
   const hasActiveTimer = Boolean(activeTimerQuery.data)
+  const employeesById = useMemo(
+    () => new Map((employeesQuery.data ?? []).map((emp) => [emp.id, emp])),
+    [employeesQuery.data],
+  )
 
   const handleStatusChange = async (task: TaskRecord, nextStatus: EmployeeTaskStatus) => {
     setActionError(null)
@@ -169,6 +176,10 @@ export function MyTasksPage() {
                 </Link>
                 <p className="text-xs text-muted-foreground">
                   Due: {task.due_date} · Priority: {task.priority} · Est: {task.est_hours}h
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Assigned By: {formatUserAttribution(task.assigned_by, employeesById, 'N/A')} · Assigned To:{' '}
+                  {formatUserAttribution(task.assignee_id, employeesById, 'N/A')}
                 </p>
                 {task.start_at || task.end_at ? (
                   <p className="text-xs text-muted-foreground">

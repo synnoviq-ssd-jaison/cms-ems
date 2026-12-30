@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
+import { formatUserAttribution } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
+import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
 import { useTask } from '@/modules/tasks/hooks/useTasks'
 import {
   ActiveTimerBar,
@@ -30,8 +32,13 @@ export function TaskDetailsPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
   const taskQuery = useTask(id)
+  const employeesQuery = useDirectoryEmployees({})
   const activeTimerQuery = useActiveTimer(user?.id)
   const startTimerMutation = useStartTimerMutation(user?.id)
+  const employeesById = useMemo(
+    () => new Map((employeesQuery.data ?? []).map((emp) => [emp.id, emp])),
+    [employeesQuery.data],
+  )
 
   const [workNote, setWorkNote] = useState('')
   const [isBillable, setIsBillable] = useState(true)
@@ -141,6 +148,18 @@ export function TaskDetailsPage() {
         <div>
           <p className="text-xs text-muted-foreground">Priority</p>
           <p className="text-sm font-medium capitalize">{task.priority}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground">Assigned By</p>
+          <p className="text-sm font-medium">
+            {formatUserAttribution(task.assigned_by, employeesById, 'N/A')}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground">Assigned To</p>
+          <p className="text-sm font-medium">
+            {formatUserAttribution(task.assignee_id, employeesById, 'N/A')}
+          </p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Due Date</p>

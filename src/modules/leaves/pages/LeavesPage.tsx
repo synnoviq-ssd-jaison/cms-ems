@@ -26,6 +26,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { formatShortCode } from '@/lib/business-codes'
+import { formatUserAttribution, getUserAttributionParts } from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import {
   useArchiveLeaveMutation,
@@ -205,7 +206,7 @@ function LeavesWorkspace({
     (leave: LeaveRecord) => {
       const employee = employeesById.get(leave.user_id)
       const reviewerName = leave.approved_by
-        ? (employeesById.get(leave.approved_by)?.full_name ?? leave.approved_by)
+        ? formatUserAttribution(leave.approved_by, employeesById, 'N/A')
         : undefined
       const canReview = canReviewLeaveRequest(user, leave, employee)
       const canArchive = canArchiveLeaveRequest(user, leave)
@@ -289,10 +290,17 @@ function LeavesWorkspace({
           <div className="min-w-40">
             <p className="font-medium text-foreground">
               {employee?.full_name ??
-                (leave.user_id === user?.id ? user.full_name : leave.user_id)}
+                (leave.user_id === user?.id ? user.full_name : 'N/A')}
             </p>
-            <p className="font-mono text-xs text-muted-foreground">
-              {leave.user_id}
+            <p className="text-xs text-muted-foreground">
+              {(() => {
+                const parts = getUserAttributionParts(
+                  leave.user_id,
+                  employeesById,
+                  'N/A',
+                )
+                return `${parts.employeeId} · ${parts.position}`
+              })()}
             </p>
           </div>
         )
@@ -376,15 +384,14 @@ function LeavesWorkspace({
     },
     {
       key: 'reviewer',
-      header: 'Reviewer',
+      header: 'Actioned By',
       cell: (leave) => (
         <span className="text-xs text-muted-foreground">
           {leave.approved_by
-            ? (employeesById.get(leave.approved_by)?.full_name ??
-              leave.approved_by)
+            ? formatUserAttribution(leave.approved_by, employeesById, 'N/A')
             : leave.status === 'pending'
-              ? 'Pending review'
-              : '—'}
+              ? 'Pending'
+              : 'N/A'}
         </span>
       ),
     },

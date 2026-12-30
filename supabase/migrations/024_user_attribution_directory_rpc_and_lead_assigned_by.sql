@@ -55,8 +55,14 @@ SECURITY DEFINER
 SET search_path TO ''
 AS $$
 BEGIN
-  IF NEW.assigned_by IS NULL THEN
-    NEW.assigned_by := auth.uid();
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.assigned_by IS NULL THEN
+      NEW.assigned_by := COALESCE(auth.uid(), NEW.owner_id);
+    END IF;
+  ELSIF TG_OP = 'UPDATE' THEN
+    IF NEW.owner_id IS DISTINCT FROM OLD.owner_id AND auth.uid() IS NOT NULL THEN
+      NEW.assigned_by := auth.uid();
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -64,8 +70,14 @@ $$;
 
 DROP TRIGGER IF EXISTS trg_leads_set_assigned_by ON public.leads;
 CREATE TRIGGER trg_leads_set_assigned_by
-  BEFORE INSERT ON public.leads
+  BEFORE INSERT OR UPDATE ON public.leads
   FOR EACH ROW
   EXECUTE FUNCTION private.set_lead_assigned_by();
+
+-- Backfill existing leads so legacy records do not show N/A for Assigned By
+UPDATE public.leads
+SET assigned_by = owner_id
+WHERE assigned_by IS NULL
+  AND owner_id IS NOT NULL;
 
 COMMIT;

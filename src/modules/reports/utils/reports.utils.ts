@@ -228,7 +228,11 @@ export function buildCrmCsvRows(
   employeesById: ReadonlyMap<string, AttributionUser>,
 ): Array<Array<string | number | boolean | null>> {
   return leads.map((l) => {
-    const assignedBy = getUserAttributionParts(l.assigned_by, employeesById, 'N/A');
+    const assignedBy = getUserAttributionParts(
+      l.assigned_by ?? l.owner_id,
+      employeesById,
+      'N/A',
+    );
     const assignedTo = getUserAttributionParts(l.owner_id, employeesById, 'N/A');
     return [
       formatShortCode('LED', l.id, l.short_code),

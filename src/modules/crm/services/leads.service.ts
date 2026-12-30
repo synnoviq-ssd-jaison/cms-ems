@@ -109,13 +109,14 @@ export async function getLeadById(id: string): Promise<LeadRecord> {
 }
 
 export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> {
+  const authResult = await getCurrentAuthenticatedUser()
+  const currentUserId = authResult?.user?.id ?? null
   let ownerId = input.owner_id
   if (!ownerId) {
-    const authResult = await getCurrentAuthenticatedUser()
-    if (!authResult?.user) {
+    if (!currentUserId) {
       throw new LeadsModuleError('UNAUTHORIZED', 'You must be signed in to create a lead.')
     }
-    ownerId = authResult.user.id
+    ownerId = currentUserId
   }
 
   const { data, error } = await supabase
@@ -128,6 +129,7 @@ export async function createLead(input: CreateLeadPayload): Promise<LeadRecord> 
       source: input.source?.trim() || null,
       stage: input.stage ?? 'new',
       owner_id: ownerId,
+      assigned_by: currentUserId ?? ownerId,
       next_followup_at: input.next_followup_at ?? null,
       next_action: input.next_action?.trim() || null,
       outcome: input.outcome?.trim() || null,

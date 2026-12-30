@@ -194,12 +194,31 @@ describe('user-attribution and CSV export columns', () => {
     ])
 
     expect(rows[1]?.slice(6, 12)).toEqual([
-      'N/A',
-      'N/A',
-      'N/A',
+      'Priya S',
+      formatId(empUser.id, ID_PREFIXES.EMPLOYEE),
+      'Employee',
       'Priya S',
       formatId(empUser.id, ID_PREFIXES.EMPLOYEE),
       'Employee',
     ])
+  })
+
+  it('resolves System Manager assigner and Employee assignee for My Tasks attribution', () => {
+    const sysMgr: AttributionUser & { id: string } = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      full_name: 'Arjun S',
+      role: 'system_manager',
+      department: 'Operations',
+    }
+    const map = new Map<string, AttributionUser>([
+      [sysMgr.id, sysMgr],
+      [empUser.id, empUser],
+    ])
+    expect(formatUserAttribution(sysMgr.id, map, 'N/A')).toBe(
+      `Arjun S (${formatId(sysMgr.id, ID_PREFIXES.EMPLOYEE)}) · System Manager`,
+    )
+    expect(formatUserAttribution(empUser.id, map, 'N/A')).toBe(
+      `Priya S (${formatId(empUser.id, ID_PREFIXES.EMPLOYEE)}) · Employee`,
+    )
   })
 })

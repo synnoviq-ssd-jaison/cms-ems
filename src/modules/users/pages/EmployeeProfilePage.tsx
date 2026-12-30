@@ -379,14 +379,16 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
         }
         actions={
           <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/employees')}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              <span>Back to Employee Directory</span>
-            </Button>
+            {user?.role !== 'employee' ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/employees')}
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                <span>Back to Employee Directory</span>
+              </Button>
+            ) : null}
             {user?.role === 'director' ? (
               <Button
                 type="button"
@@ -798,6 +800,7 @@ function EmployeeProfileContent({ employee }: { employee: EmployeeRecord }) {
 export function EmployeeProfilePage() {
   const { employeeId } = useParams<{ employeeId: string }>()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const employeeQuery = useDirectoryEmployee(employeeId)
   const employee = employeeQuery.data
 
@@ -808,14 +811,16 @@ export function EmployeeProfilePage() {
           title="Employee Profile"
           description="Loading employee details and workspace capacity..."
           actions={
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/employees')}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              <span>Back to Employee Directory</span>
-            </Button>
+            user?.role !== 'employee' ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/employees')}
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                <span>Back to Employee Directory</span>
+              </Button>
+            ) : undefined
           }
         />
         <LoadingState label="Loading employee profile..." rows={5} />
@@ -830,14 +835,16 @@ export function EmployeeProfilePage() {
           title="Employee Profile"
           description="Unable to load the requested employee record."
           actions={
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/employees')}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              <span>Back to Employee Directory</span>
-            </Button>
+            user?.role !== 'employee' ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/employees')}
+              >
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                <span>Back to Employee Directory</span>
+              </Button>
+            ) : undefined
           }
         />
         <div

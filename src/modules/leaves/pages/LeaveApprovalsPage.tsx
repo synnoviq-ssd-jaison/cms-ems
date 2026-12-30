@@ -24,7 +24,11 @@ import { LoadingState } from '@/components/shared/LoadingState'
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable'
 import { useLayoutContext } from '@/components/layout/layout-context'
 import { formatShortCode } from '@/lib/business-codes'
-import { formatUserAttribution, getUserAttributionParts } from '@/lib/user-attribution'
+import {
+  formatUserAttribution,
+  getUserAttributionParts,
+  type AttributionUser,
+} from '@/lib/user-attribution'
 import { useAuth } from '@/modules/auth'
 import {
   useLeaves,
@@ -49,7 +53,10 @@ import {
 } from '@/modules/leaves/utils/leave-helpers'
 import { LeaveDecisionDialog } from '@/modules/leaves/components/LeaveDecisionDialog'
 import { LeaveDetailsDrawerContent } from '@/modules/leaves/components/LeaveDetailsDrawerContent'
-import { useDirectoryEmployees } from '@/modules/users/hooks/useEmployeeDirectory'
+import {
+  useDirectoryEmployees,
+  useUserAttributionDirectory,
+} from '@/modules/users/hooks/useEmployeeDirectory'
 import type { EmployeeRecord } from '@/modules/users/types/users.types'
 import { buildDirectoryDepartmentOptions } from '@/modules/users/utils/employee-directory'
 
@@ -70,6 +77,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
 
   const allLeavesQuery = useLeaves({})
   const directoryQuery = useDirectoryEmployees({})
+  const attributionQuery = useUserAttributionDirectory()
   const reviewLeaveMutation = useReviewLeaveMutation()
 
   const [searchQuery, setSearchQuery] = useState('')
@@ -102,6 +110,17 @@ function AuthorizedLeaveApprovalsWorkspace() {
     }
     return map
   }, [employees])
+
+  const attributionById = useMemo(() => {
+    const map = new Map<string, AttributionUser>()
+    for (const entry of attributionQuery.data ?? []) {
+      map.set(entry.id, entry)
+    }
+    for (const employee of employees) {
+      map.set(employee.id, employee)
+    }
+    return map
+  }, [attributionQuery.data, employees])
 
   const departmentOptions = useMemo<readonly FilterOption<string>[]>(() => {
     if (isDepartmentLead && user?.department?.trim()) {
@@ -220,7 +239,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
     (leave: LeaveRecord) => {
       const employee = employeesById.get(leave.user_id)
       const reviewerName = leave.approved_by
-        ? formatUserAttribution(leave.approved_by, employeesById, 'N/A')
+        ? formatUserAttribution(leave.approved_by, attributionById, 'N/A')
         : undefined
       const canReview = canReviewLeaveRequest(user, leave, employee)
       setSelectedLeaveId(leave.id)
@@ -244,6 +263,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
       })
     },
     [
+      attributionById,
       employeesById,
       user,
       openDrawer,
@@ -277,7 +297,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
       header: 'Employee',
       cell: (leave) => {
         const employee = employeesById.get(leave.user_id)
-        const parts = getUserAttributionParts(leave.user_id, employeesById, 'N/A')
+        const parts = getUserAttributionParts(leave.user_id, attributionById, 'N/A')
         return (
           <div className="min-w-40">
             <p className="font-medium text-foreground">
@@ -363,7 +383,7 @@ function AuthorizedLeaveApprovalsWorkspace() {
           ) : null}
           {leave.approved_by ? (
             <p className="text-[11px] text-muted-foreground">
-              by {formatUserAttribution(leave.approved_by, employeesById, 'N/A')}
+              by {formatUserAttribution(leave.approved_by, attributionById, 'N/A')}
             </p>
           ) : leave.status === 'pending' ? (
             <p className="text-[11px] text-muted-foreground">Actioned By: Pending</p>

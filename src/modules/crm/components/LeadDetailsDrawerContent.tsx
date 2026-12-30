@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Archive,
@@ -13,8 +14,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { LoadingState } from '@/components/shared/LoadingState'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { formatId, ID_PREFIXES } from '@/utils/formatId'
 import { AttachmentUploader } from '@/components/shared/AttachmentUploader'
+import { formatUserAttribution } from '@/lib/user-attribution'
+import { useUserAttributionDirectory } from '@/modules/users/hooks/useEmployeeDirectory'
 import { LEAD_STAGE_LABELS } from '@/modules/crm/constants/crm.constants'
 import { useClients } from '@/modules/crm/hooks/useClients'
 import { useLead } from '@/modules/crm/hooks/useLeads'
@@ -43,6 +45,11 @@ export function LeadDetailsDrawerContent({
 }: LeadDetailsDrawerContentProps) {
   const leadQuery = useLead(leadId)
   const clientsQuery = useClients({ includeArchived: true })
+  const attributionQuery = useUserAttributionDirectory()
+  const attributionById = useMemo(
+    () => new Map((attributionQuery.data ?? []).map((item) => [item.id, item])),
+    [attributionQuery.data],
+  )
   const lead = leadQuery.data
 
   if (leadQuery.isLoading) {
@@ -170,7 +177,7 @@ export function LeadDetailsDrawerContent({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 text-xs">
+      <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3">
         <div className="rounded-lg border border-border p-2.5">
           <p className="text-muted-foreground">Source</p>
           <p className="mt-0.5 font-medium text-foreground">
@@ -178,12 +185,19 @@ export function LeadDetailsDrawerContent({
           </p>
         </div>
         <div className="rounded-lg border border-border p-2.5">
-          <p className="text-muted-foreground">Owner ID</p>
-          <p
-            className="mt-0.5 truncate font-mono text-[11px] font-medium text-foreground"
-            title={lead.owner_id}
-          >
-            {formatId(lead.owner_id, ID_PREFIXES.EMPLOYEE)}
+          <p className="text-muted-foreground">Assigned By</p>
+          <p className="mt-0.5 font-medium text-foreground">
+            {formatUserAttribution(
+              lead.assigned_by ?? lead.owner_id,
+              attributionById,
+              'N/A',
+            )}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border p-2.5">
+          <p className="text-muted-foreground">Assigned To</p>
+          <p className="mt-0.5 font-medium text-foreground">
+            {formatUserAttribution(lead.owner_id, attributionById, 'N/A')}
           </p>
         </div>
       </div>
